@@ -17,6 +17,8 @@ type Page = { notes: SearchPage; logs: SearchPage };
 export default function NoteList(props: {
   onOpen: (note: SearchHit) => void;
   onClose: () => void;
+  /** A query to start on, from a `?q=` bookmark: it filters at once, no debounce. */
+  initialQuery?: string;
   /** The note that is open behind the list, marked so you can see where you are. */
   currentId?: string;
   /** Hidden from the list, for a picker that already holds them: a board cannot hold another. */
@@ -25,8 +27,8 @@ export default function NoteList(props: {
   onTag?: (tag: string) => void;
 }) {
   const repo = useRepo();
-  const [q, setQ] = createSignal('');
-  const [query, setQuery] = createSignal('');
+  const [q, setQ] = createSignal(props.initialQuery ?? '');
+  const [query, setQuery] = createSignal(props.initialQuery ?? '');
   const [cursor, setCursor] = createSignal(0);
   /** Extra rows loaded by the "more" buttons, for the query on screen. */
   const [more, setMore] = createSignal(0);
@@ -159,6 +161,8 @@ export default function NoteList(props: {
   let search: HTMLInputElement | undefined;
   onMount(() => {
     search?.focus();
+    // A prefilled query leaves the caret after it, so typing refines the search instead of replacing it.
+    search?.setSelectionRange(search.value.length, search.value.length);
     window.addEventListener('keydown', onKey, true);
     // Another tab wrote: show it without reopening the list.
     const stop = repo.onChange?.(() => {

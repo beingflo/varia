@@ -60,6 +60,30 @@ test('keeps the open note in the url across a reload', async ({ page }) => {
   await expect(page.getByLabel('survives a reload', { exact: true })).toBeVisible();
 });
 
+test('a ?q= bookmark opens the palette prefilled, focused and filtered', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+
+  // One note to match, written and left on disk before the reload.
+  await editor(page).fill('coalesce the retries');
+  await press(page, 's');
+  await page.waitForTimeout(1000); // the opfs VFS lands writes asynchronously
+
+  await page.goto('/?q=coalesce');
+  await ready(page);
+
+  const search = page.getByLabel('search notes');
+  await expect(search).toBeVisible();
+  await expect(search).toHaveValue('coalesce');
+  // The note view underneath takes the caret as it loads; the palette must win it back.
+  await expect(search).toBeFocused();
+  // The caret sits after the prefilled term, so typing refines the search.
+  expect(await search.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe('coalesce'.length);
+  await expect(page.locator('section.overlay').getByText('coalesce the retries')).toBeVisible();
+  // The query is read once: the url is clean, so a reload does not reopen the palette.
+  await expect.poll(() => new URL(page.url()).search).toBe('');
+});
+
 test('lands on an empty note and saves it only on command', async ({ page }) => {
   await page.goto('/');
   await ready(page);

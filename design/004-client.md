@@ -46,6 +46,10 @@ not a history trail.
 The path form needs the host to serve `index.html` for unknown paths — the single-binary service
 does; a static host needs the SPA fallback configured.
 
+A `?q=bla` opens the search overlay on that term instead, filtered at once and without the debounce,
+which is what a browser quick-search bookmark uses. The param is read once and dropped from the url
+in the same load, so a reload or Back does not reopen the palette over whatever came next.
+
 ## Tag streams
 
 A tag is a stream, not a note type: `/tag/<name>` lists the text notes whose tag line names it, whole

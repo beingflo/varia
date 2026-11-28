@@ -42,6 +42,17 @@ describe('Note list overlay', () => {
     await waitFor(() => expect(screen.queryByText('coalesce the retries')).toBeNull());
   });
 
+  it('starts prefilled and filtered from an initial query', async () => {
+    const { repo } = await seed();
+    renderWithRepo(() => <NoteList initialQuery="milk" onOpen={() => {}} onClose={() => {}} />, repo);
+
+    expect(screen.getByLabelText('search notes')).toHaveProperty('value', 'milk');
+    // The caret sits after the prefilled text, ready to refine.
+    expect(screen.getByLabelText<HTMLInputElement>('search notes').selectionStart).toBe('milk'.length);
+    expect(await screen.findByText('work ~')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('coalesce the retries')).toBeNull());
+  });
+
   it('settles typing before a key picks, instead of opening the previous query’s row', async () => {
     const { repo, list } = await seed();
     const onOpen = vi.fn();

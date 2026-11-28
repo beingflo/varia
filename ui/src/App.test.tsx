@@ -84,6 +84,22 @@ describe('App', () => {
     await waitFor(() => expect(screen.queryByLabelText('search notes')).toBeNull());
   });
 
+  it('opens the search view prefilled from a ?q= bookmark and drops the param', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'coalesce the retries');
+    history.replaceState({}, '', '/?q=coalesce');
+    renderWithRepo(() => <App />, repo);
+
+    const input = await screen.findByLabelText('search notes');
+    expect(input).toHaveProperty('value', 'coalesce');
+    // The editor underneath must not steal the caret back from the search field.
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(await screen.findByText('coalesce the retries')).toBeTruthy();
+    // The query is read once: the url is clean so a reload does not reopen the palette.
+    await waitFor(() => expect(location.search).toBe(''));
+  });
+
   it('gives the caret back to the editor after the list closes', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);

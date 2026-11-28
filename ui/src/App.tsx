@@ -32,12 +32,15 @@ export default function App() {
   // Deep links are paths (/note/<id>): the host must serve index.html for them (an spa fallback).
   const linkedId = location.pathname.match(/\/note\/([\w-]+)/)?.[1] ?? null;
   const linkedTag = location.pathname.match(/\/tag\/([^/?#]+)/)?.[1] ?? null;
+  // A quick-search bookmark (`?q=bla`) opens the palette on the term instead of a note.
+  const quickQuery = new URLSearchParams(location.search).get('q');
   const engine = createEngine({ repo, store: idbAccount });
   const [open, setOpen] = createSignal<Open>({ kind: 'note' });
   const [syncOpen, setSyncOpen] = createSignal(false);
   const [importOpen, setImportOpen] = createSignal(false);
   const [linked, setLinked] = createSignal(linkedId === null && linkedTag === null);
   const [listOpen, setListOpen] = createSignal(false);
+  const [quick, setQuick] = createSignal(quickQuery ?? '');
 
   // The place a url names: the note and its kind if it is still live, else its tag, else a draft.
   const openFromUrl = async () => {
@@ -89,8 +92,22 @@ export default function App() {
     addEventListener('popstate', onPop);
     onCleanup(() => removeEventListener('popstate', onPop));
     void (async () => {
+      // The bookmark's query is read once, then dropped from the url so a reload or Back does
+      // not reopen the palette over whatever the user moved on to.
+      if (quickQuery !== null) {
+        const url = new URL(location.href);
+        url.searchParams.delete('q');
+        history.replaceState(null, '', url);
+      }
+      // The note view underneath takes the caret when it loads; arm before it mounts and open the
+      // palette after, so the search field — not the editor behind it — is what ends up focused.
+      const ready = quickQuery !== null ? armViewReady() : null;
       await openFromUrl();
       setLinked(true); // a url naming a deleted or unknown note falls back to the draft
+      if (ready) {
+        await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 150))]);
+        setListOpen(true);
+      }
     })();
 
     const off = [
@@ -101,6 +118,7 @@ export default function App() {
           return;
         }
         await flushAll();
+        setQuick(''); // a normal open never prefills: the bookmark query belongs to the first one
         setListOpen(true);
       }),
       onCommand('new-note', async () => {
@@ -172,6 +190,7 @@ export default function App() {
       <Show when={listOpen()}>
         <NoteList
           currentId={open().id}
+          initialQuery={quick()}
           onTag={(tag) => void openTag(tag)}
           onClose={() => {
             setListOpen(false);

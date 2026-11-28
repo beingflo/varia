@@ -39,12 +39,12 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] eviction recovery: an empty database reads its cursor as 0, so the whole log replays
 - [x] Backup mechanism
 - [x] brainstorm if todo reminders change data format (`design/006`)
+- [x] quick search: `.../?q=bla` opens varia on the search view with `bla` prefilled and prefiltered
 - [ ] Add help overlay
 - [ ] Change sync shortcut, add sync settings to separate screen
-- [ ] Double check data format for forward compatibility (note_meta?)
 - [ ] landing copy: rewrite the feature text and settle the section order
 - [ ] export: zip of `*.md`, todo JSON and the raw op log; import that restores an account
-- [ ] quick search: `.../?q=bla` opens varia on the search view with `bla` prefilled and prefiltered
+- [ ] Double check data format for forward compatibility (note_meta?)
 - [ ] observability in acta
 - [ ] check notes migration
 
