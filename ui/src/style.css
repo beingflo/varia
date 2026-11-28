@@ -56,9 +56,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 }
 .sync-dot.ok { background: var(--ok); }
 .sync-dot.failed { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
-.sync-dot.syncing { background: var(--ok); animation: sync-pulse 1.1s ease-in-out infinite; }
+.sync-dot.syncing { background: var(--ok); animation: sync-pulse 2.2s ease-in-out infinite; }
 @keyframes sync-pulse {
-  0%, 100% { opacity: 0.3; }
+  0%, 100% { opacity: 0.8; }
   50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -98,6 +98,27 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 }
 .search { width: 100%; font-size: 1rem; margin-bottom: 0.65rem; }
 input[type='search']::-webkit-search-cancel-button { display: none; }
+
+/* Help and sync settings share one overlay; the tab line is the only chrome. */
+.tabs { display: flex; gap: 1.25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; }
+.tabs [role='tab'] { padding: 0 0 0.3rem; margin-bottom: -1px; color: var(--muted); font-size: 0.9rem; border-bottom: 2px solid transparent; }
+.tabs [role='tab'][aria-selected='true'] { color: var(--fg); border-bottom-color: var(--fg); }
+/* Keys and descriptions are cells of one grid, so every description starts at the same x. */
+.overlay .help { font-size: 0.9rem; }
+.help-keys {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 1.75rem; row-gap: 0.6rem; margin: 0;
+}
+.help-keys dt { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; font-weight: 400; }
+.help-keys dd { margin: 0; }
+.overlay.form .hint { margin-top: 1.75rem; }
+.overlay kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem; line-height: 1.45; padding: 0.05rem 0.35rem;
+  border: 1px solid var(--line); border-radius: 0.3rem;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+.overlay kbd.or { border: none; background: none; color: var(--muted); padding-inline: 0.1rem; }
 
 .notes { list-style: none; margin: 0; padding: 0; }
 /* The "N more" line under a search section: text that loads the next page of it. */

@@ -95,7 +95,7 @@ never split off from the account.
 
 Push immediately after a local write (a burst of writes coalesces into at most one follow-up
 request per round trip), pull on app start and on foreground, flush on `visibilitychange → hidden`,
-plus a 60 s timer while visible and a manual "sync now" (`⌘⇧S`, then Enter). No websockets, no push
+plus a 60 s timer while visible. A manual sync is `⌘⇧S`, which runs silently. No websockets, no push
 notifications: on iOS a socket dies with the tab anyway.
 
 Every trigger is best-effort. Failure is silent and retried with backoff; the UI carries the state
@@ -104,8 +104,8 @@ Every trigger is best-effort. Failure is silent and retried with backoff; the UI
 The account (token plus the non-extractable AES key) lives in IndexedDB, the only place a CryptoKey
 can be stored without exporting it. The root key is never written anywhere: signup imports it once
 and shows the enrolment code the one time it can exist, which is also why a lost code is a lost
-account. `⌘⇧S` opens the sync overlay: paste a code, or press Enter on the empty field to create an
-account and see the code for the first time.
+account. `⌘/` opens help and sync settings: paste a code in the sync tab, or press Enter on the
+empty field to create an account and see the code for the first time.
 
 Unlinking is the one way out: it drops the token and the derived key from the device and rewinds the
 outbox — the whole stored log, pulled ops included — so the same local history can be pushed to a

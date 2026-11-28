@@ -40,8 +40,8 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] Backup mechanism
 - [x] brainstorm if todo reminders change data format (`design/006`)
 - [x] quick search: `.../?q=bla` opens varia on the search view with `bla` prefilled and prefiltered
-- [ ] Add help overlay
-- [ ] Change sync shortcut, add sync settings to separate screen
+- [x] Add help overlay
+- [x] Change sync shortcut, add sync settings to separate screen
 - [ ] landing copy: rewrite the feature text and settle the section order
 - [ ] export: zip of `*.md`, todo JSON and the raw op log; import that restores an account
 - [ ] Double check data format for forward compatibility (note_meta?)

@@ -168,8 +168,6 @@ The note list marks one with `▦`, and `⌘⇧B` makes one.
 - **Pulled versions**: a flush on a clean editor is not an edit. When the text on screen equals the
   last saved text, the flush takes the database's body instead of re-committing the old one, so a
   pull cannot be turned into a local version by the next blur or sync.
-- **The sync overlay** claims Enter in the capture phase, so the key cannot open a new line in the
-  note that still has focus behind it.
 - **Snapshotting**: typing writes nothing. A snapshot op is committed when the editor loses focus,
   on `⌘S`, before the note list or another note is opened, before history opens, on `⌘D`/`⌘E`/`⌘⇧E`,
   and on `visibilitychange → hidden`. Typing `->` draws `→` (not inside code, and never on paste).
@@ -247,9 +245,10 @@ left alone while the list is open, because an empty nested item is the step-out 
 
 ## Sync UX
 
-The account view holds the token, to copy out or paste in. Sync status is a
-single line — "synced 2 min ago", "4 changes pending", "sync off" — and the manual "sync now" lives
-next to it. No progress bars, no conflict dialogs in v1.
+`⌘/` opens help and sync settings, two tabs of one overlay: the shortcut list, and the sync tab that
+holds the token to copy out or paste in. Sync status is a single line — "synced 2 min ago",
+"4 changes pending", "sync off". Syncing is not done from that screen: `⌘⇧S` runs one silently. No
+progress bars, no conflict dialogs in v1.
 
 A device that has a token but an empty database pulls from cursor 0 and replays; this is also the
 recovery path after iOS evicts storage, so it must feel like a first-run load. Measured with the
@@ -264,7 +263,8 @@ notes stream in while the app is usable. The wall clock past the burst is the se
 `ui/src/sync/` holds the whole client side: `crypto.ts` (envelope and enrolment code), `client.ts`
 (one push-then-pull round trip), `engine.ts` (triggers, status, account) and `keystore.ts`
 (IndexedDB). The engine is created once in `App` and handed down through `SyncProvider`, so the
-overlay in `components/Sync.tsx` is testable against a fake engine.
+settings tab in `components/SyncSettings.tsx`, inside the tabbed `components/Help.tsx` overlay, is
+testable against a fake engine.
 
 The view shows only what the engine's status says: `synced now · nothing pending`, `3 pending`,
 `sync failed — 429 rate_limited`, usage against the cap, how old the last sync is, a count of

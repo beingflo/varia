@@ -12,6 +12,8 @@ export type Command =
   | 'history'
   | 'toggle-done'
   | 'sync'
+  | 'help'
+  | 'settings'
   | 'import'
   | 'debug';
 
@@ -130,7 +132,15 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
       { key: 'h', mods: ['mod', 'shift'] },
     ],
   },
-  { command: 'sync', label: 'sync', chords: [{ key: 's', mods: ['mod', 'shift'] }] },
+  { command: 'sync', label: 'sync now', chords: [{ key: 's', mods: ['mod', 'shift'] }] },
+  {
+    command: 'help',
+    label: 'help and sync settings',
+    chords: [
+      { key: '/', mods: ['mod'] },
+      { key: '/', mods: ['mod', 'alt'] },
+    ],
+  },
   // One-off migration tool: bound, but not advertised on the landing page.
   {
     command: 'import',

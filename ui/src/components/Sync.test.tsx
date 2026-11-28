@@ -5,7 +5,7 @@ import { testRepo } from '../db/inProcess';
 import { SyncProvider } from '../sync/context';
 import type { Engine, SyncStatus } from '../sync/engine';
 import { renderWithRepo } from '../test-utils';
-import Sync from './Sync';
+import SyncSettings from './SyncSettings';
 
 const restores: (() => void)[] = [];
 const onTestDone = (fn: () => void) => restores.push(fn);
@@ -57,7 +57,7 @@ function fakeEngine(overrides: Partial<Engine> = {}, initial: Partial<SyncStatus
 }
 
 const open = (engine: Engine) =>
-  renderWithRepo(() => <SyncProvider engine={engine}><Sync onClose={() => {}} /></SyncProvider>, testRepo());
+  renderWithRepo(() => <SyncProvider engine={engine}><SyncSettings /></SyncProvider>, testRepo());
 
 const joinButton = () => screen.getByRole('button', { name: 'join this device' });
 const createButton = () => screen.getByRole('button', { name: 'create a new account' });
@@ -123,7 +123,7 @@ describe('sync overlay', () => {
     onTestDone(() => Object.defineProperty(window, 'location', { configurable: true, value: actual }));
     const repo = testRepo();
     await repo.createNote('note', 'test data');
-    renderWithRepo(() => <SyncProvider engine={engine}><Sync onClose={() => {}} /></SyncProvider>, repo);
+    renderWithRepo(() => <SyncProvider engine={engine}><SyncSettings /></SyncProvider>, repo);
 
     fireEvent.click(await screen.findByRole('button', { name: 'purge local data' }));
     expect(engine.unlink).not.toHaveBeenCalled();
@@ -134,22 +134,14 @@ describe('sync overlay', () => {
     expect(await repo.listNotes({})).toEqual([]);
   });
 
-  it('reports the last sync and syncs again on Enter', async () => {
-    const { engine, setEnrolled } = fakeEngine({}, { state: 'idle', last: Date.now(), pending: 3 });
+  it('does not start a sync just because the settings tab opened', async () => {
+    const { engine, setEnrolled, setToken } = fakeEngine({}, { state: 'idle', last: Date.now(), pending: 3 });
     setEnrolled(true);
+    setToken(TOKEN);
     open(engine);
 
-    await waitFor(() => expect(engine.run).toHaveBeenCalled());
-    expect(await screen.findByText(/synced now · 3 pending/)).toBeTruthy();
-    fireEvent.keyDown(window, { key: 'Enter' });
-    await waitFor(() => expect(engine.run).toHaveBeenCalledTimes(2));
-  });
-
-  it('reports a failed sync with its reason', async () => {
-    const { engine, setEnrolled } = fakeEngine({ run: vi.fn() }, { state: 'error', error: '429 rate_limited' });
-    setEnrolled(true);
-    open(engine);
-
-    expect(await screen.findByText(/sync failed — 429 rate_limited/)).toBeTruthy();
+    expect(await screen.findByText(TOKEN)).toBeTruthy();
+    // Syncing is ⌘⇧S, not opening settings: this screen must not start a request on its own.
+    expect(engine.run).not.toHaveBeenCalled();
   });
 });

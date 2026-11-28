@@ -100,6 +100,21 @@ describe('App', () => {
     await waitFor(() => expect(location.search).toBe(''));
   });
 
+  it('opens help and settings with the help command, settings on the sync tab', async () => {
+    renderWithRepo(() => <App />, testRepo());
+
+    mod('help');
+    expect((await screen.findByRole('tab', { name: 'help' })).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('sync now')).toBeTruthy(); // the shortcut list, from BINDINGS
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('tab', { name: 'help' })).toBeNull());
+
+    mod('settings');
+    expect((await screen.findByRole('tab', { name: 'sync' })).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByLabelText('account token')).toBeTruthy();
+  });
+
   it('gives the caret back to the editor after the list closes', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);

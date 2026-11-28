@@ -84,6 +84,28 @@ test('a ?q= bookmark opens the palette prefilled, focused and filtered', async (
   await expect.poll(() => new URL(page.url()).search).toBe('');
 });
 
+test('cmd+/ opens help and settings, and cmd+shift+s syncs without opening anything', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+
+  // Sync is off (no account), so ⌘⇧S must do nothing visible — in particular not open a screen.
+  await page.keyboard.press(`${MOD}+Shift+S`);
+  await expect(page.getByLabel('note body')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'help' })).toHaveCount(0);
+
+  await page.keyboard.press(`${MOD}+/`);
+  await expect(page.getByRole('tab', { name: 'help' })).toBeVisible();
+  // The editor's own ⌘/ comment toggle must not fire: the note stays empty (e2e runs on a draft).
+  await expectBody(page, '');
+  await expect(page.getByText('sync now')).toBeVisible(); // the shortcut list, from BINDINGS
+
+  await page.getByRole('tab', { name: 'sync' }).click();
+  await expect(page.getByLabel('account token')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tab', { name: 'help' })).toHaveCount(0);
+});
+
 test('lands on an empty note and saves it only on command', async ({ page }) => {
   await page.goto('/');
   await ready(page);

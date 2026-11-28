@@ -274,6 +274,9 @@ function extensions(props: EditorProps): Extension[] {
       { key: 'F3', run: findNext, shift: findPrevious },
       { key: 'Mod-g', run: findNext, shift: findPrevious },
       { key: 'Escape', run: closeSearchPanel },
+      // ⌘/ is the help overlay, not the editor's comment toggle: swallow it here so defaultKeymap's
+      // `toggleComment` cannot put `<!-- -->` in the note, and let the global handler run help.
+      { key: 'Mod-/', run: () => true },
       ...defaultKeymap,
       ...historyKeymap,
       indentWithTab,

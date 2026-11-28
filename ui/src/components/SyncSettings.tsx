@@ -1,13 +1,16 @@
-import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createMemo, createSignal, onMount, Show } from 'solid-js';
 import { useRepo } from '../db/context';
 import { flushAll, stopFlushing } from '../lib/flush';
-import { ago } from '../lib/time';
 import { useSync } from '../sync/context';
 
 type Fresh = { token: string; key: string };
 
-/** Sync as one overlay: the state when enrolled, the two secrets separated, the key only once. */
-export default function Sync(props: { onClose: () => void }) {
+/**
+ * The sync tab of the help/settings overlay: state, enrolling, re-pull, unlink, purge. Syncing is
+ * not done from here — ⌘⇧S does it silently and the dot reports it — so this screen never starts a
+ * request just by being opened.
+ */
+export default function SyncSettings() {
   const sync = useSync();
   const repo = useRepo();
   const [token, setToken] = createSignal('');
@@ -19,14 +22,6 @@ export default function Sync(props: { onClose: () => void }) {
   const [confirmPurge, setConfirmPurge] = createSignal(false);
 
   let field: HTMLInputElement | undefined;
-
-  const summary = createMemo(() => {
-    const s = sync.status();
-    if (s.state === 'syncing') return 'syncing…';
-    if (s.state === 'error') return `sync failed — ${s.error}`;
-    if (!s.last) return 'not synced yet';
-    return `synced ${ago(s.last)} · ${s.pending === 0 ? 'nothing pending' : `${s.pending} pending`}`;
-  });
 
   const usage = createMemo(() => {
     const s = sync.status();
@@ -55,25 +50,7 @@ export default function Sync(props: { onClose: () => void }) {
   };
 
   onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        props.onClose();
-        return;
-      }
-      // The enrolled view has nothing to type into, so Enter is the manual sync.
-      if (e.key !== 'Enter' || !sync.enrolled() || fresh() || busy()) return;
-      // Focus stays in the note behind this overlay: an unclaimed Enter would open a new line
-      // there, and the flush before the sync would save that as a version of the note.
-      const active = document.activeElement as HTMLElement | null;
-      if (active && active !== document.body && active.closest('.overlay')) return;
-      e.preventDefault();
-      void sync.run('manual');
-    };
-    // Capture phase: CodeMirror handles Enter on its own element first otherwise.
-    window.addEventListener('keydown', onKey, true);
-    onCleanup(() => window.removeEventListener('keydown', onKey, true));
-    if (sync.enrolled()) void sync.run('manual');
-    else field?.focus(); // the only thing to do here is paste the two secrets
+    if (!sync.enrolled()) field?.focus(); // the only thing to do here is paste the two secrets
   });
 
   const secret = (label: string, value: string) => (
@@ -167,7 +144,6 @@ export default function Sync(props: { onClose: () => void }) {
 
   const enrolledView = () => (
     <>
-      <p class="muted small">{summary()}</p>
       <Show when={usage()}>
         <p class="muted small">{usage()}</p>
       </Show>
@@ -176,17 +152,7 @@ export default function Sync(props: { onClose: () => void }) {
           {sync.status().oversized} change{sync.status().oversized === 1 ? '' : 's'} too large to sync — split the note or item
         </p>
       </Show>
-      <button type="button" class="action" disabled={busy()} onClick={() => void attempt(() => sync.run('manual'))}>
-        sync now
-      </button>
-      <p class="keys muted small">press Enter to sync now, Escape to close</p>
       {secret('Token — this account on the server. The key that decrypts it is not stored here.', sync.token())}
-      <p class="separator muted small">
-        re-pull the whole log: fills a version that never arrived, applies only what is missing
-      </p>
-      <button type="button" class="action" disabled={busy()} onClick={() => void attempt(() => sync.repair())}>
-        re-pull the log
-      </button>
       <p class="separator muted small">stop syncing this device; every note stays where it is</p>
       <button
         type="button"
@@ -202,14 +168,17 @@ export default function Sync(props: { onClose: () => void }) {
       >
         {confirmUnlink() ? 'click again to unlink' : 'unlink this device'}
       </button>
+      <p class="separator muted small">
+        re-pull the whole log: fills a version that never arrived, applies only what is missing
+      </p>
+      <button type="button" class="action" disabled={busy()} onClick={() => void attempt(() => sync.repair())}>
+        re-pull the log
+      </button>
     </>
   );
 
   return (
-    <section class="overlay form" aria-label="sync">
-      <button type="button" class="overlay-close" onClick={props.onClose}>
-        close
-      </button>
+    <>
       <Show when={fresh()} keyed fallback={<Show when={sync.enrolled()} fallback={enrolForm()}>{enrolledView()}</Show>}>
         {(created) => freshView(created)}
       </Show>
@@ -246,6 +215,6 @@ export default function Sync(props: { onClose: () => void }) {
           {confirmPurge() ? 'click again to delete everything' : 'purge local data'}
         </button>
       </Show>
-    </section>
+    </>
   );
 }

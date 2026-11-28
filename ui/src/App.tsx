@@ -1,8 +1,8 @@
 import { createEffect, createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import HistoryHost from './components/History';
+import Help from './components/Help';
 import Import from './components/Import';
 import MobileBar from './components/MobileBar';
-import Sync from './components/Sync';
 import SyncDot from './components/SyncDot';
 import type { Note } from './db/api';
 import { useRepo } from './db/context';
@@ -36,7 +36,8 @@ export default function App() {
   const quickQuery = new URLSearchParams(location.search).get('q');
   const engine = createEngine({ repo, store: idbAccount });
   const [open, setOpen] = createSignal<Open>({ kind: 'note' });
-  const [syncOpen, setSyncOpen] = createSignal(false);
+  const [helpOpen, setHelpOpen] = createSignal(false);
+  const [helpTab, setHelpTab] = createSignal<'help' | 'sync'>('help');
   const [importOpen, setImportOpen] = createSignal(false);
   const [linked, setLinked] = createSignal(linkedId === null && linkedTag === null);
   const [listOpen, setListOpen] = createSignal(false);
@@ -143,9 +144,17 @@ export default function App() {
         await repo.saveBody(id, formatBoard({ title: 'Board', tiles: [] }));
         setOpen({ kind: 'dashboard', id });
       }),
-      onCommand('sync', async () => {
+      onCommand('sync', () => void engine.run('manual')),
+      onCommand('help', () => {
         setListOpen(false);
-        setSyncOpen(true);
+        setHelpTab('help');
+        setHelpOpen(true);
+      }),
+      onCommand('settings', () => {
+        // A phone's only door to sync config: the tab it names opens selected.
+        setListOpen(false);
+        setHelpTab('sync');
+        setHelpOpen(true);
       }),
       onCommand('import', async () => {
         await flushAll();
@@ -217,8 +226,8 @@ export default function App() {
           }}
         />
       </Show>
-      <Show when={syncOpen()}>
-        <Sync onClose={() => setSyncOpen(false)} />
+      <Show when={helpOpen()}>
+        <Help initialTab={helpTab()} onClose={() => setHelpOpen(false)} />
       </Show>
       <Show when={importOpen()}>
         <Import onClose={() => setImportOpen(false)} />
