@@ -245,10 +245,10 @@ left alone while the list is open, because an empty nested item is the step-out 
 
 ## Sync UX
 
-`⌘/` opens help and sync settings, two tabs of one overlay: the shortcut list, and the sync tab that
-holds the token to copy out or paste in. Sync status is a single line — "synced 2 min ago",
-"4 changes pending", "sync off". Syncing is not done from that screen: `⌘⇧S` runs one silently. No
-progress bars, no conflict dialogs in v1.
+`⌘/` opens help and settings, tabs of one overlay: the shortcut list, the sync tab that holds the
+token to copy out or paste in, and an export and an import tab. Sync status is a single line —
+"synced 2 min ago", "4 changes pending", "sync off". Syncing is not done from that screen: `⌘⇧S`
+runs one silently. No progress bars, no conflict dialogs in v1.
 
 A device that has a token but an empty database pulls from cursor 0 and replays; this is also the
 recovery path after iOS evicts storage, so it must feel like a first-run load. Measured with the
@@ -294,6 +294,26 @@ is emptied — the device id stays, so this is the same installation, emptied. T
 draft. The server's log is untouched, so signing in again brings every note back: it wipes the
 device, not the account. It deletes **rows, not the schema**: a database whose tables came from an
 older build stays old-shaped, which is what `migration5` (`002-data-model.md`) repairs on open.
+
+## Export and import
+
+Two exports with different promises, on the same overlay's tabs.
+
+- **Markdown export** is readable and lossy: one `.md` per note and list in a flat zip, a list
+  rendered as a GFM checklist, a note body verbatim — its first line is the title, its last the
+  tags. Filenames are lower-cased slugs, de-duped case-insensitively. fflate zips it. It holds no
+  history and cannot be imported back.
+- **Account export** is the whole op log as a plaintext JSON envelope (`format`, `version`, `device`,
+  `ops`), ordered by `rowid` — insertion order is the causal order, so a snapshot is never ahead of
+  its `note_meta`. It reconstructs the account, because every materialized table is derived from the
+  log (`002-data-model.md`). It is plaintext (every note readable), which the tab says out loud. It
+  carries no credentials: the key is never stored, so a restore still needs the token and key to sync.
+- **Import** merges by op id (idempotent), stores imported ops unpushed so a restored log can be
+  pushed into a new account, batches 2,000 ops per transaction, and skips unknown kinds with a
+  count. A restore reloads the page so no view or the sync dot stays stale. On a linked device it
+  asks first, since the restored log would be pushed to whatever account the device is linked to.
+- The fieldnotes one-off migration (`{notes:[…]}` JSON) lives on the import tab too; its old `⌘I`
+  binding is gone. Import writes go through the op log like any other write, so sync carries them.
 
 ## PWA
 

@@ -98,6 +98,9 @@ export interface Item {
   stamps: string;
 }
 
+/** A note with its live items, for the markdown export: one read, not one per note. */
+export type ExportNote = Note & { items: Item[] };
+
 /** Ops carry flags as booleans; materialisation stores them as 0/1. */
 export interface ItemFields {
   text?: string;

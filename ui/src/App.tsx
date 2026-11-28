@@ -1,7 +1,6 @@
 import { createEffect, createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import HistoryHost from './components/History';
 import Help from './components/Help';
-import Import from './components/Import';
 import MobileBar from './components/MobileBar';
 import SyncDot from './components/SyncDot';
 import type { Note } from './db/api';
@@ -38,7 +37,6 @@ export default function App() {
   const [open, setOpen] = createSignal<Open>({ kind: 'note' });
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [helpTab, setHelpTab] = createSignal<'help' | 'sync'>('help');
-  const [importOpen, setImportOpen] = createSignal(false);
   const [linked, setLinked] = createSignal(linkedId === null && linkedTag === null);
   const [listOpen, setListOpen] = createSignal(false);
   const [quick, setQuick] = createSignal(quickQuery ?? '');
@@ -156,11 +154,6 @@ export default function App() {
         setHelpTab('sync');
         setHelpOpen(true);
       }),
-      onCommand('import', async () => {
-        await flushAll();
-        setListOpen(false);
-        setImportOpen(true);
-      }),
       onCommand('delete', async () => {
         // Flush first: a draft just saved by ⌘S only has an id once its flush finished.
         await flushAll();
@@ -228,9 +221,6 @@ export default function App() {
       </Show>
       <Show when={helpOpen()}>
         <Help initialTab={helpTab()} onClose={() => setHelpOpen(false)} />
-      </Show>
-      <Show when={importOpen()}>
-        <Import onClose={() => setImportOpen(false)} />
       </Show>
       <MobileBar kind={open().kind} />
       <SyncDot />

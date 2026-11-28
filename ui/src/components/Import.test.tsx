@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { describe, expect, it } from 'vitest';
 import { testRepo } from '../db/inProcess';
 import { renderWithRepo } from '../test-utils';
-import Import from './Import';
+import ImportNotes from './ImportNotes';
 
 const file = (content: unknown, name = 'notes.json') =>
   new File([JSON.stringify(content)], name, { type: 'application/json' });
@@ -18,10 +18,10 @@ function pick(input: HTMLInputElement, picked: File) {
   fireEvent.change(input);
 }
 
-describe('import overlay', () => {
+describe('import notes section', () => {
   it('reports the format, then writes the notes on confirm', async () => {
     const repo = testRepo();
-    renderWithRepo(() => <Import onClose={() => {}} />, repo);
+    renderWithRepo(() => <ImportNotes />, repo);
     const button = screen.getByRole('button', { name: 'import' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
 
@@ -35,7 +35,7 @@ describe('import overlay', () => {
 
   it('says what is wrong with the file instead of importing it', async () => {
     const repo = testRepo();
-    renderWithRepo(() => <Import onClose={() => {}} />, repo);
+    renderWithRepo(() => <ImportNotes />, repo);
     pick(screen.getByLabelText('import file') as HTMLInputElement, file({ notes: [{ body: 'no dates' }] }));
     await screen.findByText(/proble/);
     expect(await repo.listNotes()).toHaveLength(0);
@@ -43,7 +43,7 @@ describe('import overlay', () => {
 
   it('imports the same file twice as two sets of notes, since every import mints ids', async () => {
     const repo = testRepo();
-    renderWithRepo(() => <Import onClose={() => {}} />, repo);
+    renderWithRepo(() => <ImportNotes />, repo);
     const input = screen.getByLabelText('import file') as HTMLInputElement;
 
     for (let i = 0; i < 2; i += 1) {

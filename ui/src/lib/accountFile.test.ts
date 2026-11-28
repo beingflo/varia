@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import type { Op } from '../db/types';
+import { ACCOUNT_FORMAT, buildAccountFile, parseAccountFile } from './accountFile';
+
+const op = (over: Partial<Op> = {}): Op => ({
+  id: 'op1',
+  device: 'dev',
+  kind: 'note_meta',
+  note_id: 'n1',
+  lamport: 1,
+  created: 1_700_000_000_000,
+  payload: { kind: 'note', title: '', tags: [], deleted: false },
+  ...over,
+});
+
+describe('account file', () => {
+  it('round-trips operations', () => {
+    const file = buildAccountFile([op(), op({ id: 'op2', kind: 'note_snapshot' })], 'dev-1', 0);
+    expect(file.format).toBe(ACCOUNT_FORMAT);
+    expect(file.count).toBe(2);
+    expect(parseAccountFile(JSON.stringify(file))).toEqual([
+      op(),
+      op({ id: 'op2', kind: 'note_snapshot' }),
+    ]);
+  });
+
+  it('refuses a file that is not an account export, or is newer than this client', () => {
+    expect(() => parseAccountFile('nope')).toThrow(/not valid JSON/);
+    expect(() => parseAccountFile('{"format":"other","version":1,"ops":[]}')).toThrow(/not a varia account/);
+    expect(() => parseAccountFile('{"format":"varia-account","version":99,"ops":[]}')).toThrow(/newer varia/);
+  });
+
+  it('refuses an operation missing a field, and names it', () => {
+    const file = buildAccountFile([op({ payload: undefined as never })], 'dev', 0);
+    expect(() => parseAccountFile(JSON.stringify(file))).toThrow(/operation 1 is missing its payload/);
+  });
+});

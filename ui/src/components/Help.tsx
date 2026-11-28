@@ -1,10 +1,15 @@
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { BINDINGS, chordLabel } from '../lib/commands';
+import Export from './Export';
+import ImportAccount from './ImportAccount';
+import ImportNotes from './ImportNotes';
 import SyncSettings from './SyncSettings';
 
-/** Help and sync settings, as two tabs of one overlay: ⌘/ opens help, a phone's settings button sync. */
-export default function Help(props: { onClose: () => void; initialTab?: 'help' | 'sync' }) {
-  const [tab, setTab] = createSignal<'help' | 'sync'>(props.initialTab ?? 'help');
+export type HelpTab = 'help' | 'sync' | 'export' | 'import';
+
+/** Help and settings, as tabs of one overlay: ⌘/ opens help, a phone's settings button opens sync. */
+export default function Help(props: { onClose: () => void; initialTab?: HelpTab }) {
+  const [tab, setTab] = createSignal<HelpTab>(props.initialTab ?? 'help');
 
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -14,18 +19,21 @@ export default function Help(props: { onClose: () => void; initialTab?: 'help' |
     onCleanup(() => window.removeEventListener('keydown', onKey));
   });
 
+  const tabs: HelpTab[] = ['help', 'sync', 'export', 'import'];
+
   return (
     <section class="overlay form" aria-label="help and settings">
       <button type="button" class="overlay-close" onClick={props.onClose}>
         close
       </button>
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab() === 'help'} onClick={() => setTab('help')}>
-          help
-        </button>
-        <button type="button" role="tab" aria-selected={tab() === 'sync'} onClick={() => setTab('sync')}>
-          sync
-        </button>
+        <For each={tabs}>
+          {(name) => (
+            <button type="button" role="tab" aria-selected={tab() === name} onClick={() => setTab(name)}>
+              {name}
+            </button>
+          )}
+        </For>
       </div>
       <Show when={tab() === 'help'}>
         <div class="help" role="tabpanel" aria-label="shortcuts">
@@ -57,6 +65,17 @@ export default function Help(props: { onClose: () => void; initialTab?: 'help' |
       <Show when={tab() === 'sync'}>
         <div role="tabpanel" aria-label="sync settings">
           <SyncSettings />
+        </div>
+      </Show>
+      <Show when={tab() === 'export'}>
+        <div role="tabpanel" aria-label="export">
+          <Export />
+        </div>
+      </Show>
+      <Show when={tab() === 'import'}>
+        <div role="tabpanel" aria-label="import">
+          <ImportAccount />
+          <ImportNotes />
         </div>
       </Show>
     </section>

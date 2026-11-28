@@ -4,7 +4,7 @@ import { migrate } from './schema';
 import { beats, between, tagsOfLastLine, titleFromBody, type Stamp } from './ops';
 import type { DebugSearch, NoteFilter } from './api';
 import type {
-  Db, ImportedNote, Item, ItemChange, ItemFields, Note, NoteKind, NoteSummary, Op, OpKind, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair,
+  Db, ExportNote, ImportedNote, Item, ItemChange, ItemFields, Note, NoteKind, NoteSummary, Op, OpKind, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair,
 } from './types';
 
 type Stamps = Record<string, Stamp>;
@@ -306,6 +306,76 @@ export function importNotes(db: Db, notes: ImportedNote[]): number {
       );
     }
     return notes.length;
+  });
+}
+
+// ---------------------------------------------------------------- export / import
+
+/** Every live note with its live items, oldest first: the markdown export's one read. */
+export function exportNotes(db: Db): ExportNote[] {
+  const notes = db.all<Note>('SELECT * FROM note WHERE deleted = 0 ORDER BY created, id');
+  const items = db.all<Item>('SELECT * FROM todo_item WHERE deleted = 0 ORDER BY note_id, ordering, id');
+  const byNote = new Map<string, Item[]>();
+  for (const item of items) {
+    const list = byNote.get(item.note_id);
+    if (list) list.push(item);
+    else byNote.set(item.note_id, [item]);
+  }
+  return notes.map((note) => ({ ...note, items: byNote.get(note.id) ?? [] }));
+}
+
+/**
+ * The whole op log, in insertion order. Insertion order is the causal order — a snapshot is never
+ * ahead of its `note_meta` — and it is what a restore replays; `lamport` does not order it.
+ */
+export function exportOps(db: Db): Op[] {
+  return db
+    .all<{ id: string; device: string; kind: OpKind; note_id: string; payload: string; lamport: number; created: number }>(
+      'SELECT id, device, kind, note_id, payload, lamport, created FROM op ORDER BY rowid',
+    )
+    .map((row) => ({ ...row, payload: JSON.parse(row.payload) as Record<string, unknown> }));
+}
+
+/**
+ * Restores a log exported by `exportOps`. Idempotent: an op already in the log is merged, not
+ * applied again. Imported ops are stored unpushed, so the whole restored history can be pushed into
+ * a new account. A kind this client does not know, or an op that cannot apply, is skipped and
+ * counted rather than allowed to stop the rest.
+ */
+export function importAccount(db: Db, ops: Op[]): { applied: number; merged: number; skipped: number } {
+  return tx(db, () => {
+    let applied = 0;
+    let merged = 0;
+    let skipped = 0;
+    for (const op of ops) {
+      if (db.get('SELECT 1 FROM op WHERE id = ?', [op.id])) {
+        merged += 1;
+        continue;
+      }
+      if (!KNOWN_KINDS.has(op.kind)) {
+        skipped += 1;
+        continue;
+      }
+      if (op.lamport > Number(meta(db, 'lamport') ?? '0')) setMetaValue(db, 'lamport', String(op.lamport));
+      try {
+        applyOp(db, op);
+      } catch (err) {
+        console.warn('skipped an imported op that failed to apply', op.kind, op.note_id, err);
+        skipped += 1;
+        continue;
+      }
+      db.run('INSERT INTO op(id, device, kind, note_id, payload, lamport, created, pushed) VALUES(?,?,?,?,?,?,?,0)', [
+        op.id,
+        op.device,
+        op.kind,
+        op.note_id,
+        JSON.stringify(op.payload),
+        op.lamport,
+        op.created,
+      ]);
+      applied += 1;
+    }
+    return { applied, merged, skipped };
   });
 }
 

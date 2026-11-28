@@ -43,10 +43,12 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] Add help overlay
 - [x] Change sync shortcut, add sync settings to separate screen
 - [ ] landing copy: rewrite the feature text and settle the section order
-- [ ] export: zip of `*.md`, todo JSON and the raw op log; import that restores an account
+- [x] export: markdown zip of notes and lists (readable, lossy) plus a plaintext op-log JSON; import tab restores an account from it
+- [ ] improve mobile view
 - [ ] Double check data format for forward compatibility (note_meta?)
 - [ ] observability in acta
 - [ ] check notes migration
+- [ ] test sync thoroughly
 
 ## Phase 4: Advanced, unordered
 

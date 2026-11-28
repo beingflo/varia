@@ -14,7 +14,6 @@ export type Command =
   | 'sync'
   | 'help'
   | 'settings'
-  | 'import'
   | 'debug';
 
 const handlers = new Map<Command, () => void>();
@@ -135,22 +134,14 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
   { command: 'sync', label: 'sync now', chords: [{ key: 's', mods: ['mod', 'shift'] }] },
   {
     command: 'help',
-    label: 'help and sync settings',
+    label: 'help and settings',
     chords: [
       { key: '/', mods: ['mod'] },
       { key: '/', mods: ['mod', 'alt'] },
     ],
   },
-  // One-off migration tool: bound, but not advertised on the landing page.
-  {
-    command: 'import',
-    label: 'import notes',
-    hidden: true,
-    chords: [
-      { key: 'i', mods: ['mod'] },
-      { key: 'i', mods: ['mod', 'alt'] },
-    ],
-  },
+  // One-off migration tools (the fieldnotes import) live on the help/settings Import tab, which has
+  // no shortcut: a one-off does not earn a global chord.
   { command: 'debug', label: 'debug overlay', chords: [{ key: 'd', mods: ['mod', 'shift'] }] },
 ];
 

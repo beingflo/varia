@@ -363,7 +363,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 }
 .overlay.form .action {
   border: 1px solid var(--line); border-radius: 3px; padding: 0.4rem 0.7rem;
-  font-size: 0.8rem; color: var(--muted); margin: 0 0 0.7rem;
+  font-size: 0.8rem; color: var(--fg); margin: 0 0 0.7rem;
 }
 .overlay.form .action:hover:not(:disabled) { border-color: var(--muted); color: var(--fg); }
 .overlay.form .action:disabled { opacity: 0.4; }

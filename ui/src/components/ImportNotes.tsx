@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { useRepo } from '../db/context';
 import type { ImportedNote } from '../db/types';
 import { parseImportFile } from '../lib/import';
@@ -15,7 +15,7 @@ const EXAMPLE = `{
 }`;
 
 /** The one-off fieldnotes migration: pick the converted file, confirm, done. */
-export default function Import(props: { onClose: () => void }) {
+export default function ImportNotes() {
   const repo = useRepo();
   const [notes, setNotes] = createSignal<ImportedNote[]>();
   const [filename, setFilename] = createSignal('');
@@ -52,19 +52,9 @@ export default function Import(props: { onClose: () => void }) {
     }
   };
 
-  onMount(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    onCleanup(() => window.removeEventListener('keydown', onKey, true));
-  });
-
   return (
-    <section class="overlay form" aria-label="import">
-      <button type="button" class="overlay-close" onClick={props.onClose}>
-        close
-      </button>
+    <div class="import-notes">
+      <h3 class="row-head">import notes</h3>
       <p class="small">
         Import notes from a JSON file. This is the one-off fieldnotes migration: pick what{' '}
         <code>convert-notes.mjs</code> wrote. Nothing is written until you confirm.
@@ -90,11 +80,11 @@ export default function Import(props: { onClose: () => void }) {
         <p class="small warn">{error()}</p>
       </Show>
       <Show when={done()}>
-        <p class="small">{done()} notes imported. Close this screen; they sync like any other note.</p>
+        <p class="small">{done()} notes imported. They sync like any other note.</p>
       </Show>
       <button type="button" class="action primary" disabled={!notes() || busy()} onClick={() => void run()}>
         {notes() ? `import ${notes()!.length} notes` : 'import'}
       </button>
-    </section>
+    </div>
   );
 }

@@ -55,7 +55,7 @@ export default function SyncSettings() {
 
   const secret = (label: string, value: string) => (
     <>
-      <p class="muted small">{label}</p>
+      <p class="small">{label}</p>
       <p class="code">{value}</p>
     </>
   );
@@ -80,7 +80,7 @@ export default function SyncSettings() {
       >
         download both
       </a>
-      <p class="separator muted small">both strings are needed to sync another device</p>
+      <p class="separator small">both strings are needed to sync another device</p>
       <button type="button" class="action primary" onClick={() => setFresh(undefined)}>
         I have saved the key
       </button>
@@ -89,9 +89,9 @@ export default function SyncSettings() {
 
   const enrolForm = () => (
     <>
-      <p class="muted small">sync is off. Paste the token and the key of an existing account:</p>
+      <p class="small">sync is off. Paste the token and the key of an existing account:</p>
       {/* Which server this window asks: a token from another deployment is the usual reason for a 401. */}
-      <p class="muted small">server: {sync.endpoint()}</p>
+      <p class="small">server: {sync.endpoint()}</p>
       <input
         ref={field}
         class="search"
@@ -125,7 +125,7 @@ export default function SyncSettings() {
       <button type="button" class="action primary" disabled={busy() || !ready()} onClick={join}>
         join this device
       </button>
-      <p class="separator muted small">or start from scratch</p>
+      <p class="separator small">or start from scratch</p>
       <button
         type="button"
         class="action"
@@ -145,15 +145,15 @@ export default function SyncSettings() {
   const enrolledView = () => (
     <>
       <Show when={usage()}>
-        <p class="muted small">{usage()}</p>
+        <p class="small">{usage()}</p>
       </Show>
       <Show when={sync.status().oversized > 0}>
-        <p class="muted small">
+        <p class="small">
           {sync.status().oversized} change{sync.status().oversized === 1 ? '' : 's'} too large to sync — split the note or item
         </p>
       </Show>
       {secret('Token — this account on the server. The key that decrypts it is not stored here.', sync.token())}
-      <p class="separator muted small">stop syncing this device; every note stays where it is</p>
+      <p class="separator small">stop syncing this device; every note stays where it is</p>
       <button
         type="button"
         class="action"
@@ -168,7 +168,7 @@ export default function SyncSettings() {
       >
         {confirmUnlink() ? 'click again to unlink' : 'unlink this device'}
       </button>
-      <p class="separator muted small">
+      <p class="separator small">
         re-pull the whole log: fills a version that never arrived, applies only what is missing
       </p>
       <button type="button" class="action" disabled={busy()} onClick={() => void attempt(() => sync.repair())}>
@@ -187,7 +187,7 @@ export default function SyncSettings() {
       </Show>
       {/* Outside the two views: a device that never enrolled has test data to get rid of too. */}
       <Show when={!fresh()}>
-        <p class="separator muted small">
+        <p class="separator small">
           delete every note and its history on this device: the log on the server stays, so signing in
           again brings it all back
         </p>

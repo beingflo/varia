@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { unzipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -104,6 +106,38 @@ test('cmd+/ opens help and settings, and cmd+shift+s syncs without opening anyth
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tab', { name: 'help' })).toHaveCount(0);
+});
+
+test('exports a markdown zip and a restorable account file from the settings tabs', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await editor(page).fill('# Exported note\n\nthe body');
+  await press(page, 's');
+  await page.waitForTimeout(1000); // the opfs VFS lands writes asynchronously
+
+  await page.keyboard.press(`${MOD}+/`);
+  await page.getByRole('tab', { name: 'export' }).click();
+
+  const [zip] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'download markdown zip' }).click(),
+  ]);
+  expect(zip.suggestedFilename()).toMatch(/^varia-notes-\d{4}-\d{2}-\d{2}\.zip$/);
+  const entries = unzipSync(new Uint8Array(await readFile((await zip.path())!)));
+  expect(Object.keys(entries)).toContain('exported-note.md');
+
+  const [account] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'download account file' }).click(),
+  ]);
+  expect(account.suggestedFilename()).toMatch(/^varia-account-\d{4}-\d{2}-\d{2}\.json$/);
+  const envelope = JSON.parse(await readFile((await account.path())!, 'utf8'));
+  expect(envelope.format).toBe('varia-account');
+  expect(envelope.ops.length).toBeGreaterThan(0);
+
+  await page.getByRole('tab', { name: 'import' }).click();
+  await expect(page.getByLabel('account export file')).toBeVisible();
+  await expect(page.getByLabel('import file')).toBeVisible();
 });
 
 test('lands on an empty note and saves it only on command', async ({ page }) => {
