@@ -38,7 +38,7 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] sync state dot in the bottom-right corner on every screen
 - [x] eviction recovery: an empty database reads its cursor as 0, so the whole log replays
 - [x] Backup mechanism
-- [ ] brainstorm if todo reminders change data format
+- [x] brainstorm if todo reminders change data format (`design/006`)
 - [ ] Add help overlay
 - [ ] Change sync shortcut, add sync settings to separate screen
 - [ ] Double check data format for forward compatibility (note_meta?)
@@ -67,8 +67,8 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [ ] screen showing deleted notes for recovery
 - [ ] drag and drop for list items: pointer-based with the bullet as the handle, `ordering` and `depth`
       in one `todo_item` op, `⌥↑`/`⌥↓` to move and `⌥→`/`⌥←` to nest
-- [ ] `note_chunked` bodies with content-addressed chunks, once measured storage says so (`design/002`)
-- [ ] `checkpoint` ops for fast fresh-device bootstrap, only if a real account passes ~5k ops
+- [ ] `note_chunked` bodies with content-addressed chunks, once measured storage says so (`design/006`)
+- [ ] `checkpoint` ops for fast fresh-device bootstrap, only if a real account passes ~5k ops (`design/006`)
 
 ## Not planned
 

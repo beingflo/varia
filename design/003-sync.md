@@ -9,7 +9,7 @@ get migrated on open — see `005-service.md`.
 `POST /api/signup` creates a `user` and returns a token. Registration is open, guarded by an IP rate
 limit (1/min) and a storage cap. The token is a random 32-byte value shown once, stored server-side
 as a SHA-256 hash, and used as a bearer credential on every sync call. One token per account, shared
-by its devices; revocation and multiple tokens are a later feature.
+by its devices.
 
 Server tables: `user(id, token_hash, created)`,
 `op(owner, server_seq, op_id, device, kind, note_id, created, ciphertext)` with a unique
@@ -32,8 +32,8 @@ attribution only exists once ops reach the server.
 ## Keys
 
 The root key never leaves the device. `HKDF-SHA256(root, info="varia/op")` gives the AES-256-GCM
-key; the same construction will produce subkeys for blob ids and anything else. Keys are imported
-non-extractable, so an XSS can read what it can read today but cannot exfiltrate the key itself.
+key. Keys are imported non-extractable, so an XSS can read what it can read today but cannot
+exfiltrate the key itself.
 
 `getRandomValues(32)` produces the root key; HKDF derives the AES key from it, imported
 non-extractable. The root exists in memory only while the signup screen shows it — it is never
@@ -76,9 +76,7 @@ or 8 MB, with `more: true` when the client should immediately request again.
 A token holder who is not the user can read the envelope metadata (device ids, note ids, kinds,
 timestamps, sizes) and nothing else: a forged ciphertext fails to authenticate on the client and is
 skipped. They can waste the account's cap and pull budget; they cannot delete an op — there is no
-delete endpoint — and with a random op id they cannot pre-empt one either. Signing the envelope with a
-per-device key derived from the root would close the waste as well; it is a phase 4 option, not
-something the log needs today.
+delete endpoint — and with a random op id they cannot pre-empt one either.
 
 Errors are boring on purpose: `401` bad token, `413` op or body too large, `429` with `Retry-After`.
 A full account never errors: it accepts the prefix that fits (duplicates always count as

@@ -38,10 +38,6 @@ so it is the VFS write path, not commit syncing. What is not lost is anything th
 that window, and commits are only made on blur, `⌘S` or leaving the view, so the exposure is the
 last edit rather than the last keystroke.
 
-Mitigation, if it ever bites in practice: flush at `pagehide` inside the worker (close and reopen the
-connection, or hold the unload for a settle delay). Not done: the fix costs a DB lifecycle change for
-a window no user hits on purpose, and it should be measured again against the real worker first.
-
 ## Deep links
 
 The open view is in the address bar as `/note/<id>` or `/tag/<name>` and reopened on load, so a
@@ -163,8 +159,8 @@ The note list marks one with `▦`, and `⌘⇧B` makes one.
   only the viewport, so the browser's find can neither see nor scroll to text further down a long
   note. A note opens with its caret above a trailing tag line, never after it: the first word
   typed there would turn `#work` into `#work hello` and quietly cost the note its tags.
-  The syntax highlighting is the reading aid: a separate rendered view is not planned. Vim mode is a possible later addition (`PLAN.md`), the reason
-  CodeMirror was chosen over a hand-rolled editor or a WYSIWYG model.
+  The syntax highlighting is the reading aid: a separate rendered view is not planned. CodeMirror
+  was chosen over a hand-rolled editor or a WYSIWYG model.
 - **Pulled versions**: a flush on a clean editor is not an edit. When the text on screen equals the
   last saved text, the flush takes the database's body instead of re-committing the old one, so a
   pull cannot be turned into a local version by the next blur or sync.
@@ -257,8 +253,7 @@ sqlite-wasm build, real envelopes, 500-op pages: 1k ops 0.17 s, 5k 0.9 s, 20k 2.
 per op, CPU-bound, with file I/O adding less than that. The pull runs behind `data-db="ready"`, so
 notes stream in while the app is usable. The wall clock past the burst is the service's limiter
 (10 burst, 30 per minute) rather than the replay, so `pull_limit` was raised from 500 to 2,000 —
-20,000 ops in 11 requests instead of 41 — which is the lever to reach for before a `checkpoint` op
-kind (`PLAN.md`).
+20,000 ops in 11 requests instead of 41.
 
 ## Sync
 

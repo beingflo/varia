@@ -58,10 +58,9 @@ D5 Server is axum + SQLite: an encrypted op log with auth, no note schema, no mi
 data model.
 D6 Local storage is best-effort — iOS deletes script-writable storage for unused origins after ~7
 days. The log on the server (or an export) is the real copy.
-D7 Flat notes, client-side search; no folders. Tags live in the data model (`note_tag`, tag ops) but
-have no UI yet — they are derived from the note body instead: the last line of a note, when it is
-nothing but `#tag`s, names that note's tags. One note in the set is `#dashboard`, and that is what
-makes it a dashboard.
+D7 Flat notes, client-side search; no folders. Tags are derived from the note body: the last line of
+a note, when it is nothing but `#tag`s, names that note's tags, and a tag stream is the view. One
+note in the set is `#dashboard`, and that is what makes it a dashboard.
 D8 End-to-end encryption with a client-generated root key, HKDF subkeys, non-extractable at rest.
 Losing every device and the enrolment code loses the data permanently.
 D9 One op log for all note types, one push/pull cursor protocol, client-side materialisation.
@@ -73,11 +72,9 @@ Detail and rationale per area:
 - `003-sync.md` — accounts, encryption, endpoints, cursors, limits, conflict policy.
 - `004-client.md` — frontend structure, worker boundary, editors, PWA behaviour.
 - `005-service.md` — server, deployment, backups, operations.
+- `006-future.md` — future possibilities discussed but not decided (reminders first).
 
 ### Open questions
 
-- Local data at rest is unencrypted; only the server copy is. Rely on device encryption, or add a
-  passphrase to unlock OPFS later?
-- "Mark conflict resolved" cannot be derived from the tree, so it needs stored state when the
-  version tree view is built — op kind or client-only flag?
-- Rate limits and the 500 MB cap are first guesses; tune against real sync volume.
+Open design questions, decided-but-unbuilt work and planned features live in `006-future.md`, so the
+numbered docs describe only what exists.
