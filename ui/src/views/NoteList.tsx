@@ -6,7 +6,7 @@ import { ago } from '../lib/time';
 /** Tags are a shortcut, not a section: ten at a time, and a `#` query asks for tags only. */
 const TAG_HINT = 10;
 /** A keystroke is cheaper than a query: the list follows once the typing pauses. */
-const DEBOUNCE = 120;
+const DEBOUNCE = 50;
 /** Rows drawn at most per section: every row is a DOM subtree, and thousands cost more than the query. */
 const LIMIT = 50;
 /** Nothing loaded yet, or a `#` query that asks for tags only. */
