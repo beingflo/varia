@@ -155,10 +155,9 @@ export function applyRemoteOp(db: Db, op: Op): boolean {
 }
 
 function applyNoteMeta(db: Db, op: Op): void {
-  const { kind, title, tags, deleted } = op.payload as {
+  const { kind, title, deleted } = op.payload as {
     kind: NoteKind;
     title?: string;
-    tags?: string[];
     deleted?: boolean;
   };
   const row = db.get<Note>('SELECT * FROM note WHERE id = ?', [op.note_id]);
@@ -180,14 +179,6 @@ function applyNoteMeta(db: Db, op: Op): void {
     ]);
   } else {
     return;
-  }
-
-  if (tags) {
-    db.run('DELETE FROM note_tag WHERE note_id = ?', [op.note_id]);
-    for (const name of tags) {
-      db.run('INSERT INTO tag(name) VALUES(?) ON CONFLICT(name) DO NOTHING', [name]);
-      db.run('INSERT INTO note_tag(note_id, name) VALUES(?, ?) ON CONFLICT DO NOTHING', [op.note_id, name]);
-    }
   }
 }
 
@@ -281,7 +272,7 @@ function applyTodoOp(db: Db, op: Op & { payload: ItemChange }): void {
 export function createNote(db: Db, kind: NoteKind, title = ''): string {
   const id = crypto.randomUUID();
   return tx(db, () => {
-    appendOp(db, 'note_meta', id, { kind, title, tags: [], deleted: false });
+    appendOp(db, 'note_meta', id, { kind, title, deleted: false });
     return id;
   });
 }
@@ -296,7 +287,7 @@ export function importNotes(db: Db, notes: ImportedNote[]): number {
   return tx(db, () => {
     for (const note of notes) {
       const id = crypto.randomUUID();
-      appendOp(db, 'note_meta', id, { kind: 'note', title: '', tags: [], deleted: false }, note.createdAt);
+      appendOp(db, 'note_meta', id, { kind: 'note', title: '', deleted: false }, note.createdAt);
       appendOp(
         db,
         'note_snapshot',
@@ -398,16 +389,14 @@ export function saveBody(db: Db, noteId: string, body: string): boolean {
 export function setNoteMeta(
   db: Db,
   noteId: string,
-  change: { title?: string; tags?: string[]; deleted?: boolean },
+  change: { title?: string; deleted?: boolean },
 ): void {
   tx(db, () => {
     const note = db.get<Note>('SELECT * FROM note WHERE id = ?', [noteId]);
     if (!note) throw new Error(`unknown note ${noteId}`);
-    const tags = change.tags ?? tagsOf(db, noteId);
     appendOp(db, 'note_meta', noteId, {
       kind: note.kind,
       title: change.title ?? note.title,
-      tags,
       deleted: change.deleted ?? note.deleted === 1,
     });
   });

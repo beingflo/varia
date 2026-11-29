@@ -14,8 +14,7 @@ async function palette(repo: ReturnType<typeof testRepo>) {
 async function seed() {
   const repo = testRepo();
   const lab = await repo.createNote('note');
-  await repo.saveBody(lab, 'coalesce the retries');
-  await repo.setNoteMeta(lab, { tags: ['lab'] });
+  await repo.saveBody(lab, 'coalesce the retries\n\n#lab');
   const list = await repo.createNote('todo', 'work');
   await repo.addItem(list, 'buy milk');
   return { repo, lab, list };

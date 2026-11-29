@@ -9,7 +9,7 @@ const op = (over: Partial<Op> = {}): Op => ({
   note_id: 'n1',
   lamport: 1,
   created: 1_700_000_000_000,
-  payload: { kind: 'note', title: '', tags: [], deleted: false },
+  payload: { kind: 'note', title: '', deleted: false },
   ...over,
 });
 

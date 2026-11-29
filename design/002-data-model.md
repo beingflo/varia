@@ -12,14 +12,14 @@ The server adds a per-owner `server_seq` used only as a pull cursor.
 
 | kind            | payload                                              |
 | --------------- | ---------------------------------------------------- |
-| `note_meta`     | `{note_id, kind, title, tags[], deleted}`            |
+| `note_meta`     | `{note_id, kind, title, deleted}`                    |
 | `note_snapshot` | `{note_id, version_id, parent_version_id, body}`     |
 | `todo_item`     | `{note_id, item_id, text?, done?, deleted?, order?}` |
 
 Every op also carries `lamport` and a wall-clock `created` (display only).
 
-- `note_meta` is last-writer-wins as a whole object: it creates a note, and covers rename, tagging
-  and the tombstone.
+- `note_meta` is last-writer-wins as a whole object: it creates a note, and covers rename and the
+  tombstone.
 - `note_snapshot` carries a whole compressed body, `parent_version_id` pointing at the version it
   was written from, and is only written when the body differs from that parent.
 - `todo_item` carries only the fields it changes, so a check-off is a few dozen bytes.
@@ -83,10 +83,6 @@ palette lists.
 `#dashboard` is indexed like any other tag; nothing is special about it in the data model, only in
 how a client chooses to render the note. Bodies written before the index existed are scanned once on
 open, flagged in `meta(tags_indexed)`.
-
-`note_meta` still carries a `tags[]` field and its replay writes `note_tag` too. Nothing on the
-client sets it any more: it is the shape an older peer sends, and the next body snapshot of that
-note overwrites it with what the body says.
 
 ### Search
 

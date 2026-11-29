@@ -174,18 +174,6 @@ describe('notes', () => {
     expect(repo.getNote(db, id)!.deleted).toBe(1);
   });
 
-  it('tags notes and filters by tag', () => {
-    const db = fresh();
-    const a = repo.createNote(db, 'note');
-    const b = repo.createNote(db, 'note');
-    repo.setNoteMeta(db, a, { tags: ['work', 'lab'] });
-    repo.setNoteMeta(db, b, { tags: ['home'] });
-
-    expect(repo.tags(db)).toEqual(['home', 'lab', 'work']);
-    expect(repo.tagsOf(db, a)).toEqual(['lab', 'work']);
-    expect(repo.listNotes(db, { tag: 'work' }).map((n) => n.id)).toEqual([a]);
-  });
-
   it('refuses to save a body for a todo list', () => {
     const db = fresh();
     const id = repo.createNote(db, 'todo');
@@ -349,7 +337,7 @@ describe('op log', () => {
     const db = fresh();
     const id = repo.createNote(db, 'note');
     repo.saveBody(db, id, 'a');
-    repo.setNoteMeta(db, id, { tags: ['x'] });
+    repo.setNoteMeta(db, id, { title: 'x' });
 
     const ops = repo.unpushed(db);
     expect(ops.map((o) => o.kind)).toEqual(['note_meta', 'note_snapshot', 'note_meta']);
@@ -444,7 +432,7 @@ describe('debug reads', () => {
       note_id: 'n1',
       lamport: 1,
       created: 1_700_000_000_000,
-      payload: { note_id: 'n1', kind: 'note', title: 'T', deleted: false, tags: [] },
+      payload: { note_id: 'n1', kind: 'note', title: 'T', deleted: false },
     } as Op;
 
     expect(repo.applyRemotePage(db, [op], 7, 'acct-a')).toBe(1);
@@ -547,7 +535,7 @@ describe('tags are an index over the body', () => {
     const db = fresh();
     repo.applyRemoteOp(db, {
       device: 'dev-b', id: 'op-meta', kind: 'note_meta', note_id: 'n1', lamport: 1, created: 1,
-      payload: { kind: 'note', title: 'pulled', tags: [], deleted: false },
+      payload: { kind: 'note', title: 'pulled', deleted: false },
     } as Op);
     snapshot(db, 'n1', 'pulled entry\n\n#urgent #work', 2);
     expect(repo.tagsOf(db, 'n1')).toEqual(['urgent', 'work']);

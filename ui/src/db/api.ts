@@ -40,7 +40,7 @@ export interface Handlers {
   exportNotes(): ExportNote[];
   exportOps(): Op[];
   importAccount(ops: Op[]): { applied: number; merged: number; skipped: number };
-  setNoteMeta(noteId: string, change: { title?: string; tags?: string[]; deleted?: boolean }): void;
+  setNoteMeta(noteId: string, change: { title?: string; deleted?: boolean }): void;
   versions(noteId: string): VersionMeta[];
   versionPair(noteId: string, versionId: string): VersionPair | undefined;
   heads(noteId: string): VersionHead[];
