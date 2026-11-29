@@ -390,6 +390,17 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   .vrow:hover { background: none; }
 }
 
+/* iOS 26/27 paints a system blur over the top edge of an installed PWA — a pass over the page that
+   `backdrop-filter` cannot turn off — unless a painted fixed box sits at the very top, which iOS
+   samples for a solid status bar instead. The app's own background extends into the notch so the
+   strip is invisible. */
+@media (display-mode: standalone) {
+  body::before {
+    content: ''; position: fixed; inset: 0 0 auto 0; z-index: 60;
+    height: max(11px, env(safe-area-inset-top)); background: var(--bg); pointer-events: none;
+  }
+}
+
 /* Touch screens and narrow windows: the same commands as buttons, the way out of an overlay
    as a button, and room at the bottom so the bar covers no text. */
 @media (pointer: coarse), (max-width: 700px) {
@@ -402,22 +413,26 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   /* A finger has no hover: the tile controls are always there. */
   .tile-controls { opacity: 1; }
   .mobile-bar {
-    position: fixed; inset: 0 0 auto 0; z-index: 30; display: flex; gap: 0.4rem;
+    position: fixed; inset: 0 0 auto 0; z-index: 30; display: flex; justify-content: space-between; gap: 0.4rem;
     font-size: 0.8rem; background: var(--bg);
-    padding: calc(0.7rem + env(safe-area-inset-top)) max(0.9rem, env(safe-area-inset-right)) 0.35rem
-      max(0.9rem, env(safe-area-inset-left));
+    /* Same inline padding as `.page`, so the first button starts where the editor's text does and
+       the last ends at the column's right edge. */
+    padding: calc(0.7rem + env(safe-area-inset-top)) max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right)) 0.35rem
+      max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-left));
   }
-  /* Equal widths, ink dark enough to read in daylight, underlined: with no border and no hover
-     left, the underline is what says these are buttons. */
+  /* Buttons are their labels' width and the row is justified, so the gaps between them are equal —
+     a fixed-width cell with a centred label leaves the first one indented and the spacing uneven.
+     Ink dark enough to read in daylight, underlined: with no border and no hover left, the
+     underline is what says these are buttons. */
   .mobile-bar button {
-    flex: 1; padding: 0.3rem 0.15rem; color: var(--ink); font-size: 0.75rem; line-height: 1.3;
+    flex: none; padding: 0.3rem 0; color: var(--ink); font-size: 0.75rem; line-height: 1.3;
     text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
   }
-  .sync-dot { right: max(0.85rem, env(safe-area-inset-right)); bottom: calc(0.85rem + env(safe-area-inset-bottom)); }
+  .sync-dot { right: max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right)); bottom: max(0.85rem, env(safe-area-inset-bottom)); }
   .overlay-close {
-    display: block; position: absolute; top: calc(1.5rem + env(safe-area-inset-top));
-    right: max(0.9rem, env(safe-area-inset-right));
-    z-index: 2; font-size: 0.8rem; color: var(--ink);
+    display: block; position: absolute; top: calc(0.7rem + env(safe-area-inset-top));
+    right: max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right));
+    z-index: 2; padding: 0.3rem 0; font-size: 0.75rem; line-height: 1.3; color: var(--ink);
     text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
   }
   .overlay .search { padding-right: 3.5rem; }

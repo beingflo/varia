@@ -42,7 +42,6 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] quick search: `.../?q=bla` opens varia on the search view with `bla` prefilled and prefiltered
 - [x] Add help overlay
 - [x] Change sync shortcut, add sync settings to separate screen
-- [ ] welcome note copy: rewrite the text
 - [x] export: markdown zip of notes and lists (readable, lossy) plus a plaintext op-log JSON; import tab restores an account from it
 - [ ] improve mobile view
 - [x] Double check data format for forward compatibility (note_meta?)
