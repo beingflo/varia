@@ -4,7 +4,7 @@
 // switch. Every test here asserts the GOOD outcome — if one starts failing, a fix regressed a
 // guarantee. The harness in testing.ts mirrors server/src/app.rs + store.rs; no network needed.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { testRepo } from '../db/inProcess';
+import { repoOf, testRepo } from '../db/inProcess';
 import { accountTag, opKey, parseRootKey, seal } from './crypto';
 import { syncNow } from './client';
 import { auditServer, freshAccount, heldTransport, memoryStore, testRepoWithDb, waitFor } from './testing';
@@ -188,6 +188,32 @@ describe('guarantees', () => {
     // And it stays healthy on every later sync.
     const again = await syncNow({ repo: repoB, key, token: 't', transport: server.transport });
     expect(again.pulled).toBe(0);
+  });
+
+  it('a client upgrade heals a skipped kind by itself: no re-pull button needed', async () => {
+    const server = auditServer();
+    const x = await freshAccount('t');
+    const repoA = testRepo('a');
+    const list = await repoA.createNote('todo', 'chores');
+    await repoA.addItem(list, 'milk');
+    await syncNow({ repo: repoA, key: x.key, token: x.token, transport: server.transport });
+
+    // An older client on device b: the note arrives, the item op is skipped and not stored, and
+    // the cursor moves past it — the exact state an upgrade inherits.
+    const { repo: older, db } = testRepoWithDb('b', ['note_meta', 'note_snapshot']);
+    await syncNow({ repo: older, key: x.key, token: x.token, transport: server.transport });
+    expect(await older.items(list)).toEqual([]);
+    expect(db.get('SELECT 1 FROM op WHERE kind = ?', ['todo_item'])).toBeUndefined();
+
+    // The upgraded client on the same database: its first sync re-pulls from zero on its own.
+    const upgraded = repoOf(db);
+    await syncNow({ repo: upgraded, key: x.key, token: x.token, transport: server.transport });
+    expect((await upgraded.items(list)).map((item) => item.text)).toEqual(['milk']);
+    expect(server.calls.at(-1)).toMatchObject({ cursor: 0 });
+
+    // And never again: the stamp now matches, later syncs continue from the cursor.
+    await syncNow({ repo: upgraded, key: x.key, token: x.token, transport: server.transport });
+    expect(server.calls.at(-1)).toMatchObject({ cursor: 2 });
   });
 
   it('a full account accepts a prefix and still pulls: devices are never split off', async () => {

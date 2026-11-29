@@ -3,7 +3,7 @@ import type { Handlers } from './api';
 import * as repo from './repo';
 import type { Db } from './types';
 
-export function createHandlers(db: Db): Handlers {
+export function createHandlers(db: Db, kinds: readonly string[] = repo.KINDS): Handlers {
   return {
     deviceId: () => repo.deviceId(db),
     listNotes: (filter) => repo.listNotes(db, filter),
@@ -15,7 +15,7 @@ export function createHandlers(db: Db): Handlers {
     importNotes: (notes) => repo.importNotes(db, notes),
     exportNotes: () => repo.exportNotes(db),
     exportOps: () => repo.exportOps(db),
-    importAccount: (ops) => repo.importAccount(db, ops),
+    importAccount: (ops) => repo.importAccount(db, ops, kinds),
     setNoteMeta: (noteId, change) => repo.setNoteMeta(db, noteId, change),
     versions: (noteId) => repo.versions(db, noteId),
     versionPair: (noteId, versionId) => repo.versionPair(db, noteId, versionId),
@@ -31,10 +31,10 @@ export function createHandlers(db: Db): Handlers {
     tagsOf: (noteId) => repo.tagsOf(db, noteId),
     unpushed: () => repo.unpushed(db),
     markPushed: (ops) => repo.markPushed(db, ops),
-    applyRemote: (ops) => repo.applyRemoteOps(db, ops),
-    syncCursor: (account) => repo.syncCursor(db, account),
+    applyRemote: (ops) => repo.applyRemoteOps(db, ops, kinds),
+    syncCursor: (account) => repo.syncCursor(db, account, kinds),
     resetCursor: (account) => repo.resetCursor(db, account),
-    applyRemotePage: (ops, cursor, account) => repo.applyRemotePage(db, ops, cursor, account),
+    applyRemotePage: (ops, cursor, account) => repo.applyRemotePage(db, ops, cursor, account, kinds),
     resetSync: () => repo.resetSync(db),
     purge: () => repo.purge(db),
     debugTables: () => repo.debugTables(db),

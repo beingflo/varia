@@ -28,8 +28,12 @@ Every op also carries `lamport` and a wall-clock `created` (display only).
 - `todo_item` carries only the fields it changes, so a check-off is a few dozen bytes.
 
 A kind a client does not know is skipped, not an error, and deliberately not stored in the log: the
-pull cursor still advances, so an old client keeps syncing, and the op is applied by the same device
-once it has been upgraded or the log is re-pulled (`repair`).
+pull cursor still advances, so an old client keeps syncing. The device heals itself on upgrade:
+every sync stamps the client's kinds in `meta`, and a sync by a client that knows kinds the stamp
+does not name forgets the pull position once — in the same transaction it reads the cursor, so no
+other tab's page lands over the reset — and re-pulls the skipped op without a button. The manual
+re-pull in the panel remains the backstop for what the stamp cannot see: an op that could not
+apply.
 
 `lamport` starts at 1 on a new device and is `max(all lamports seen) + 1` for any local change.
 Ties break on device id. It is the only ordering authority; wall clocks are for labels.
@@ -40,7 +44,8 @@ The log: every op this device wrote or pulled (doubles as the push outbox):
 
 ```
 op(id, device, kind, note_id, payload, lamport, created, pushed)  -- PK(id), pushed = queued
-meta(cursor, cursor_account)      -- pull position, valid only for the account it was pulled under
+meta(cursor, cursor_account, kinds) -- pull position, valid only for the account it was pulled
+                                     -- under, and the client's op kinds (the repair trigger)
 sync_state(device, server_cursor, last_sync_at)
 ```
 

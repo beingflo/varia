@@ -28,7 +28,9 @@ export async function accountTag(token: string): Promise<string> {
   return Array.from(new Uint8Array(digest).slice(0, 8), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** Returns base64 of `nonce ‖ ciphertext`, which is what the server stores as an opaque string. */
+/** Returns base64 of `nonce ‖ ciphertext`, which is what the server stores as an opaque string.
+ *  Deliberately untagged: a later scheme prefixes itself with a marker base64 cannot produce and
+ *  treats the untagged blob as this scheme (`design/006`). */
 export async function seal(key: CryptoKey, value: unknown): Promise<string> {
   const plain = await gzip(new TextEncoder().encode(JSON.stringify(value)));
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE));

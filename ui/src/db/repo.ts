@@ -106,8 +106,9 @@ function appendOp(db: Db, kind: OpKind, noteId: string, payload: Record<string, 
   return op;
 }
 
-/** The kinds this client applies. Anything else came from a newer one. */
-const KNOWN_KINDS = new Set<string>(['note_meta', 'note_snapshot', 'todo_item']);
+/** The kinds this client applies, in the order the kinds stamp in `meta` names them. Anything
+ *  else came from a newer client (design/002). */
+export const KINDS = ['note_meta', 'note_snapshot', 'todo_item'];
 
 /** The single materialisation entry point: local writes and pulled ops both land here. */
 export function applyOp(db: Db, op: Op): void {
@@ -118,17 +119,17 @@ export function applyOp(db: Db, op: Op): void {
 }
 
 /** Applies a whole pulled page in one transaction: one commit per batch, not per op. */
-export function applyRemoteOps(db: Db, ops: Op[]): number {
-  return tx(db, () => ops.reduce((applied, op) => (applyRemoteOp(db, op) ? applied + 1 : applied), 0));
+export function applyRemoteOps(db: Db, ops: Op[], kinds: readonly string[] = KINDS): number {
+  return tx(db, () => ops.reduce((applied, op) => (applyRemoteOp(db, op, kinds) ? applied + 1 : applied), 0));
 }
 
 /** Apply an op that came from elsewhere: store it in the log, materialise it, all in one place. */
-export function applyRemoteOp(db: Db, op: Op): boolean {
+export function applyRemoteOp(db: Db, op: Op, kinds: readonly string[] = KINDS): boolean {
   // The local clock must pass the remote one, or the next local write loses the tie-break.
   if (op.lamport > Number(meta(db, 'lamport') ?? '0')) setMetaValue(db, 'lamport', String(op.lamport));
   // A kind from a newer client: skip it, and deliberately not through the log, so this device
   // applies it once it knows the kind (after an upgrade, or a repair that re-pulls the log).
-  if (!KNOWN_KINDS.has(op.kind)) return false;
+  if (!kinds.includes(op.kind)) return false;
   // Already in the log: this device wrote it (a pull that started behind its own writes hands it
   // back) or an earlier pull stored it.
   if (db.get('SELECT 1 FROM op WHERE id = ?', [op.id])) return false;
@@ -333,7 +334,11 @@ export function exportOps(db: Db): Op[] {
  * a new account. A kind this client does not know, or an op that cannot apply, is skipped and
  * counted rather than allowed to stop the rest.
  */
-export function importAccount(db: Db, ops: Op[]): { applied: number; merged: number; skipped: number } {
+export function importAccount(
+  db: Db,
+  ops: Op[],
+  kinds: readonly string[] = KINDS,
+): { applied: number; merged: number; skipped: number } {
   return tx(db, () => {
     let applied = 0;
     let merged = 0;
@@ -343,7 +348,7 @@ export function importAccount(db: Db, ops: Op[]): { applied: number; merged: num
         merged += 1;
         continue;
       }
-      if (!KNOWN_KINDS.has(op.kind)) {
+      if (!kinds.includes(op.kind)) {
         skipped += 1;
         continue;
       }
@@ -709,8 +714,31 @@ export function debugSearch(db: Db, filter: NoteFilter = {}): DebugSearch {
   };
 }
 
-export function syncCursor(db: Db, account: string): number {
-  return meta(db, 'cursor_account') === account ? Number(meta(db, 'cursor') ?? '0') : 0;
+/**
+ * The pull cursor, bound to the account it was pulled under. With `kinds` — what every sync
+ * passes — this is also the one repair a client upgrade performs by itself: a skipped op (a
+ * kind this client did not know, or one that failed to apply) is never stored and the cursor
+ * moves past it, so a re-pull is the only thing that ever sees it again. When this client knows
+ * kinds the stamp does not name, the position is forgotten in the same transaction that reads
+ * it, so another tab's page cannot land over the reset before this pull starts. A stamp naming
+ * a kind this client does not know belongs to a newer one (a stale tab after an upgrade): an
+ * older client leaves the stamp alone, and has nothing to repair either.
+ */
+export function syncCursor(db: Db, account: string, kinds?: readonly string[]): number {
+  const read = () => (meta(db, 'cursor_account') === account ? Number(meta(db, 'cursor') ?? '0') : 0);
+  if (!kinds) return read();
+  const stored = meta(db, 'kinds');
+  const current = kinds.join(',');
+  const upgrade =
+    stored === undefined || (stored !== current && stored.split(',').filter(Boolean).every((kind) => kinds.includes(kind)));
+  if (!upgrade) return read();
+  // shortcut: a crash mid-re-pull, after another tab re-raised the cursor above it, loses this
+  // repair; the panel's re-pull remains the backstop for that window
+  return tx(db, () => {
+    setMetaValue(db, 'kinds', current);
+    setMetaValue(db, 'cursor', '0');
+    return 0;
+  });
 }
 
 /**
@@ -757,10 +785,16 @@ export function resetCursor(db: Db, account: string): void {
   });
 }
 
-export function applyRemotePage(db: Db, ops: Op[], cursor: number, account: string): number {
+export function applyRemotePage(
+  db: Db,
+  ops: Op[],
+  cursor: number,
+  account: string,
+  kinds: readonly string[] = KINDS,
+): number {
   return tx(db, () => {
     let applied = 0;
-    for (const op of ops) if (applyRemoteOp(db, op)) applied += 1;
+    for (const op of ops) if (applyRemoteOp(db, op, kinds)) applied += 1;
     setMetaValue(db, 'cursor', String(Math.max(cursor, syncCursor(db, account))));
     setMetaValue(db, 'cursor_account', account);
     return applied;

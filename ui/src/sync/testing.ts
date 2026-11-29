@@ -4,10 +4,9 @@ import { formatRootKey, newRootKey, opKey } from './crypto';
 import type { SyncResponse, Transport, WireOp } from './client';
 import { SyncError } from './http';
 import type { Account, AccountStore } from './keystore';
-import { createHandlers } from '../db/handlers';
+import { repoOf } from '../db/inProcess';
 import { nodeDb } from '../db/nodeSqlite';
 import { openDb } from '../db/repo';
-import type { Repo } from '../db/api';
 import type { Db } from '../db/types';
 
 const MAX_OP_BYTES = 4 * 1024 * 1024;
@@ -134,13 +133,8 @@ export function heldTransport(inner: Transport) {
 }
 
 /** The test repo with its raw database exposed, for seeding rows the public surface cannot write. */
-export function testRepoWithDb(device: string) {
+export function testRepoWithDb(device: string, kinds?: readonly string[]) {
   const db: Db = nodeDb();
   openDb(db, device);
-  const handlers = createHandlers(db);
-  const repo = {} as Record<string, (...args: unknown[]) => Promise<unknown>>;
-  for (const [method, fn] of Object.entries(handlers)) {
-    repo[method] = async (...args: unknown[]) => (fn as (...a: unknown[]) => unknown)(...args);
-  }
-  return { repo: repo as unknown as Repo, db };
+  return { repo: repoOf(db, kinds), db };
 }

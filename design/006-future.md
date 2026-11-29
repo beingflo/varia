@@ -113,6 +113,22 @@ make safe. Neither is planned.
 
 A diff view needs none of this: it is a function of two bodies, both available today.
 
+## Crypto agility
+
+The sealed blob carries no scheme tag, and never needs one shipped ahead of time: the blob is pure
+base64 and `.` is not in that alphabet, so a later scheme tags itself (`v2.`), anything untagged is
+the current scheme, and the reader tries the tag first and falls back — no legacy blob can be
+mistaken for a tagged one.
+
+- A scheme change is client code only: the local log is plaintext and the server stores the blob
+  opaque.
+- **Rotation never happens in place.** The server dedupes on the op id, so a re-sealed op pushed
+  under its old id is ignored, and under fresh ids it doubles stored bytes and history rows while
+  the old blobs stay for ever. The clean rotation is a new account — unlink → link re-seals the
+  whole rewound log — or export/import; both exist.
+- The enrolment probe refuses a key whose first eight ops all fail to open. Once one account can
+  hold two schemes, that probe must try both before it refuses.
+
 ## Envelope signing
 
 A token holder who is not the user can read envelope metadata and can waste the account's cap and

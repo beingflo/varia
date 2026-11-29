@@ -463,6 +463,23 @@ describe('debug reads', () => {
     expect(repo.listNotes(db, {})).toHaveLength(1); // nothing else disturbed
   });
 
+  it('forgets the pull position once when the client knows kinds the last one did not', () => {
+    const db = fresh();
+    const older = ['note_meta', 'note_snapshot'];
+    const newer = [...older, 'todo_item'];
+    const pull = (cursor: number) => repo.applyRemotePage(db, [], cursor, 'acct-a');
+
+    // A device that has synced carries the stamp of the client it last ran.
+    expect(repo.syncCursor(db, 'acct-a', older)).toBe(0);
+    pull(5);
+    expect(repo.syncCursor(db, 'acct-a', older)).toBe(5); // same vintage: the position stands
+    expect(repo.syncCursor(db, 'acct-a', newer)).toBe(0); // upgrade: the position is forgotten, once
+    pull(3);
+    // A stale tab on the older client neither clobbers the newer stamp nor repairs again.
+    expect(repo.syncCursor(db, 'acct-a', older)).toBe(3);
+    expect(repo.syncCursor(db, 'acct-a', newer)).toBe(3);
+  });
+
   it('returns a version with its parent body, and null for a root', () => {
     const db = fresh();
     const id = repo.createNote(db, 'note');

@@ -109,6 +109,9 @@ describe('convergence', () => {
 
     // What the floor bug did: the cursor ends up past ops this device never received.
     const account = await accountTag('t');
+    // This device has synced before (the stamp exists), so the upgrade repair leaves the
+    // hand-broken cursor alone — the manual re-pull below is what must fix it.
+    await b.syncCursor(account);
     await b.applyRemotePage([], 2, account);
     expect((await syncNow({ repo: b, key, token: 't', transport: server.transport })).pulled).toBe(0);
     expect(await b.versions(id)).toHaveLength(0);
