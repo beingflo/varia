@@ -37,7 +37,7 @@ export default function Help(props: { onClose: () => void; initialTab?: HelpTab 
       </div>
       <Show when={tab() === 'help'}>
         <div class="help" role="tabpanel" aria-label="shortcuts">
-          {/* The same binding table the dispatcher and the landing page use, so help cannot drift. */}
+          {/* The same binding table the dispatcher uses, so help cannot drift. */}
           <dl class="help-keys">
             <For each={BINDINGS.filter((binding) => !binding.hidden)}>
               {(binding) => (

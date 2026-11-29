@@ -9,7 +9,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4174',
     trace: 'retain-on-failure',
-    // The app suite starts as a returning user; the landing page has its own spec without this.
+    // The app suite starts as a returning user, so it gets no welcome note.
     storageState: {
       cookies: [],
       origins: [{ origin: 'http://localhost:4174', localStorage: [{ name: 'varia:entered', value: '1' }] }],

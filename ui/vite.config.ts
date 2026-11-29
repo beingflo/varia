@@ -40,7 +40,7 @@ export default defineConfig({
       workbox: { cleanupOutdatedCaches: true },
       manifest: {
         name: "varia",
-        start_url: "/app",
+        start_url: "/",
         display: "standalone",
         background_color: "#111",
         theme_color: "#111",

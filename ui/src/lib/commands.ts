@@ -64,7 +64,7 @@ export function runCommand(command: Command): void {
 type Mod = 'mod' | 'alt' | 'shift';
 type Chord = { key: string; mods: Mod[] };
 
-/** The one shortcut table: `commandFor` looks commands up here, the landing page lists them. */
+/** The one shortcut table: `commandFor` looks commands up here, help lists them. */
 export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidden?: boolean }[] = [
   {
     command: 'list',
@@ -147,7 +147,7 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
 
 const SYMBOL: Record<Mod, string> = { mod: '⌘', alt: '⌥', shift: '⇧' };
 
-/** `⌘K`, `⌥⌘K`: the keycap text the landing page shows. */
+/** `⌘K`, `⌥⌘K`: the keycap text help shows. */
 export const chordLabel = (chord: Chord): string =>
   chord.mods.map((mod) => SYMBOL[mod]).join('') + chord.key.toUpperCase();
 

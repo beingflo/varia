@@ -73,6 +73,26 @@ describe('App', () => {
     expect(await repo.listNotes()).toHaveLength(0);
   });
 
+  it('writes the welcome note on a first run', async () => {
+    const repo = testRepo();
+    renderWithRepo(() => <App firstRun />, repo);
+
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    const [summary] = await repo.listNotes();
+    expect((await repo.getNote(summary.id))?.body).toContain('welcome to varia');
+  });
+
+  it('skips the welcome note when the database already has notes', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'already here');
+    renderWithRepo(() => <App firstRun />, repo);
+
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await repo.listNotes()).toHaveLength(1);
+  });
+
   it('opens the note list with the list command and closes it again', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);

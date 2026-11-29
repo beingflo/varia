@@ -1,18 +1,16 @@
 const KEY = 'varia:entered';
 
-/** Storage can refuse (blocked cookies, some private modes): the landing then simply shows again. */
-export function hasEntered(): boolean {
+/**
+ * True only on the first run in this browser, and records that the run happened. Storage can
+ * refuse (blocked cookies, some private modes): then there is no first run and no welcome note,
+ * and the app opens ordinary.
+ */
+export function claimFirstRun(): boolean {
   try {
-    return localStorage.getItem(KEY) === '1';
+    if (localStorage.getItem(KEY) === '1') return false;
+    localStorage.setItem(KEY, '1');
+    return true;
   } catch {
     return false;
-  }
-}
-
-export function markEntered(): void {
-  try {
-    localStorage.setItem(KEY, '1');
-  } catch {
-    // Ignored: a device that refuses the flag still works, it just opens the landing every time.
   }
 }

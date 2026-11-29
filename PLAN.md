@@ -34,7 +34,7 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 ## Phase 3: Finalize
 
 - [x] favicon and install icons
-- [x] landing page at `/landing`, `/` routes by the `varia:entered` flag, `/app` for installed windows
+- [x] first run writes one welcome note per device (`varia:entered` flag), no separate landing route
 - [x] sync state dot in the bottom-right corner on every screen
 - [x] eviction recovery: an empty database reads its cursor as 0, so the whole log replays
 - [x] Backup mechanism
@@ -42,7 +42,7 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] quick search: `.../?q=bla` opens varia on the search view with `bla` prefilled and prefiltered
 - [x] Add help overlay
 - [x] Change sync shortcut, add sync settings to separate screen
-- [ ] landing copy: rewrite the feature text and settle the section order
+- [ ] welcome note copy: rewrite the text
 - [x] export: markdown zip of notes and lists (readable, lossy) plus a plaintext op-log JSON; import tab restores an account from it
 - [ ] improve mobile view
 - [x] Double check data format for forward compatibility (note_meta?)

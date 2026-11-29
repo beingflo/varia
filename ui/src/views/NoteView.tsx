@@ -9,7 +9,7 @@ import { signalViewReady } from '../lib/ready';
 
 
 /**
- * The editor. With no `id` this is the landing draft: nothing exists in the database until
+ * The editor. With no `id` this is a blank draft: nothing exists in the database until
  * something has been written and saved.
  *
  * `embedded` is a dashboard tile: the page frame, the caret grab, the history overlay and the

@@ -106,7 +106,7 @@ export default function TodoView(props: { id?: string; onCreated?: (id: string) 
   const apply = (data: { items: Item[] }) =>
     batch(() => {
       // The database is the truth, except for blank rows it does not know about yet: a write
-      // landing while one of those is being typed into must not take it off screen.
+      // view while one of those is being typed into must not take it off screen.
       setAll((current) => {
         const rows = merge(current, data.items);
         const pending = current.filter((row) => localRows.has(row.id) && !data.items.some((next) => next.id === row.id));
