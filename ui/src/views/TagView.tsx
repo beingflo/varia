@@ -2,7 +2,6 @@ import { createResource, createSignal, For, onCleanup, onMount, Show } from 'sol
 import { useRepo } from '../db/context';
 import type { NoteSummary } from '../db/api';
 import { tagsOfLastLine } from '../db/ops';
-import { isDashboard, parseBoard } from '../lib/board';
 import { onCommand } from '../lib/commands';
 import { stamp } from '../lib/time';
 import NoteView from './NoteView';
@@ -73,13 +72,7 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
     let last = lines.length - 1;
     while (last >= 0 && !lines[last].trim()) last -= 1;
     const tags = tagsOfLastLine(note.body);
-    const head = isDashboard(note.body)
-      ? (() => {
-          // A board's body is a layout, not writing: one line naming it instead of raw JSON.
-          const tiles = parseBoard(note.body).tiles.length;
-          return `${note.title || '(untitled)'} — ▦ ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`;
-        })()
-      : lines.slice(0, last).join('\n').replace(/\n+$/, '');
+    const head = lines.slice(0, last).join('\n').replace(/\n+$/, '');
     return { head, foot: tags.length ? lines[last] : '' };
   };
 

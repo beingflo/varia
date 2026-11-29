@@ -13,14 +13,12 @@ import MobileBar from "./components/MobileBar";
 import SyncDot from "./components/SyncDot";
 import type { Note } from "./db/api";
 import { useRepo } from "./db/context";
-import { formatBoard, isDashboard } from "./lib/board";
 import { focusEditor, onCommand } from "./lib/commands";
 import { flushAll } from "./lib/flush";
 import { armViewReady } from "./lib/ready";
 import { createEngine } from "./sync/engine";
 import { SyncProvider } from "./sync/context";
 import { idbAccount } from "./sync/keystore";
-import Dashboard from "./views/Dashboard";
 import TagView from "./views/TagView";
 import NoteList from "./views/NoteList";
 import NoteView from "./views/NoteView";
@@ -28,14 +26,14 @@ import TodoView from "./views/TodoView";
 
 // `tag` is not a note kind: it is a stream over the notes carrying a tag, so it has no id.
 type Open = {
-  kind: "note" | "todo" | "dashboard" | "tag";
+  kind: "note" | "todo" | "tag";
   id?: string;
   tag?: string;
 };
 
-/** A board is a note that says so in its body: no note type of its own (design/002). */
+/** A list is the only note kind with its own view. */
 const kindOf = (note: Note): Open["kind"] =>
-  note.kind === "todo" ? "todo" : isDashboard(note.body) ? "dashboard" : "note";
+  note.kind === "todo" ? "todo" : "note";
 
 /** The note a device starts with; from then on it is an ordinary note. */
 const WELCOME = `## welcome to varia
@@ -180,14 +178,6 @@ export default function App(props: { firstRun?: boolean }) {
         setListOpen(false);
         setOpen({ kind: "todo" }); // a draft: no row until an item or a title is written
       }),
-      onCommand("new-dashboard", async () => {
-        await flushAll();
-        setListOpen(false);
-        // No draft: a board has no editor to give a first keystroke to, so it exists at once.
-        const id = await repo.createNote("note");
-        await repo.saveBody(id, formatBoard({ title: "Board", tiles: [] }));
-        setOpen({ kind: "dashboard", id });
-      }),
       onCommand("sync", () => void engine.run("manual")),
       onCommand("help", () => {
         setListOpen(false);
@@ -223,12 +213,6 @@ export default function App(props: { firstRun?: boolean }) {
     <SyncProvider engine={engine}>
       <MobileBar kind={open().kind} />
       <Switch>
-        <Match when={open().kind === "dashboard"}>
-          <Dashboard
-            id={open().id ?? ""}
-            onOpen={(note) => setOpen({ kind: kindOf(note), id: note.id })}
-          />
-        </Match>
         <Match when={open().kind === "tag"}>
           <TagView
             tag={open().tag ?? ""}
@@ -266,8 +250,7 @@ export default function App(props: { firstRun?: boolean }) {
               return;
             }
             await flushAll();
-            // A hit carries no body, and the kind of view is decided by it: a board says so in
-            // its last line. One read on the click, not on every row of the list.
+            // A hit carries no body: one read on the click, not on every row of the list.
             const note = await repo.getNote(hit.id);
             const ready = armViewReady();
             setOpen({ kind: note ? kindOf(note) : "note", id: hit.id });

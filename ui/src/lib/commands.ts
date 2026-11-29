@@ -5,7 +5,6 @@ export type Command =
   | 'list'
   | 'new-note'
   | 'new-list'
-  | 'new-dashboard'
   | 'new-entry'
   | 'delete'
   | 'save'
@@ -37,7 +36,7 @@ export function onEditorFocus(fn: () => void): () => void {
 
 export function runCommand(command: Command): void {
   // Every view with unsaved state has registered a flush, so saving is one broadcast rather than
-  // a handler each: a dashboard has several views on screen and no single one to pick.
+  // a handler each.
   if (command === 'save') {
     // Views that react to a *finished* save (a journal's draft closes once it is on disk) run
     // after the flush, not before: a background flush must not count as "saved" for them.
@@ -83,14 +82,6 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
     ],
   },
   { command: 'new-list', label: 'new list', chords: [{ key: 'e', mods: ['mod', 'shift'] }] },
-  {
-    command: 'new-dashboard',
-    label: 'new dashboard',
-    chords: [
-      { key: 'b', mods: ['mod', 'shift'] },
-      { key: 'b', mods: ['mod', 'alt'] },
-    ],
-  },
   {
     command: 'new-entry',
     label: 'new entry',

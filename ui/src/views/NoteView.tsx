@@ -12,8 +12,8 @@ import { signalViewReady } from '../lib/ready';
  * The editor. With no `id` this is a blank draft: nothing exists in the database until
  * something has been written and saved.
  *
- * `embedded` is a dashboard tile: the page frame, the caret grab, the history overlay and the
- * view-level commands belong to the board, not to one tile.
+ * `embedded` has no page frame: it is a draft inside a tag stream, which owns the caret grab,
+ * the history overlay and the view-level commands.
  */
 export default function NoteView(props: {
   id?: string;
@@ -151,8 +151,8 @@ export default function NoteView(props: {
     onCleanup(() => off.forEach((unregister) => unregister()));
   });
 
-  // A tile can be removed from the board while the caret is still in it: the blur flush is only
-  // reliable on a mouse move to another field, so the unmount saves as well.
+  // A stream draft can be unmounted with the caret still in it: the blur flush is only reliable on
+  // a mouse move to another field, so the unmount saves as well.
   onCleanup(() => {
     if (props.embedded) void flush();
   });
@@ -180,5 +180,5 @@ export default function NoteView(props: {
     </>
   );
 
-  return props.embedded ? <div class="tile-note">{editorBox}</div> : <main class="page">{editorBox}</main>;
+  return props.embedded ? <div class="bare-note">{editorBox}</div> : <main class="page">{editorBox}</main>;
 }

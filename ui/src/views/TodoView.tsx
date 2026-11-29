@@ -36,7 +36,7 @@ function merge(current: Item[], next: Item[]): Item[] {
  * write instead of being guessed at. A row can then be rebuilt at any time — indent, remote op,
  * reload — without losing a keystroke, and there is one commit path instead of five.
  */
-export default function TodoView(props: { id?: string; onCreated?: (id: string) => void; embedded?: boolean }) {
+export default function TodoView(props: { id?: string; onCreated?: (id: string) => void }) {
   const repo = useRepo();
   let root: HTMLDivElement | undefined;
   const [noteId, setNoteId] = createSignal(props.id);
@@ -188,16 +188,15 @@ export default function TodoView(props: { id?: string; onCreated?: (id: string) 
         });
         await reconcile();
         requestAnimationFrame(() => {
-          if (idle() && !props.embedded) focusStart();
-          if (!props.embedded) signalViewReady();
+          if (idle()) focusStart();
+          signalViewReady();
         });
       },
     ),
   );
 
   // Which item input has focus. Tracked at document level: rebuilding a row fires focusout on the
-  // removed node, and a per-input blur handler cannot tell that apart from a real blur. Scoped to
-  // this view, since a dashboard tile next to this one has item inputs of its own.
+  // removed node, and a per-input blur handler cannot tell that apart from a real blur.
   const trackFocus = (event: FocusEvent) => {
     if (!root?.contains(event.target as Node | null)) return;
     const input = (event.target as HTMLElement | null)?.closest<HTMLInputElement>('.item-text');
@@ -244,16 +243,12 @@ export default function TodoView(props: { id?: string; onCreated?: (id: string) 
   };
 
   onMount(() => {
-    if (!props.embedded) focusStart();
+    focusStart();
     document.addEventListener('focusin', trackFocus);
     const off = [
       registerFlush(flush),
-      ...(props.embedded
-        ? []
-        : [
-            onCommand('toggle-done', () => setShowDone(!showDone())),
-            onEditorFocus(() => addInput?.focus({ preventScroll: true })),
-          ]),
+      onCommand('toggle-done', () => setShowDone(!showDone())),
+      onEditorFocus(() => addInput?.focus({ preventScroll: true })),
     ];
     const stop = repo.onChange?.(() => void reconcile());
     onCleanup(() => {
@@ -262,11 +257,6 @@ export default function TodoView(props: { id?: string; onCreated?: (id: string) 
       clearTimeout(warnTimer);
       document.removeEventListener('focusin', trackFocus);
     });
-  });
-
-  // Removing a tile unmounts this view with the caret possibly still in the add field.
-  onCleanup(() => {
-    if (props.embedded) void flush();
   });
 
   // ---------------------------------------------------------------- helpers
@@ -555,7 +545,7 @@ export default function TodoView(props: { id?: string; onCreated?: (id: string) 
   const card = (
       <div
         class="card"
-        // The card fills the page or the tile: the space its rows leave is where the next item
+        // The card fills the page: the space its rows leave is where the next item
         // goes, so a click there puts the caret in the placeholder instead of doing nothing.
         onClick={(event) => {
           if (event.target === event.currentTarget) addInput?.focus();
@@ -653,5 +643,5 @@ export default function TodoView(props: { id?: string; onCreated?: (id: string) 
       </div>
   );
 
-  return props.embedded ? <div class="tile-todo" ref={root}>{card}</div> : <main class="page" ref={root}>{card}</main>;
+  return <main class="page" ref={root}>{card}</main>;
 }

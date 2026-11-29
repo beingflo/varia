@@ -292,16 +292,16 @@ describe('search', () => {
 
   it('leaves out deleted notes and a tag the asker already holds', () => {
     const db = fresh();
-    const board = repo.createNote(db, 'note');
-    repo.saveBody(db, board, '# Board\n\n#dashboard');
+    const tagged = repo.createNote(db, 'note');
+    repo.saveBody(db, tagged, '# Tagged\n\n#hidden');
     const gone = repo.createNote(db, 'note');
-    repo.saveBody(db, gone, 'board notes');
+    repo.saveBody(db, gone, 'tagged notes');
     repo.setNoteMeta(db, gone, { deleted: true });
 
-    expect(repo.searchNotes(db, { q: 'board' }).hits.map((n) => n.id)).toEqual([board]);
-    expect(repo.searchNotes(db, { q: 'board', excludeTag: 'dashboard' }).hits).toEqual([]);
+    expect(repo.searchNotes(db, { q: 'tagged' }).hits.map((n) => n.id)).toEqual([tagged]);
+    expect(repo.searchNotes(db, { q: 'tagged', excludeTag: 'hidden' }).hits).toEqual([]);
     // No terms is the picker's "everything": the palette opens with the list, not with nothing.
-    expect(repo.searchNotes(db, {}).hits.map((n) => n.id)).toEqual([board]);
+    expect(repo.searchNotes(db, {}).hits.map((n) => n.id)).toEqual([tagged]);
   });
 
   it('splits notes from log entries by their first character', () => {

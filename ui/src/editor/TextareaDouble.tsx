@@ -16,7 +16,7 @@ export default function TextareaDouble(props: EditorProps) {
               el.setSelectionRange(el.value.length, el.value.length);
             },
           });
-          // A dashboard tile must not take the caret, exactly like the real editor.
+          // An embedded view must not take the caret, exactly like the real editor.
           if (props.autoFocus === false) return;
           el.focus();
           el.setSelectionRange(el.value.length, el.value.length);

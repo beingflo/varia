@@ -21,9 +21,7 @@ async function seed() {
   await repo.saveBody(first, 'sync with X about the parser\n\ntried a bigger buffer\n\n#work');
   const second = await repo.createNote('note');
   await repo.saveBody(second, 'the retry loop was the bug\n\n#work');
-  const board = await repo.createNote('note');
-  await repo.saveBody(board, '# Boards\n\n{"note":"a","w":1,"h":1}\n\n#dashboard');
-  return { repo, first, second, board };
+  return { repo, first, second };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -41,15 +39,6 @@ describe('tag stream', () => {
     expect(entries[1].textContent).toBe('sync with X about the parser\n\ntried a bigger buffer\n#work');
     expect(screen.getByText('work')).toBeTruthy();
     expect(screen.getByText('2 entries')).toBeTruthy(); // on the far side of the header
-  });
-
-  it('names a board instead of rendering its layout JSON', async () => {
-    clock();
-    const { repo } = await seed();
-    renderWithRepo(() => <TagView tag="dashboard" onOpen={() => {}} />, repo);
-
-    const entry = await screen.findByText(/Boards — ▦ 1 tile/);
-    expect(entry.textContent).toBe('Boards — ▦ 1 tile\n#dashboard');
   });
 
   it('links an entry to its note, so a modified click can open a tab', async () => {

@@ -21,8 +21,6 @@ export default function NoteList(props: {
   initialQuery?: string;
   /** The note that is open behind the list, marked so you can see where you are. */
   currentId?: string;
-  /** Hidden from the list, for a picker that already holds them: a board cannot hold another. */
-  excludeTag?: string;
   /** Given by the palette, not by a picker: makes tags rows that open a stream. */
   onTag?: (tag: string) => void;
 }) {
@@ -69,7 +67,7 @@ export default function NoteList(props: {
     async ({ query, onlyTags, limit }): Promise<Page> => {
       if (onlyTags) return { notes: EMPTY, logs: EMPTY };
       const search = (section: 'notes' | 'log') =>
-        repo.searchNotes({ q: query, excludeTag: props.excludeTag, section, limit });
+        repo.searchNotes({ q: query, section, limit });
       const [notes, logs] = await Promise.all([search('notes'), search('log')]);
       return { notes, logs };
     },
