@@ -390,17 +390,6 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   .vrow:hover { background: none; }
 }
 
-/* iOS 26/27 paints a system blur over the top edge of an installed PWA — a pass over the page that
-   `backdrop-filter` cannot turn off — unless a painted fixed box sits at the very top, which iOS
-   samples for a solid status bar instead. The app's own background extends into the notch so the
-   strip is invisible. */
-@media (display-mode: standalone) {
-  body::before {
-    content: ''; position: fixed; inset: 0 0 auto 0; z-index: 60;
-    height: max(11px, env(safe-area-inset-top)); background: var(--bg); pointer-events: none;
-  }
-}
-
 /* Touch screens and narrow windows: the same commands as buttons, the way out of an overlay
    as a button, and room at the bottom so the bar covers no text. */
 @media (pointer: coarse), (max-width: 700px) {
@@ -413,7 +402,13 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   /* A finger has no hover: the tile controls are always there. */
   .tile-controls { opacity: 1; }
   .mobile-bar {
-    position: fixed; inset: 0 0 auto 0; z-index: 30; display: flex; justify-content: space-between; gap: 0.4rem;
+    /* Sticky, not fixed: iOS samples a sticky painted box at the top for the status-bar colour
+       (the launch blur), which a fixed one does not reliably give. The negative bottom margin
+       cancels the box's own height, so each view keeps the padding it was given for a fixed bar
+       and its 100dvh still starts at the top. */
+    --bar-h: calc(2.625rem + env(safe-area-inset-top));
+    position: sticky; top: 0; z-index: 30; display: flex; justify-content: space-between; gap: 0.4rem;
+    margin-bottom: calc(-1 * var(--bar-h));
     font-size: 0.8rem; background: var(--bg);
     /* Same inline padding as `.page`, so the first button starts where the editor's text does and
        the last ends at the column's right edge. */

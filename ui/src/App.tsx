@@ -221,6 +221,7 @@ export default function App(props: { firstRun?: boolean }) {
 
   return (
     <SyncProvider engine={engine}>
+      <MobileBar kind={open().kind} />
       <Switch>
         <Match when={open().kind === "dashboard"}>
           <Dashboard
@@ -283,7 +284,6 @@ export default function App(props: { firstRun?: boolean }) {
       <Show when={helpOpen()}>
         <Help initialTab={helpTab()} onClose={() => setHelpOpen(false)} />
       </Show>
-      <MobileBar kind={open().kind} />
       <SyncDot />
     </SyncProvider>
   );
