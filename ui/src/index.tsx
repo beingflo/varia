@@ -16,10 +16,31 @@ const firstRun = claimFirstRun();
 // Best effort only: this does not protect against WebKit's 7-day deletion rule (design/001 D6).
 void navigator.storage?.persist?.();
 
-// One global readiness marker, so tests and loading states do not have to guess per view.
-void repo.deviceId().then(() => {
-  document.documentElement.dataset.db = 'ready';
-});
+// One global readiness marker, so tests and loading states do not have to guess per view. A
+// database that never answers is shown, not left as a blank page: offline, the reason matters.
+function reportDbFailure(reason: string): void {
+  if (document.documentElement.dataset.db) return;
+  document.documentElement.dataset.db = 'error';
+  document.documentElement.dataset.dbError = reason;
+  const boot = document.getElementById('boot');
+  if (!boot || boot.querySelector('.boot-error')) return;
+  const line = document.createElement('p');
+  line.className = 'boot-error';
+  line.textContent = `${reason} · cross-origin isolated: ${crossOriginIsolated} · online: ${navigator.onLine}`;
+  boot.append(line);
+}
+
+const dbTimeout = setTimeout(() => reportDbFailure('database did not open within 8s'), 8000);
+void repo.deviceId().then(
+  () => {
+    clearTimeout(dbTimeout);
+    document.documentElement.dataset.db = 'ready';
+  },
+  (err: unknown) => {
+    clearTimeout(dbTimeout);
+    reportDbFailure(`database unavailable: ${err instanceof Error ? err.message : String(err)}`);
+  },
+);
 
 render(
   () => (

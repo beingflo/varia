@@ -14,11 +14,16 @@
          page. Hidden the moment Solid fills #root. Inline style so it applies before the bundle;
          the logo is repeated from favicon.svg to avoid a request on a cold start. -->
     <style>
-      #boot { position: fixed; inset: 0; display: grid; place-items: center; background: #fdfdfc; }
+      #boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #fdfdfc; }
       #boot svg { width: 88px; height: 88px; }
       #root:not(:empty) ~ #boot { display: none; }
+      /* A database that never opens must say so, not leave a blank page. */
+      html[data-db='error'] #boot { display: grid !important; }
+      .boot-error { max-width: 30rem; margin: 1.1rem 0 0; font: 0.78rem/1.5 ui-sans-serif, system-ui, sans-serif;
+                    color: #b3261e; text-align: center; overflow-wrap: anywhere; }
       @media (prefers-color-scheme: dark) {
         #boot { background: #131313; }
+        .boot-error { color: #f2837a; }
       }
     </style>
   </head>

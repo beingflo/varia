@@ -46,6 +46,8 @@ test('existing notes are searchable offline after a reload', async ({ page, cont
   await context.setOffline(true);
   await page.reload();
   await ready(page);
+  // The opfs VFS needs SharedArrayBuffer, which needs cross-origin isolation: offline must keep it.
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   await openSearch(page);
   await expect(notes(page).getByText('offline alpha')).toBeVisible();
 });
@@ -98,4 +100,10 @@ test('the boot mark is gone once the app renders', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await expect(page.locator('#boot')).toBeHidden();
+});
+
+test('a database that cannot start says so instead of a blank page', async ({ page }) => {
+  await page.route(/\/assets\/worker-.*\.js$/, (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('.boot-error')).toContainText('database unavailable');
 });
