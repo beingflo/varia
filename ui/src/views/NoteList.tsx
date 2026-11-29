@@ -195,10 +195,6 @@ export default function NoteList(props: {
     </li>
   );
 
-  // Temporary offline diagnosis: how many notes the database actually holds, so an empty list
-  // can be told from a broken one. Cheap, and only read by the debug line below.
-  const [dbCount] = createResource(() => repo.countNotes());
-
   return (
     <section class="overlay" aria-label="notes">
       <button type="button" class="overlay-close" onClick={props.onClose}>
@@ -288,21 +284,6 @@ export default function NoteList(props: {
             </button>
           </p>
         </Show>
-      </Show>
-
-      {/* Temporary: why a list is empty offline or when the database never opened. Remove once
-          offline is confirmed on iOS. */}
-      <Show when={!navigator.onLine || document.documentElement.dataset.db === 'error' || page.error || nothing()}>
-        <p class="debug">
-          db={document.documentElement.dataset.db ?? 'none'} · isolated=
-          {String(typeof crossOriginIsolated === 'boolean' ? crossOriginIsolated : '?')} · online=
-          {String(navigator.onLine)} · notes in db={dbCount() ?? '\u2026'} · matched {noteList().length}/
-          {shown().notes.total} + {logList().length}/{shown().logs.total}
-          {document.documentElement.dataset.dbError
-            ? ` · worker: ${document.documentElement.dataset.dbError}`
-            : ''}
-          {page.error ? ` · search: ${(page.error as Error)?.message ?? String(page.error)}` : ''}
-        </p>
       </Show>
     </section>
   );

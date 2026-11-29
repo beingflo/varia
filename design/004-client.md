@@ -319,8 +319,11 @@ Two exports with different promises, on the same overlay's tabs.
 
 `vite-plugin-pwa` precaches the app shell, including the sqlite wasm and worker chunks; there is no
 runtime caching of API responses because sync is application logic, not an HTTP concern. Hashed
-bundles are served `immutable`, so the worker and wasm also sit in the HTTP cache: an installed PWA
-can boot them offline even when its service worker does not intercept a worker's own fetches.
+bundles are served `immutable`, so the worker and wasm also sit in the HTTP cache. A
+`manifestTransforms` entry also caches the OPFS async-proxy worker under its `?vfs=opfs` url: the
+VFS spawns it with that query and refuses to start without it, and the plain precache entry is the
+clean url, which would serve a response that strips the arg. A database that does not open renders
+the reason (error plus `crossOriginIsolated`) instead of a blank shell.
 
 - Installed iOS PWA is the primary mobile target; the shell must work offline from the first launch
   after install.

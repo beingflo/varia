@@ -37,7 +37,21 @@ export default defineConfig({
     VitePWA({
       // Stale precached bundles are the one way an old client keeps running an old bug.
       registerType: "autoUpdate",
-      workbox: { cleanupOutdatedCaches: true },
+      workbox: {
+        cleanupOutdatedCaches: true,
+        // The sqlite OPFS VFS spawns its async-proxy worker as `<url>?vfs=opfs`, and the script
+        // refuses to start without that arg. A plain precache entry is the clean url, so cache the
+        // query url too — an ignored param would serve the clean response and strip the arg.
+        manifestTransforms: [
+          (entries) => {
+            const proxy = entries.find((entry) => entry.url.includes('sqlite3-opfs-async-proxy'));
+            return {
+              manifest: proxy ? [...entries, { ...proxy, url: `${proxy.url}?vfs=opfs` }] : entries,
+              warnings: [],
+            };
+          },
+        ],
+      },
       manifest: {
         name: "varia",
         start_url: "/",

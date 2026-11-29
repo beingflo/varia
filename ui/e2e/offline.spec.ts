@@ -96,6 +96,36 @@ test('a cold start offline serves the shell and the notes', async ({ page, conte
   await cold.close();
 });
 
+test('the sqlite OPFS proxy worker is cached under its ?vfs query offline', async ({ page, context }) => {
+  await page.goto('/');
+  await ready(page);
+  await swReady(page);
+  // The VFS spawns this worker as `<url>?vfs=opfs`; Workbox must ignore that param to match it.
+  const proxy = await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      for (const request of await (await caches.open(name)).keys()) {
+        const path = new URL(request.url).pathname;
+        if (path.includes('sqlite3-opfs-async-proxy')) return path;
+      }
+    }
+    return null;
+  });
+  expect(proxy).not.toBeNull();
+
+  await context.setOffline(true);
+  const status = await page.evaluate(
+    async (path) => {
+      try {
+        return (await fetch(`${path}?vfs=opfs`)).status;
+      } catch {
+        return 0;
+      }
+    },
+    proxy,
+  );
+  expect(status).toBe(200);
+});
+
 test('the boot mark is gone once the app renders', async ({ page }) => {
   await page.goto('/');
   await ready(page);

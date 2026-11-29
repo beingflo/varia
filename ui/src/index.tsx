@@ -21,7 +21,6 @@ void navigator.storage?.persist?.();
 function reportDbFailure(reason: string): void {
   if (document.documentElement.dataset.db) return;
   document.documentElement.dataset.db = 'error';
-  document.documentElement.dataset.dbError = reason;
   const boot = document.getElementById('boot');
   if (!boot || boot.querySelector('.boot-error')) return;
   const line = document.createElement('p');
