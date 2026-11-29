@@ -318,7 +318,9 @@ Two exports with different promises, on the same overlay's tabs.
 ## PWA
 
 `vite-plugin-pwa` precaches the app shell, including the sqlite wasm and worker chunks; there is no
-runtime caching of API responses because sync is application logic, not an HTTP concern.
+runtime caching of API responses because sync is application logic, not an HTTP concern. Hashed
+bundles are served `immutable`, so the worker and wasm also sit in the HTTP cache: an installed PWA
+can boot them offline even when its service worker does not intercept a worker's own fetches.
 
 - Installed iOS PWA is the primary mobile target; the shell must work offline from the first launch
   after install.
@@ -354,7 +356,10 @@ It is built to be unable to hurt the app:
 - Flow-level behaviour (persistence across reload, two tabs, the todo lifecycle) runs in Playwright
   against a real server, because cross-origin isolation, OPFS and BroadcastChannel only exist there.
   The app sets `data-db="ready"` on `<html>` once the database answered; browser tests wait on that
-  instead of on view-specific markup. The debug overlay has its own flow test: it opens, reads the op
+  instead of on view-specific markup. Offline has its own suite (`e2e/offline.spec.ts`): it installs
+  the service worker, cuts the network, and asserts the shell, search, url opens and offline writes
+  still work; a node suite (`sync/offline.test.ts`) holds the sync transport to prove a failed or
+  stalled sync never holds up a local read. The debug overlay has its own flow test: it opens, reads the op
   log, and closing it leaves the editor's contents untouched.
 - Engines: Chromium by default, Firefox via `VARIA_E2E_BROWSERS=firefox`, both passing. Playwright's
   WebKit cannot run these tests — its OPFS is broken in that build — so iOS is verified on a device

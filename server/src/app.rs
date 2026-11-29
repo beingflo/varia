@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
@@ -83,7 +84,22 @@ pub fn router(state: Arc<AppState>, ui_dir: Option<PathBuf>) -> Router {
             HeaderValue::from_static(value),
         ));
     }
-    app
+    app.layer(middleware::from_fn(cache_static))
+}
+
+/// Content-addressed bundles never change under a url, so cache them for good: that also puts the
+/// sqlite wasm and the workers in the HTTP cache, and an installed PWA can boot them offline even
+/// when its service worker does not intercept a worker's own fetches. The shell keeps whatever the
+/// static server gives it, so an update still lands.
+async fn cache_static(req: Request, next: Next) -> Response {
+    let asset = req.uri().path().starts_with("/assets/");
+    let mut response = next.run(req).await;
+    if asset {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    }
+    response
 }
 
 // ---------------------------------------------------------------- accounts
@@ -315,5 +331,34 @@ impl IntoResponse for ApiError {
                 .insert(header::RETRY_AFTER, HeaderValue::from(seconds as u32));
         }
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request as HttpRequest;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn hashed_bundles_are_immutable_but_the_shell_is_left_alone() {
+        let app = Router::new()
+            .route("/assets/x.js", get(|| async { "js" }))
+            .route("/index.html", get(|| async { "html" }))
+            .layer(middleware::from_fn(cache_static));
+
+        let asset = app
+            .clone()
+            .oneshot(HttpRequest::builder().uri("/assets/x.js").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(asset.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
+
+        let shell = app
+            .oneshot(HttpRequest::builder().uri("/index.html").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert!(shell.headers().get(header::CACHE_CONTROL).is_none());
     }
 }
