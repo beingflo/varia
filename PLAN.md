@@ -45,7 +45,7 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [ ] landing copy: rewrite the feature text and settle the section order
 - [x] export: markdown zip of notes and lists (readable, lossy) plus a plaintext op-log JSON; import tab restores an account from it
 - [ ] improve mobile view
-- [ ] Double check data format for forward compatibility (note_meta?)
+- [x] Double check data format for forward compatibility (note_meta?)
 - [ ] observability in acta
 - [ ] check notes migration
 - [ ] test sync thoroughly

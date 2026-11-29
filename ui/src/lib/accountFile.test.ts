@@ -34,4 +34,9 @@ describe('account file', () => {
     const file = buildAccountFile([op({ payload: undefined as never })], 'dev', 0);
     expect(() => parseAccountFile(JSON.stringify(file))).toThrow(/operation 1 is missing its payload/);
   });
+
+  it('accepts an account-scoped operation, whose note_id is empty', () => {
+    const file = buildAccountFile([op({ note_id: '' })], 'dev', 0);
+    expect(parseAccountFile(JSON.stringify(file))[0]?.note_id).toBe('');
+  });
 });

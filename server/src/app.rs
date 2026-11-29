@@ -179,7 +179,11 @@ async fn sync(
     for op in &request.ops {
         check_label("id", &op.id, 64)?;
         check_label("device", &op.device, 64)?;
-        check_label("note_id", &op.note_id, 64)?;
+        // `note_id` is empty on an account-scoped kind (a future `checkpoint`): allow it, and keep
+        // the length and control-char bounds for the kinds that do name a note.
+        if !op.note_id.is_empty() {
+            check_label("note_id", &op.note_id, 64)?;
+        }
         check_label("kind", &op.kind, 32)?;
         if op.created <= 0 {
             return Err(ApiError::new(StatusCode::BAD_REQUEST, "bad_op"));

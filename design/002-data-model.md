@@ -14,9 +14,12 @@ The server adds a per-owner `server_seq` used only as a pull cursor.
 | --------------- | ---------------------------------------------------- |
 | `note_meta`     | `{note_id, kind, title, deleted}`                    |
 | `note_snapshot` | `{note_id, version_id, parent_version_id, body}`     |
-| `todo_item`     | `{note_id, item_id, text?, done?, deleted?, order?}` |
+| `todo_item`     | `{note_id, item_id, text?, done?, ordering?, depth?, deleted?}` |
 
 Every op also carries `lamport` and a wall-clock `created` (display only).
+
+`note_id` names the note an op is about, and is empty on an account-scoped kind — a future
+`checkpoint` — which names no note. The envelope is otherwise unchanged, so no server column moves.
 
 - `note_meta` is last-writer-wins as a whole object: it creates a note, and covers rename and the
   tombstone.

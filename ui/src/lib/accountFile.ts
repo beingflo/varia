@@ -46,9 +46,11 @@ function validateOp(raw: unknown, index: number): Op {
   const at = `operation ${index + 1}`;
   if (typeof raw !== 'object' || raw === null) throw new Error(`${at} is not an object`);
   const op = raw as Record<string, unknown>;
-  for (const key of ['id', 'device', 'kind', 'note_id'] as const) {
+  for (const key of ['id', 'device', 'kind'] as const) {
     if (typeof op[key] !== 'string' || !op[key]) throw new Error(`${at} is missing its ${key}`);
   }
+  // An account-scoped kind names no note, so its `note_id` is empty rather than absent.
+  if (typeof op.note_id !== 'string') throw new Error(`${at} is missing its note_id`);
   if (typeof op.lamport !== 'number' || typeof op.created !== 'number') {
     throw new Error(`${at} is missing its stamp`);
   }
