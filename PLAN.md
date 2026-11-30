@@ -46,7 +46,7 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] improve mobile view
 - [x] Double check data format for forward compatibility (note_meta?)
 - [x] remove dashboards
-- [ ] observability in acta
+- [x] observability in acta
 - [ ] check notes migration
 - [ ] test sync thoroughly
 - [ ] test multi tab behaviour

@@ -50,6 +50,21 @@ else
     backup_ping=off
 fi
 
+# Acta's sensor secrets are optional here. Without them the container still
+# starts, the exporter logs that it is disabled, and sync keeps working.
+if ssh "$host" 'podman secret exists acta-auth-sensor-user' >/dev/null 2>&1 &&
+    ssh "$host" 'podman secret exists acta-auth-sensor-password' >/dev/null 2>&1; then
+    sensor_auth=on
+else
+    sensor_auth=off
+    note "Acta sensor secrets are missing; event reporting will be disabled"
+fi
+
+# acta-net is declared by the acta checkout, whose deploy installs the network
+# unit. Check for that file instead of creating a second copy here.
+ssh "$host" 'test -f "$HOME/.config/containers/systemd/acta-net.network"' ||
+    die "acta-net.network is not installed; run 'mise run deploy' in the acta checkout first"
+
 # The build runs in its own machine (Smolfile.build); everything that talks to
 # the server stays here, so no SSH key or agent ever enters a machine.
 buildvm_up
@@ -92,6 +107,15 @@ tunables=(
     "VARIA_S3_ENDPOINT="
     "VARIA_S3_PREFIX="
     "VARIA_S3_ALLOW_HTTP=off"
+    "ACTA_URL=http://acta:8080"
+    "ACTA_SOURCE=varia"
+    "ACTA_INGEST_AUTH=on"
+    "ACTA_FLUSH_MS=1000"
+    "ACTA_MAX_BATCH=1000"
+    "ACTA_MAX_BYTES=1048576"
+    "ACTA_QUEUE_CAPACITY=65536"
+    "ACTA_REQUEST_TIMEOUT_MS=5000"
+    "ACTA_SHUTDOWN_TIMEOUT_MS=10000"
 )
 config=""
 for entry in "${tunables[@]}"; do
@@ -108,6 +132,7 @@ config="${config%$'\n'}"
 sed_args=(-e "s|__TAG__|${tag}|g" -e "s|__PORT__|${port}|g")
 [[ -n "$s3_bucket" ]] || sed_args+=(-e '/target=AWS_/d')
 [[ "$backup_ping" == on ]] || sed_args+=(-e '/target=VARIA_BACKUP_PING_URL/d')
+[[ "$sensor_auth" == on ]] || sed_args+=(-e '/type=env,target=ACTA_INGEST_/d')
 sed "${sed_args[@]}" varia.container \
     | CONFIG="$config" awk '{ if ($0 == "__CONFIG__") print ENVIRON["CONFIG"]; else print }' \
     | ssh "$host" 'mkdir -p "$HOME/.config/containers/systemd" && cat > "$HOME/.config/containers/systemd/varia.container"'

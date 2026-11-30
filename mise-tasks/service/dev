@@ -9,5 +9,10 @@ cd "$root"
 export VARIA_ADDR="${VARIA_ADDR:-127.0.0.1:8099}"
 export VARIA_DB="${VARIA_DB:-$root/.varia-dev.sqlite}"
 export VARIA_UI_DIR="${VARIA_UI_DIR:-}"
+# Wide events go to Acta, which runs in its own smolvm and publishes 8080 on the
+# Mac's LAN address (SMOLVM_PUBLISH_ADDR), the one address the Smolfile allows.
+# The repo's acta runs without authentication; ACTA_URL is empty to opt out.
+export ACTA_URL="${ACTA_URL:-http://192.168.178.78:8080}"
+export ACTA_INGEST_AUTH="${ACTA_INGEST_AUTH:-off}"
 # The dev server serves the UI itself; the service only needs the API.
 exec cargo run --manifest-path server/Cargo.toml

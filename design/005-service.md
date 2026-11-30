@@ -67,6 +67,26 @@ The app shell must be served with `Cross-Origin-Opener-Policy: same-origin`,
 `require-corp` stays satisfiable. CORP is not optional: WebKit refuses to start the worker the OPFS
 VFS spawns without it, while Chrome happens to allow it. `/api/*` responses need none of this.
 
+## Observability
+
+Every `/api/*` call emits one wide event, a JSON object pushed to Acta; the SPA and its assets are
+not observed. An event carries the request (`method`, `path`, `user_agent`, `request_bytes`), the
+response (`status`, `content_type`, `response_bytes`, `latency_ns`), the non-secret `account`, and
+per route the sync counters (`ops_in`, `ops_accepted`, `ops_out`, `cursor_in`, `cursor_out`, `more`,
+`usage_bytes`). An `ApiError` adds `error_code` and, for a rate limit, `retry_after`; a panic becomes
+a 500 with its message in `errors`. A `/api/sync` that is a clean poll with no ops in or out is
+suppressed; a 401 or 429 also has zero ops but is always exported, so the failures still show.
+
+`account` is the first six hex characters of the token's SHA-256, never the token: it is the same
+label the client panel shows and the unknown-token log line prints, so both sides line up. **No note
+content ever enters an event** — the server holds only ciphertext and the field allowlist has no
+body, payload or header dump in it, the same rule as the log. A daily `account_stats` event carries
+every account's stored op count and bytes plus the totals, for storage dashboards.
+
+Export is off unless `ACTA_URL` is set, so a deployment without Acta serves exactly as before. The
+container reaches Acta by name over the shared `acta-net` and reuses its sensor credential; `mise run
+service:dev` points at Acta's published LAN address instead.
+
 ## Operations
 
 Resetting the server is `systemctl --user stop varia`, `podman volume rm varia-data`, start again:

@@ -13,7 +13,7 @@ use varia::{AppState, Config, Store, router};
 
 fn app_with(cfg: Config) -> Router {
     let state = Arc::new(AppState::new(Store::open_in_memory().unwrap(), cfg));
-    router(state, None)
+    router(state, None, None)
 }
 
 fn app() -> Router {
@@ -324,7 +324,7 @@ async fn serves_the_ui_with_the_isolation_headers_and_an_spa_fallback() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("index.html"), "<!doctype html><title>varia</title>").unwrap();
     let state = Arc::new(AppState::new(Store::open_in_memory().unwrap(), Config::default()));
-    let app = router(state, Some(dir.path().to_path_buf()));
+    let app = router(state, Some(dir.path().to_path_buf()), None);
 
     for path in ["/", "/note/abc"] {
         let request = Request::get(path).body(Body::empty()).unwrap();

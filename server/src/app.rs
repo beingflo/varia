@@ -1,6 +1,7 @@
 // Routes: signup, one sync endpoint, health, and the bundled UI. No admin surface on purpose.
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Json;
 use axum::body::Bytes;
@@ -14,11 +15,14 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use tokio::time::MissedTickBehavior;
+use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::limits::Limiter;
 use crate::store::{NewOp, Store};
+use crate::wide::{self, Sink};
 
 pub struct Config {
     pub cap_bytes: i64,
@@ -63,7 +67,7 @@ impl AppState {
     }
 }
 
-pub fn router(state: Arc<AppState>, ui_dir: Option<PathBuf>) -> Router {
+pub fn router(state: Arc<AppState>, ui_dir: Option<PathBuf>, sink: Option<Sink>) -> Router {
     let api = Router::new().route("/signup", post(signup)).route("/sync", post(sync));
     let mut app = Router::new().route("/healthz", get(|| async { "ok" })).nest("/api", api);
     if let Some(dir) = ui_dir {
@@ -84,7 +88,38 @@ pub fn router(state: Arc<AppState>, ui_dir: Option<PathBuf>) -> Router {
             HeaderValue::from_static(value),
         ));
     }
-    app.layer(middleware::from_fn(cache_static))
+    let mut app = app.layer(middleware::from_fn(cache_static));
+    // Outermost, so a panicking API handler is caught while its event is still in
+    // scope. `wide::middleware` itself no-ops outside `/api/`, so the SPA and its
+    // assets are never observed.
+    if let Some(sink) = sink {
+        app = app
+            .layer(CatchPanicLayer::custom(wide::panic_response))
+            .layer(middleware::from_fn_with_state(sink, wide::middleware));
+    }
+    app
+}
+
+/// Emit one account-stats event now, then daily. Only spawned when export is
+/// on, so a deployment without Acta never pays for the query.
+pub async fn run_daily_stats(state: Arc<AppState>, sink: Sink) {
+    let mut ticker = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        ticker.tick().await; // the first tick fires immediately
+        match state.store.account_stats() {
+            Ok(stats) => {
+                let event = wide::Event::new(sink.source());
+                event.add("kind", "account_stats");
+                event.add("accounts", stats.accounts);
+                event.add("ops", stats.ops);
+                event.add("bytes", stats.bytes);
+                event.add("per_account", stats.per_account);
+                sink.send(event);
+            }
+            Err(err) => eprintln!("wide: account stats failed: {err}"),
+        }
+    }
 }
 
 /// Content-addressed bundles never change under a url, so cache them for good: that also puts the
@@ -114,6 +149,7 @@ async fn signup(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Resul
         return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited").retry_after(wait));
     }
     let token = state.store.signup()?;
+    wide::add("account", state.store.token_prefix(&token));
     Ok(Json(SignupResponse { token }))
 }
 
@@ -169,6 +205,7 @@ async fn sync(
     Json(request): Json<SyncRequest>,
 ) -> Result<Json<SyncResponse>, ApiError> {
     let token = bearer(&headers)?;
+    wide::add("account", state.store.token_prefix(&token));
     if let Err(wait) = state.sync.check(&token) {
         return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited").retry_after(wait));
     }
@@ -179,6 +216,7 @@ async fn sync(
             // server, or a database that was recreated. The hash prefix matches what the client
             // panel shows, so the two logs can be lined up without either side seeing the token.
             let unknown = state.store.describe_unknown(&token)?;
+            wide::add("unknown_token", true);
             eprintln!(
                 "unknown token {}…: {} account(s) on this server",
                 unknown.hash_prefix, unknown.accounts
@@ -186,6 +224,8 @@ async fn sync(
             return Err(ApiError::new(StatusCode::UNAUTHORIZED, "unknown_token"));
         }
     };
+    wide::add("ops_in", request.ops.len());
+    wide::add("cursor_in", request.cursor);
     if request.ops.len() > state.cfg.max_ops {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "too_many_ops"));
     }
@@ -225,6 +265,7 @@ async fn sync(
     // A full account accepts a prefix of the push — never the whole request — and the pull below
     // always happens, so a device with pending writes can still receive everything.
     let pushed = state.store.push(&owner, &incoming, state.cfg.cap_bytes)?;
+    wide::add("ops_accepted", pushed.accepted);
 
     // Pull what the client is missing. Always allowed, even over the cap.
     let limit = state.cfg.pull_limit;
@@ -242,6 +283,15 @@ async fn sync(
     ops.truncate(limit);
     let cursor = ops.last().map(|op| op.server_seq).unwrap_or(floor);
     let usage = state.store.usage(&owner)?;
+    wide::add("ops_out", ops.len());
+    wide::add("cursor_out", cursor);
+    wide::add("more", more);
+    wide::add("usage_bytes", usage);
+    // A poll with nothing to push or pull is not worth an event. Errors never
+    // reach this point, so a 401/429 is still exported.
+    if request.ops.is_empty() && ops.is_empty() {
+        wide::suppress();
+    }
 
     let response = SyncResponse {
         ops: ops
@@ -324,6 +374,10 @@ impl From<rusqlite::Error> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        wide::add("error_code", self.code);
+        if let Some(seconds) = self.retry_after {
+            wide::add("retry_after", seconds);
+        }
         let mut response = (self.status, Json(json!({ "error": self.code }))).into_response();
         if let Some(seconds) = self.retry_after {
             response
@@ -340,6 +394,50 @@ mod tests {
     use axum::body::Body;
     use axum::http::Request as HttpRequest;
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn api_calls_emit_wide_events_with_api_fields() {
+        let sink = crate::wide::test_sink(16);
+        let state = Arc::new(AppState::new(Store::open_in_memory().unwrap(), Config::default()));
+        let app = router(state, None, Some(sink.clone()));
+
+        let signup = app
+            .clone()
+            .oneshot(
+                HttpRequest::post("/api/signup")
+                    .header("x-forwarded-for", "10.1.1.1")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(signup.status(), StatusCode::OK);
+
+        let denied = app
+            .oneshot(
+                HttpRequest::post("/api/sync")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+
+        let events = sink.take_events();
+        assert_eq!(events.len(), 2);
+
+        let signup = events.iter().find(|event| event.data["path"] == "/api/signup").unwrap();
+        assert_eq!(signup.data["method"], "POST");
+        assert_eq!(signup.data["status"], 200);
+        assert_eq!(signup.data["account"].as_str().unwrap().len(), 6);
+        assert!(signup.data["latency_ns"].as_i64().unwrap() >= 0);
+
+        let denied = events.iter().find(|event| event.data["path"] == "/api/sync").unwrap();
+        assert_eq!(denied.data["status"], 401);
+        assert_eq!(denied.data["error_code"], "missing_token");
+    }
 
     #[tokio::test]
     async fn hashed_bundles_are_immutable_but_the_shell_is_left_alone() {

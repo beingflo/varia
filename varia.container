@@ -9,6 +9,10 @@ Image=localhost/varia:__TAG__
 # host side is rendered in by `mise run deploy` from VARIA_PORT, because quadlet
 # does no substitution and 8080 already belongs to another service on eos.
 PublishPort=127.0.0.1:__PORT__:8080
+# Wide events are pushed to Acta by container name over the shared acta-net,
+# which the acta checkout's deploy installs and gives the `acta` alias.
+Network=acta-net.network
+NetworkAlias=varia
 
 # The encrypted op log lives in one SQLite file on a named volume. That file is
 # the whole server state: a copy of it is a backup, and it is unreadable without
@@ -31,6 +35,11 @@ __CONFIG__
 
 Secret=varia-aws-key-id,type=env,target=AWS_ACCESS_KEY_ID
 Secret=varia-aws-secret,type=env,target=AWS_SECRET_ACCESS_KEY
+# Reuse Acta's sensor credential from the podman secret store. `mise run deploy`
+# drops these two lines when they are not installed, so the service still starts
+# with event reporting disabled.
+Secret=acta-auth-sensor-user,type=env,target=ACTA_INGEST_USER
+Secret=acta-auth-sensor-password,type=env,target=ACTA_INGEST_PASSWORD
 # The backup encrypts every object to a public age recipient, which arrives as an
 # Environment= line above. Its private half is not installed here at all, so this
 # container can write the archive but cannot read it; restoring happens on a

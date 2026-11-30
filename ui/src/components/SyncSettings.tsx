@@ -1,6 +1,7 @@
-import { createMemo, createSignal, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onMount, Show } from 'solid-js';
 import { useRepo } from '../db/context';
 import { flushAll, stopFlushing } from '../lib/flush';
+import { tokenFingerprint } from '../sync/crypto';
 import { useSync } from '../sync/context';
 
 type Fresh = { token: string; key: string };
@@ -20,6 +21,18 @@ export default function SyncSettings() {
   const [busy, setBusy] = createSignal(false);
   const [confirmUnlink, setConfirmUnlink] = createSignal(false);
   const [confirmPurge, setConfirmPurge] = createSignal(false);
+  const [fingerprint, setFingerprint] = createSignal('');
+
+  // The non-secret label the server logs and every request event carries, so the
+  // panel and Acta can be lined up without either side touching the token.
+  createEffect(() => {
+    const value = sync.token();
+    if (!value) {
+      setFingerprint('');
+      return;
+    }
+    void tokenFingerprint(value).then(setFingerprint);
+  });
 
   let field: HTMLInputElement | undefined;
 
@@ -153,6 +166,7 @@ export default function SyncSettings() {
         </p>
       </Show>
       {secret('Token — this account on the server. The key that decrypts it is not stored here.', sync.token())}
+      <p class="small muted">fingerprint: {fingerprint()}</p>
       <p class="separator small">stop syncing this device; every note stays where it is</p>
       <button
         type="button"

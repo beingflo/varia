@@ -46,6 +46,10 @@ init = [
 
 [network]
 block_private = true
+# Acta runs in its own smolvm and publishes its port on the Mac's LAN address
+# (SMOLVM_PUBLISH_ADDR), not loopback, so the dev service can push wide events
+# to it. Update this address if the Mac's DHCP address changes.
+allow_private = ["192.168.178.78/32"]
 
 [[network.credentials]]
 name = "openrouter"

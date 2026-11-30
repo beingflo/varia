@@ -4,7 +4,9 @@ mod app;
 mod backup;
 mod limits;
 mod store;
+mod wide;
 
-pub use app::{AppState, Config, router};
+pub use app::{AppState, Config, router, run_daily_stats};
 pub use backup::{BackupOptions, restore, run};
 pub use store::Store;
+pub use wide::{Exporter, Sink};

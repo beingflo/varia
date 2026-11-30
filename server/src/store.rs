@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 /// An op on its way in. The server keeps `ciphertext` opaque and never touches the payload.
@@ -35,6 +36,23 @@ pub struct StoredOp {
 pub struct UnknownToken {
     pub hash_prefix: String,
     pub accounts: i64,
+}
+
+/// One account's stored op count and bytes, keyed by the same non-secret token
+/// prefix the request events carry.
+#[derive(Serialize)]
+pub struct AccountStat {
+    pub account: String,
+    pub ops: i64,
+    pub bytes: i64,
+}
+
+/// Every account plus the totals, the payload of the daily `account_stats` event.
+pub struct AccountStats {
+    pub accounts: i64,
+    pub ops: i64,
+    pub bytes: i64,
+    pub per_account: Vec<AccountStat>,
 }
 
 pub struct Store {
@@ -98,10 +116,43 @@ impl Store {
     }
 
     pub fn describe_unknown(&self, token: &str) -> rusqlite::Result<UnknownToken> {
-        let hash = random_hex_of(token);
+        let hash_prefix = self.token_prefix(token);
         let conn = self.conn.lock().expect("store lock");
         let accounts: i64 = conn.query_row("SELECT count(*) FROM user", [], |row| row.get(0))?;
-        Ok(UnknownToken { hash_prefix: hash[..6.min(hash.len())].to_owned(), accounts })
+        Ok(UnknownToken { hash_prefix, accounts })
+    }
+
+    /// The first six hex characters of the token's SHA-256: the same label the
+    /// unknown-token log line and the client panel show, and never the token.
+    pub fn token_prefix(&self, token: &str) -> String {
+        let hash = random_hex_of(token);
+        hash[..6.min(hash.len())].to_owned()
+    }
+
+    /// Every account with its stored op count and bytes, plus the totals. A full
+    /// scan, run once a day by the stats task.
+    // shortcut: full scan of `op` daily, add a covering index if the table grows
+    pub fn account_stats(&self) -> rusqlite::Result<AccountStats> {
+        let conn = self.conn.lock().expect("store lock");
+        let mut statement = conn.prepare(
+            "SELECT u.token_hash, COUNT(o.server_seq), COALESCE(SUM(LENGTH(o.ciphertext)), 0)
+             FROM user u LEFT JOIN op o ON o.owner = u.id
+             GROUP BY u.id
+             ORDER BY u.id",
+        )?;
+        let rows = statement.query_map([], |row| {
+            let hash: String = row.get(0)?;
+            Ok(AccountStat {
+                account: hash[..6.min(hash.len())].to_owned(),
+                ops: row.get(1)?,
+                bytes: row.get(2)?,
+            })
+        })?;
+        let per_account: Vec<AccountStat> = rows.collect::<rusqlite::Result<_>>()?;
+        let accounts = per_account.len() as i64;
+        let ops = per_account.iter().map(|stat| stat.ops).sum();
+        let bytes = per_account.iter().map(|stat| stat.bytes).sum();
+        Ok(AccountStats { accounts, ops, bytes, per_account })
     }
 
     pub fn owner_for(&self, token: &str) -> rusqlite::Result<Option<String>> {
@@ -278,5 +329,26 @@ mod tests {
         };
         assert!(err.contains("op_id"), "{err}");
         assert!(err.contains("another build"), "{err}");
+    }
+
+    #[test]
+    fn account_stats_counts_ops_and_bytes_per_account() {
+        let store = Store::open_in_memory().unwrap();
+        let token = store.signup().unwrap();
+        let owner = store.owner_for(&token).unwrap().unwrap();
+        let first = vec![1u8; 28];
+        let second = vec![2u8; 40];
+        let ops = [
+            NewOp { id: "a", device: "d", kind: "note_body", note_id: "n", created: 1, ciphertext: &first },
+            NewOp { id: "b", device: "d", kind: "note_body", note_id: "n", created: 2, ciphertext: &second },
+        ];
+        store.push(&owner, &ops, i64::MAX).unwrap();
+
+        let stats = store.account_stats().unwrap();
+        assert_eq!(stats.accounts, 1);
+        assert_eq!(stats.ops, 2);
+        assert_eq!(stats.bytes, 68);
+        assert_eq!(stats.per_account[0].account, store.token_prefix(&token));
+        assert_eq!(stats.per_account[0].account.len(), 6);
     }
 }
