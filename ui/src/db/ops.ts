@@ -9,26 +9,20 @@ export function beats(a: Stamp, b: Stamp | null | undefined): boolean {
   return a.l > b.l || (a.l === b.l && a.d > b.d);
 }
 
-/** Display title for a text note: its first non-empty line, without heading marks. */
-export function titleFromBody(body: string): string {
-  const line = body
-    .split('\n')
-    .map((l) => l.replace(/^#{1,6}\s+/, '').trim())
-    .find((l) => l.length > 0);
-  if (!line) return '';
-  const title = line.startsWith('- ') || line.startsWith('* ') ? line.slice(2) : line;
-  return title.length > 120 ? `${title.slice(0, 120)}…` : title;
-}
-
-const lastLine = (body: string) => body.split('\n').map((line) => line.trim()).filter(Boolean).at(-1) ?? '';
+const TAG = /^#[\p{L}\p{N}_-]+$/u;
 
 /**
- * Tags named by the last line, and only when that line is nothing but tags: `#work #urgent`. A
- * heading or a sentence ending in a tag is not a tag line, so a note cannot claim a tag by accident.
+ * The tag line, identical in the database and the editor. Split on `\n`, drop trailing blank lines,
+ * then the last remaining line is the tag line only when every token is a tag **and** it is not the
+ * first line. So `#idea` alone is plain text, while an empty first line lets a note without text
+ * carry a tag line. Both readers call this one function, so they cannot disagree.
  */
 export function tagsOfLastLine(body: string): string[] {
-  const tokens = lastLine(body).split(/\s+/).filter(Boolean);
-  if (!tokens.length || !tokens.every((token) => /^#[\p{L}\p{N}_-]+$/u.test(token))) return [];
+  const lines = body.split('\n');
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  if (lines.length < 2) return [];
+  const tokens = lines[lines.length - 1].trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length || !tokens.every((token) => TAG.test(token))) return [];
   return tokens.map((token) => token.slice(1));
 }
 
@@ -44,14 +38,27 @@ export function withoutTagLine(body: string): string {
   return lines.join('\n').replace(/\n+$/, '');
 }
 
-/**
- * Midpoint for inserting between two fractional orderings, without renumbering.
- * shortcut: ~45 inserts into the same slot exhaust double precision and the row then lands after
- * `next`; renumber the siblings locally if a list ever gets that dense in one place
- */
-export function between(prev: number | null, next: number | null): number {
-  if (prev === null && next === null) return 1;
-  if (prev === null) return (next as number) - 1;
-  if (next === null) return prev + 1;
-  return (prev + next) / 2;
+/** The body with `tag` added to its tag line (or a fresh one), nothing else touched. */
+export function addTag(body: string, tag: string): string {
+  const tags = tagsOfLastLine(body);
+  if (tags.includes(tag)) return body;
+  return withoutTagLine(body) + tagLine([...tags, tag]);
+}
+
+/** The body with `tag` removed; an emptied tag line goes with it. */
+export function removeTag(body: string, tag: string): string {
+  const tags = tagsOfLastLine(body).filter((name) => name !== tag);
+  const head = withoutTagLine(body);
+  return tags.length ? head + tagLine(tags) : head;
+}
+
+/** Display title: the first non-empty line before the tag line, without heading marks. */
+export function titleFromBody(body: string): string {
+  const line = withoutTagLine(body)
+    .split('\n')
+    .map((l) => l.replace(/^#{1,6}\s+/, '').trim())
+    .find((l) => l.length > 0);
+  if (!line) return '';
+  const title = line.startsWith('- ') || line.startsWith('* ') ? line.slice(2) : line;
+  return title.length > 120 ? `${title.slice(0, 120)}…` : title;
 }

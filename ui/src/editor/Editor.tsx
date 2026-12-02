@@ -78,12 +78,11 @@ const tagLineMark = Decoration.mark({ class: 'cm-tagline' });
 function decorateTagLine(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const { doc } = view.state;
-  // Same rule the database uses: the last non-empty line, and only tags on it.
+  // Same rule the database uses: the shared grammar, then the last non-blank line it names.
+  if (!tagsOfLastLine(doc.toString()).length) return builder.finish();
   for (let n = doc.lines; n > 0; n--) {
     const line = doc.line(n);
     if (!line.text.trim()) continue;
-    const tokens = line.text.trim().split(/\s+/);
-    if (!tokens.every((token) => /^#[\p{L}\p{N}_-]+$/u.test(token))) break;
     const from = line.text.length - line.text.trimStart().length;
     builder.add(line.from + from, line.to, tagLineMark);
     break;
@@ -259,9 +258,34 @@ const toggleBox = (event: MouseEvent, view: EditorView): boolean => {
 };
 
 function extensions(props: EditorProps): Extension[] {
+  /** `/todo` + Enter removes the line, then asks the view to open its item section. */
+  const slashTodo = (view: EditorView): boolean => {
+    const selection = view.state.selection.main;
+    if (!selection.empty) return false;
+    const line = view.state.doc.lineAt(selection.head);
+    if (!line.text.trim().startsWith('/todo')) return false;
+    const to = line.to < view.state.doc.length ? line.to + 1 : line.to;
+    view.dispatch({ changes: { from: line.from, to, insert: '' }, scrollIntoView: true });
+    props.onSlashTodo?.();
+    return true;
+  };
+  /** ↓ on the last line hands off to the item section; the two scroll as one page. */
+  const downFromEnd = (view: EditorView): boolean => {
+    const selection = view.state.selection.main;
+    if (!selection.empty) return false;
+    if (view.state.doc.lineAt(selection.head).number !== view.state.doc.lines) return false;
+    if (!props.onDownFromEnd) return false;
+    props.onDownFromEnd();
+    return true;
+  };
   return [
     // Markdown first: Enter continues lists and quotes, Backspace undoes the marker.
-    Prec.highest(keymap.of([{ key: 'Enter', run: emptyItemEnter }, ...markdownKeymap])),
+    Prec.highest(keymap.of([
+      { key: 'Enter', run: slashTodo },
+      { key: 'Enter', run: emptyItemEnter },
+      { key: 'ArrowDown', run: downFromEnd },
+      ...markdownKeymap,
+    ])),
     markdown({ codeLanguages: languages }),
     search({ literal: true, createPanel: minimalSearchPanel }),
     // Not `fallback`: our code style is a second highlighter, and fallback would disable this one.
@@ -324,6 +348,8 @@ export interface EditorProps {
   autoFocus?: boolean;
   onInput(text: string): void;
   onBlur?(): void;
+  onSlashTodo?(): void;
+  onDownFromEnd?(): void;
   onReady?(api: EditorApi): void;
 }
 

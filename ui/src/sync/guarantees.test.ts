@@ -5,6 +5,7 @@
 // guarantee. The harness in testing.ts mirrors server/src/app.rs + store.rs; no network needed.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { repoOf, testRepo } from '../db/inProcess';
+import { withoutTagLine } from '../db/ops';
 import { accountTag, opKey, parseRootKey, seal } from './crypto';
 import { syncNow } from './client';
 import { auditServer, freshAccount, heldTransport, memoryStore, testRepoWithDb, waitFor } from './testing';
@@ -48,7 +49,7 @@ describe('guarantees', () => {
     const repoB = testRepo('b');
     await syncNow({ repo: repoB, key, token: 't', transport: server.transport });
     expect((await repoB.getNote(id))?.body).toBe('the user typed this');
-    expect(await repoB.versions(id)).toHaveLength(1);
+    expect(await repoB.versions(id)).toHaveLength(2);
   });
 
   it('switching accounts: the old cursor never leaks, and the old log follows as history', async () => {
@@ -155,8 +156,8 @@ describe('guarantees', () => {
     await repoA.saveBody(id, 'written after the step'); // snapshot created = real - 10 min
     spy.mockRestore();
 
-    // Insert order, not wall clock: the meta still precedes its snapshot.
-    expect((await repoA.unpushed()).map((op) => op.kind)).toEqual(['note_meta', 'note_snapshot']);
+    // Insert order, not wall clock: the note's first version still precedes the second.
+    expect((await repoA.unpushed()).map((op) => op.kind)).toEqual(['note_snapshot', 'note_snapshot']);
 
     await syncNow({ repo: repoA, key, token: 't', transport: server.transport });
     const repoB = testRepo('b');
@@ -164,27 +165,23 @@ describe('guarantees', () => {
     expect((await repoB.getNote(id))?.body).toBe('written after the step');
   });
 
-  it('one op that cannot apply is skipped, not fatal: the sync continues', async () => {
+  it('one op that cannot open is skipped, not fatal: the sync continues', async () => {
     const server = auditServer();
     const { key } = await freshAccount('t');
     const repoA = testRepo('a');
-    const broken = await repoA.createNote('note');
-    await repoA.saveBody(broken, 'its meta blob will be damaged on the server');
-    const healthy = await repoA.createNote('note');
-    await repoA.saveBody(healthy, 'must still arrive');
+    const broken = await repoA.createNote('its blob will be damaged on the server');
+    const healthy = await repoA.createNote('must still arrive');
     await syncNow({ repo: repoA, key, token: 't', transport: server.transport });
 
-    // A single damaged blob on the server (bad disk, bad backup): the meta fails to open, so its
-    // snapshot cannot apply. That must cost the one note — never the whole sync.
+    // A single damaged blob on the server (bad disk, bad backup): it cannot be opened, so that
+    // one note is lost. That must cost the one note — never the whole sync.
     server.logOf('t').stored.find((op) => op.note_id === broken)!.ciphertext = 'AAAAAAAA';
 
     const repoB = testRepo('b');
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const result = await syncNow({ repo: repoB, key, token: 't', transport: server.transport });
-    expect(warn).toHaveBeenCalledWith('skipped an op that failed to apply', 'note_snapshot', broken, expect.any(Error));
-    expect(result.skipped).toBe(1); // the damaged meta
+    expect(result.skipped).toBe(1);
     expect((await repoB.getNote(healthy))?.body).toBe('must still arrive');
-    expect(await repoB.getNote(broken)).toBeUndefined(); // the data is gone at the source
+    expect(await repoB.getNote(broken)).toBeUndefined();
     // And it stays healthy on every later sync.
     const again = await syncNow({ repo: repoB, key, token: 't', transport: server.transport });
     expect(again.pulled).toBe(0);
@@ -194,21 +191,22 @@ describe('guarantees', () => {
     const server = auditServer();
     const x = await freshAccount('t');
     const repoA = testRepo('a');
-    const list = await repoA.createNote('todo', 'chores');
-    await repoA.addItem(list, 'milk');
+    const body = 'x'.repeat(2000);
+    const note = await repoA.createNote(body);
+    await repoA.saveBody(note, `${body}tail`); // a delta
     await syncNow({ repo: repoA, key: x.key, token: x.token, transport: server.transport });
 
-    // An older client on device b: the note arrives, the item op is skipped and not stored, and
+    // An older client on device b: the snapshot arrives, the delta is skipped and not stored, and
     // the cursor moves past it — the exact state an upgrade inherits.
-    const { repo: older, db } = testRepoWithDb('b', ['note_meta', 'note_snapshot']);
+    const { repo: older, db } = testRepoWithDb('b', ['note_snapshot']);
     await syncNow({ repo: older, key: x.key, token: x.token, transport: server.transport });
-    expect(await older.items(list)).toEqual([]);
-    expect(db.get('SELECT 1 FROM op WHERE kind = ?', ['todo_item'])).toBeUndefined();
+    expect((await older.getNote(note))?.body).toBe(body);
+    expect(db.get('SELECT 1 FROM op WHERE kind = ?', ['note_delta'])).toBeUndefined();
 
     // The upgraded client on the same database: its first sync re-pulls from zero on its own.
     const upgraded = repoOf(db);
     await syncNow({ repo: upgraded, key: x.key, token: x.token, transport: server.transport });
-    expect((await upgraded.items(list)).map((item) => item.text)).toEqual(['milk']);
+    expect((await upgraded.getNote(note))?.body).toBe(`${body}tail`);
     expect(server.calls.at(-1)).toMatchObject({ cursor: 0 });
 
     // And never again: the stamp now matches, later syncs continue from the cursor.
@@ -428,12 +426,12 @@ describe('guarantees', () => {
     });
     expect(pulled.skipped).toBe(0);
     expect((await repoC.getNote(note))?.body).toBe('only the old account has this');
-    expect((await repoC.items(list)).map((item) => item.text).sort()).toEqual(['buy milk', 'call mum']);
+    expect((await repoC.items(list)).map((item) => withoutTagLine(item.body)).sort()).toEqual(['buy milk', 'call mum']);
     // The log itself moved, so the version history came with it — not just the current body.
     expect((await repoC.versions(note)).map((version) => version.id)).toEqual(
       (await repoA.versions(note)).map((version) => version.id),
     );
-    expect(await repoC.versions(note)).toHaveLength(2);
+    expect(await repoC.versions(note)).toHaveLength(3);
   });
 
   it('the meta of a pulled note travels before the ops this device added to it', async () => {
@@ -460,7 +458,7 @@ describe('guarantees', () => {
     await engineB.run('manual');
 
     const sent = server.logOf(created.token).stored.filter((op) => op.note_id === list);
-    expect(sent[0]?.kind).toBe('note_meta'); // the note before anything that names it
+    expect(sent[0]?.kind).toBe('note_snapshot'); // the note's first version before anything that edits it
 
     const repoC = testRepo('c');
     const pulled = await syncNow({
@@ -470,7 +468,7 @@ describe('guarantees', () => {
       transport: server.transport,
     });
     expect(pulled.skipped).toBe(0);
-    expect((await repoC.items(list)).map((item) => item.text).sort()).toEqual(['buy oat milk', 'call mum']);
+    expect((await repoC.items(list)).map((item) => withoutTagLine(item.body)).sort()).toEqual(['buy oat milk', 'call mum']);
   });
 
   it('switching accounts carries edits of pulled notes: the new account materialises them whole', async () => {

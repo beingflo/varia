@@ -3,6 +3,7 @@
 // with, including the parent links the graph is drawn from.
 import { describe, expect, it } from 'vitest';
 import { testRepo } from '../db/inProcess';
+import { withoutTagLine } from '../db/ops';
 import { accountTag, newRootKey, opKey } from './crypto';
 import { syncNow, type SyncResponse, type Transport, type WireOp } from './client';
 
@@ -43,7 +44,7 @@ const shape = async (repo: ReturnType<typeof testRepo>, id: string) =>
 
 /** The list as it is shown: order is the list's meaning, so this is what must match. */
 const texts = async (repo: ReturnType<typeof testRepo>, id: string) =>
-  (await repo.items(id, true)).map((item) => item.text);
+  (await repo.items(id, true)).map((item) => withoutTagLine(item.body));
 
 /** Syncs until there is nothing left to pull: one round is not enough after both devices pushed. */
 const settle = async (repo: ReturnType<typeof testRepo>, key: Awaited<ReturnType<typeof pair>>['key'], server: ReturnType<typeof fakeServer>) => {
@@ -120,7 +121,7 @@ describe('convergence', () => {
     for (let round = 0; round < 10; round += 1) {
       if (!(await syncNow({ repo: b, key, token: 't', transport: server.transport })).more) break;
     }
-    expect(await b.versions(id)).toHaveLength(1);
+    expect(await b.versions(id)).toHaveLength(2);
     expect(await shape(b, id)).toEqual(await shape(a, id));
   });
 

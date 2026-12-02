@@ -25,14 +25,13 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'linked body'));
   });
 
-  it('opens a list named in the url as a list', async () => {
+  it('opens a list named in the url as an ordinary note', async () => {
     const repo = testRepo();
-    const id = await repo.createNote('todo');
-    await repo.setNoteMeta(id, { title: 'linked list' });
+    const id = await repo.createNote('Work');
     history.replaceState({}, '', `/note/${id}`);
     renderWithRepo(() => <App />, repo);
 
-    await waitFor(() => expect(screen.getByLabelText('list title')).toHaveProperty('value', 'linked list'));
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'Work'));
   });
 
   it('drops a url naming a note that is gone', async () => {
@@ -149,29 +148,35 @@ describe('App', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('note body')));
   });
 
-  it('opens a new list as a draft that is only saved once it has content', async () => {
+  it('adds the first item only after the note has text', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
-    mod('new-list');
-    await waitFor(() => expect(screen.getByLabelText('list title')).toHaveProperty('value', ''));
-    // Empty notes are not saved, and an untouched list is no different.
+    // A blank note cannot hold an item: the command asks for a first line and writes nothing.
+    mod('add-item');
+    await waitFor(() => expect(screen.getByText('write a first line, then add items')).toBeTruthy());
     expect(await repo.listNotes()).toHaveLength(0);
-    expect(document.activeElement).toBe(screen.getByLabelText('list title')); // a new list starts at the title
 
-    fireEvent.input(screen.getByLabelText('new item'), { target: { value: 'milk' } });
-    fireEvent.keyDown(screen.getByLabelText('new item'), { key: 'Enter' });
+    fireEvent.input(screen.getByLabelText('note body'), { target: { value: 'Work' } });
+    mod('add-item');
+    const add = await screen.findByLabelText('new item');
+    await waitFor(() => expect(document.activeElement).toBe(add));
+
+    fireEvent.input(add, { target: { value: 'milk' } });
+    fireEvent.keyDown(add, { key: 'Enter' });
     await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    const [list] = await repo.listNotes();
+    await waitFor(async () => expect((await repo.items(list.id)).map((i) => i.body)).toEqual(['milk']));
   });
 
-  it('leaves no note behind when a new list is abandoned for a new note', async () => {
+  it('leaves no note behind when an add-item is abandoned for a new note', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
-    mod('new-list');
-    await waitFor(() => expect(screen.getByLabelText('list title')).toBeTruthy());
+    mod('add-item');
+    await waitFor(() => expect(screen.getByText('write a first line, then add items')).toBeTruthy());
     mod('new-note');
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('note body')));
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
     expect(await repo.listNotes()).toHaveLength(0);
   });
 

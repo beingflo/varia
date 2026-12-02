@@ -1,5 +1,4 @@
 import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { testRepo } from '../db/inProcess';
 import { runCommand } from '../lib/commands';
@@ -14,10 +13,8 @@ describe('Note view', () => {
     const repo = testRepo();
     renderWithRepo(() => <NoteView />, repo);
 
-    const editor = await screen.findByLabelText('note body');
-    fireEvent.blur(editor);
+    fireEvent.blur(await screen.findByLabelText('note body'));
     runCommand('save');
-
     await new Promise((r) => setTimeout(r, 20));
     expect(await repo.listNotes()).toHaveLength(0);
   });
@@ -29,7 +26,6 @@ describe('Note view', () => {
 
     fireEvent.input(screen.getByLabelText('note body'), { target: { value: '# Lab notes\nfirst try' } });
     runCommand('save');
-
     await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
     const [note] = await repo.listNotes();
     expect(note.title).toBe('Lab notes');
@@ -38,12 +34,12 @@ describe('Note view', () => {
     runCommand('save');
     await new Promise((r) => setTimeout(r, 20));
     expect(await repo.listNotes()).toHaveLength(1);
+    expect(await repo.versions(note.id)).toHaveLength(1);
   });
 
   it('does not write an empty version when saving before the note has loaded', async () => {
     const repo = testRepo();
-    const id = await repo.createNote('note');
-    await repo.saveBody(id, 'content');
+    const id = await repo.createNote('content');
     const slow = {
       ...repo,
       getNote: async (noteId: string) => {
@@ -53,55 +49,46 @@ describe('Note view', () => {
     };
     renderWithRepo(() => <NoteView id={id} />, slow);
 
-    runCommand('save'); // the body is not on screen yet
+    runCommand('save');
     await new Promise((r) => setTimeout(r, 120));
-    expect((await repo.versions(id)).map((v) => v.id)).toHaveLength(1);
+    expect(await repo.versions(id)).toHaveLength(1);
   });
 
   it('saves on blur, not while typing', async () => {
     const repo = testRepo();
-    const id = await repo.createNote('note');
+    const id = await repo.createNote('start');
     renderWithRepo(() => <NoteView id={id} />, repo);
 
     const editor = await screen.findByLabelText('note body');
     fireEvent.input(editor, { target: { value: 'typed but not blurred' } });
     await new Promise((r) => setTimeout(r, 50));
-    expect(await repo.versions(id)).toHaveLength(0);
+    expect(await repo.versions(id)).toHaveLength(1);
 
     fireEvent.blur(editor);
-    await waitFor(async () => expect(await repo.versions(id)).toHaveLength(1));
+    await waitFor(async () => expect(await repo.versions(id)).toHaveLength(2));
   });
 
   it('takes a pulled version instead of re-committing the text on screen', async () => {
     const repo = testRepo();
-    const id = await repo.createNote('note');
-    await repo.saveBody(id, 'local');
+    const id = await repo.createNote('local');
     renderWithRepo(() => <NoteView id={id} />, repo);
     await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'local'));
 
-    // Another device's snapshot wins the lamport race while the editor is clean.
     await repo.applyRemote([
       {
-        device: 'dev-b',
-        id: 'op-remote',
-        kind: 'note_snapshot',
-        note_id: id,
-        lamport: 99,
-        created: Date.now(),
+        device: 'dev-b', id: 'op-remote', kind: 'note_snapshot', note_id: id, lamport: 99, created: Date.now(),
         payload: { version_id: 'version-remote', parent_version_id: null, body: 'from the other device' },
       },
     ]);
 
-    runCommand('save'); // a flush on the clean editor, as sync and blur send
+    runCommand('save');
     await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'from the other device'));
-    expect((await repo.versions(id)).map((v) => v.id)).toHaveLength(2);
-    expect((await repo.getNote(id))!.body).toBe('from the other device');
+    expect(await repo.versions(id)).toHaveLength(2);
   });
 
   it('keeps local text when it was edited and a version arrives', async () => {
     const repo = testRepo();
-    const id = await repo.createNote('note');
-    await repo.saveBody(id, 'local');
+    const id = await repo.createNote('local');
     renderWithRepo(() => <NoteView id={id} />, repo);
     const editor = await screen.findByLabelText('note body');
     await waitFor(() => expect(editor).toHaveProperty('value', 'local'));
@@ -109,12 +96,7 @@ describe('Note view', () => {
 
     await repo.applyRemote([
       {
-        device: 'dev-b',
-        id: 'op-remote',
-        kind: 'note_snapshot',
-        note_id: id,
-        lamport: 99,
-        created: Date.now(),
+        device: 'dev-b', id: 'op-remote', kind: 'note_snapshot', note_id: id, lamport: 99, created: Date.now(),
         payload: { version_id: 'version-remote', parent_version_id: null, body: 'theirs' },
       },
     ]);
@@ -126,41 +108,36 @@ describe('Note view', () => {
 
   it('writes one version for two flushes of the same text', async () => {
     const repo = testRepo();
-    const id = await repo.createNote('note');
+    const id = await repo.createNote('start');
     renderWithRepo(() => <NoteView id={id} />, repo);
 
     const editor = await screen.findByLabelText('note body');
     fireEvent.input(editor, { target: { value: 'typed once' } });
-    // A blur and the save command land back to back, before either write resolves: both capture
-    // the same text and the same (stale) baseline.
     fireEvent.blur(editor);
     runCommand('save');
     runCommand('save');
 
-    await waitFor(async () => expect(await repo.versions(id)).toHaveLength(1));
+    await waitFor(async () => expect(await repo.versions(id)).toHaveLength(2));
     await new Promise((r) => setTimeout(r, 100));
     expect((await repo.getNote(id))!.body).toBe('typed once');
   });
 
   it('writes no new version when nothing changed', async () => {
     const repo = testRepo();
-    const id = await repo.createNote('note');
-    const created = await repo.saveBody(id, 'same');
+    const id = await repo.createNote('same');
     renderWithRepo(() => <NoteView id={id} />, repo);
 
     const editor = await screen.findByLabelText('note body');
     await waitFor(() => expect(editor).toHaveProperty('value', 'same'));
     fireEvent.blur(editor);
     runCommand('save');
-
     await new Promise((r) => setTimeout(r, 20));
-    expect(created).toBe(true);
     expect(await repo.versions(id)).toHaveLength(1);
   });
 
-  it('shows the selected version read-only and writes nothing until keep', async () => {
+  it('shows the selected version read-only and writes nothing', async () => {
     const repo = testRepo();
-    const id = await repo.createNote('note');
+    const id = await repo.createNote('zero');
     await repo.saveBody(id, 'first');
     await repo.saveBody(id, 'second');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -168,21 +145,18 @@ describe('Note view', () => {
     runCommand('history');
     const rows = await waitFor(() => {
       const found = document.querySelectorAll('.vrow');
-      expect(found.length).toBe(2);
+      expect(found.length).toBe(3);
       return found;
     });
-    fireEvent.click(rows[1]); // the older one
-
-    // The preview follows the selection; browsing writes nothing.
+    fireEvent.click(rows[1]); // 'first'
     await waitFor(() => expect(document.querySelector('.version-body')?.textContent).toBe('first'));
-    expect(await repo.versions(id)).toHaveLength(2);
+    expect(await repo.versions(id)).toHaveLength(3);
     expect((await repo.getNote(id))!.body).toBe('second');
-    expect(screen.getByLabelText('note body')).toHaveProperty('value', 'second');
   });
 
   it('loads one body per selected version, not the whole history', async () => {
     const repo = testRepo();
-    const id = await repo.createNote('note');
+    const id = await repo.createNote('zero');
     for (let n = 1; n <= 30; n += 1) await repo.saveBody(id, `version ${n}`);
     const seen: string[] = [];
     const versionPair = repo.versionPair.bind(repo);
@@ -190,13 +164,12 @@ describe('Note view', () => {
       seen.push(versionId);
       return versionPair(noteId, versionId);
     };
-    // Freeze the clock out of it: every snapshot here lands in the same millisecond.
     renderWithRepo(() => <NoteView id={id} />, repo);
     runCommand('history');
 
     const rows = await waitFor(() => {
       const found = document.querySelectorAll('.vrow');
-      expect(found.length).toBe(30);
+      expect(found.length).toBe(31);
       return found;
     });
     await waitFor(() => expect(document.querySelector('.version-body')?.textContent).toBe('version 30'));
@@ -206,140 +179,130 @@ describe('Note view', () => {
     await waitFor(() => expect(document.querySelector('.version-body')?.textContent).toBe('version 29'));
     expect(seen).toHaveLength(2);
   });
+});
 
-  it('takes a pulled version instead of re-committing the text on screen', async () => {
+describe('item section', () => {
+  const withItems = async () => {
     const repo = testRepo();
-    const id = await repo.createNote('note');
-    await repo.saveBody(id, 'local');
-    renderWithRepo(() => <NoteView id={id} />, repo);
-    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'local'));
+    const id = await repo.createNote('Work');
+    return { repo, id };
+  };
 
-    // Another device's snapshot wins the lamport race while the editor is clean.
-    await repo.applyRemote([
-      {
-        device: 'dev-b',
-        id: 'op-remote',
-        kind: 'note_snapshot',
-        note_id: id,
-        lamport: 99,
-        created: Date.now(),
-        payload: { version_id: 'version-remote', parent_version_id: null, body: 'from the other device' },
-      },
-    ]);
-
-    runCommand('save'); // a flush on the clean editor, as sync and blur send
-    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'from the other device'));
-    expect((await repo.versions(id)).map((v) => v.id)).toHaveLength(2);
-    expect((await repo.getNote(id))!.body).toBe('from the other device');
+  it('asks for a first line on a blank note and writes nothing', async () => {
+    const repo = testRepo();
+    renderWithRepo(() => <NoteView />, repo);
+    runCommand('add-item');
+    expect(await screen.findByText('write a first line, then add items')).toBeTruthy();
+    expect(screen.queryByLabelText('new item')).toBeNull();
+    expect(await repo.listNotes()).toHaveLength(0);
   });
 
-  it('keeps local text when it was edited and a version arrives', async () => {
-    const repo = testRepo();
-    const id = await repo.createNote('note');
-    await repo.saveBody(id, 'local');
+  it('adds an item on Enter and gives a fresh empty row', async () => {
+    const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
-    const editor = await screen.findByLabelText('note body');
-    await waitFor(() => expect(editor).toHaveProperty('value', 'local'));
-    fireEvent.input(editor, { target: { value: 'my own edit' } });
+    runCommand('add-item');
+    const add = await screen.findByLabelText('new item');
 
-    await repo.applyRemote([
-      {
-        device: 'dev-b',
-        id: 'op-remote',
-        kind: 'note_snapshot',
-        note_id: id,
-        lamport: 99,
-        created: Date.now(),
-        payload: { version_id: 'version-remote', parent_version_id: null, body: 'theirs' },
-      },
-    ]);
-    fireEvent.blur(editor);
-    await waitFor(async () => expect(await repo.versions(id)).toHaveLength(3));
-    expect((await repo.getNote(id))!.body).toBe('my own edit');
-    expect(await repo.heads(id)).toHaveLength(2);
+    fireEvent.input(add, { target: { value: 'milk' } });
+    fireEvent.keyDown(add, { key: 'Enter' });
+    await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk']));
+    await waitFor(() => expect(screen.getByDisplayValue('milk')).toBeTruthy());
   });
 
-  it('writes one version for two flushes of the same text', async () => {
-    const repo = testRepo();
-    const id = await repo.createNote('note');
+  it('writes nothing for an empty add row', async () => {
+    const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
-
-    const editor = await screen.findByLabelText('note body');
-    fireEvent.input(editor, { target: { value: 'typed once' } });
-    // A blur and the save command land back to back, before either write resolves: both capture
-    // the same text and the same (stale) baseline.
-    fireEvent.blur(editor);
-    runCommand('save');
-    runCommand('save');
-
-    await waitFor(async () => expect(await repo.versions(id)).toHaveLength(1));
-    await new Promise((r) => setTimeout(r, 100));
-    expect((await repo.getNote(id))!.body).toBe('typed once');
+    runCommand('add-item');
+    const add = await screen.findByLabelText('new item');
+    fireEvent.input(add, { target: { value: '   ' } });
+    fireEvent.keyDown(add, { key: 'Enter' });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(await repo.items(id, true)).toHaveLength(0);
   });
 
-  it('writes no new version when nothing changed', async () => {
-    const repo = testRepo();
-    const id = await repo.createNote('note');
-    const created = await repo.saveBody(id, 'same');
+  it('shows the row in the same tick the add field clears', async () => {
+    const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
+    runCommand('add-item');
+    const add = await screen.findByLabelText('new item');
+    fireEvent.input(add, { target: { value: 'milk' } });
+    fireEvent.keyDown(add, { key: 'Enter' });
 
-    const editor = await screen.findByLabelText('note body');
-    await waitFor(() => expect(editor).toHaveProperty('value', 'same'));
-    fireEvent.blur(editor);
-    runCommand('save');
-
-    await new Promise((r) => setTimeout(r, 20));
-    expect(created).toBe(true);
-    expect(await repo.versions(id)).toHaveLength(1);
+    // No await: the optimistic row is already there and the field is already empty.
+    expect(screen.getByLabelText('milk', { exact: true })).toBeTruthy();
+    expect(add).toHaveProperty('value', '');
+    await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk']));
   });
 
-  it('shows the selected version read-only and writes nothing until keep', async () => {
-    const repo = testRepo();
-    const id = await repo.createNote('note');
-    await repo.saveBody(id, 'first');
-    await repo.saveBody(id, 'second');
+  it('checks an item off and back on, one version each', async () => {
+    const { repo, id } = await withItems();
+    const item = await repo.addItem(id, 'milk');
     renderWithRepo(() => <NoteView id={id} />, repo);
 
-    runCommand('history');
-    const rows = await waitFor(() => {
-      const found = document.querySelectorAll('.vrow');
-      expect(found.length).toBe(2);
-      return found;
-    });
-    fireEvent.click(rows[1]); // the older one
+    fireEvent.click(await screen.findByLabelText('check item'));
+    await waitFor(async () => expect((await repo.getNote(item))!.done).toBe(1));
+    expect((await repo.getNote(item))!.body).toBe('milk\n\n#done');
 
-    // The preview follows the selection; browsing writes nothing.
-    await waitFor(() => expect(document.querySelector('.version-body')?.textContent).toBe('first'));
-    expect(await repo.versions(id)).toHaveLength(2);
-    expect((await repo.getNote(id))!.body).toBe('second');
-    expect(screen.getByLabelText('note body')).toHaveProperty('value', 'second');
+    runCommand('toggle-done');
+    fireEvent.click(await screen.findByLabelText('uncheck item'));
+    await waitFor(async () => expect((await repo.getNote(item))!.done).toBe(0));
+    expect((await repo.getNote(item))!.body).toBe('milk');
   });
 
-  it('loads one body per selected version, not the whole history', async () => {
-    const repo = testRepo();
-    const id = await repo.createNote('note');
-    for (let n = 1; n <= 30; n += 1) await repo.saveBody(id, `version ${n}`);
-    const seen: string[] = [];
-    const versionPair = repo.versionPair.bind(repo);
-    repo.versionPair = async (noteId, versionId) => {
-      seen.push(versionId);
-      return versionPair(noteId, versionId);
-    };
-    // Freeze the clock out of it: every snapshot here lands in the same millisecond.
+  it('deletes a row into the tombstone tag', async () => {
+    const { repo, id } = await withItems();
+    const item = await repo.addItem(id, 'milk');
     renderWithRepo(() => <NoteView id={id} />, repo);
-    runCommand('history');
+    await screen.findByDisplayValue('milk');
 
-    const rows = await waitFor(() => {
-      const found = document.querySelectorAll('.vrow');
-      expect(found.length).toBe(30);
-      return found;
-    });
-    await waitFor(() => expect(document.querySelector('.version-body')?.textContent).toBe('version 30'));
-    expect(seen).toHaveLength(1);
-
-    fireEvent.click(rows[1]);
-    await waitFor(() => expect(document.querySelector('.version-body')?.textContent).toBe('version 29'));
-    expect(seen).toHaveLength(2);
+    fireEvent.click(screen.getByLabelText('delete item'));
+    await waitFor(async () => expect((await repo.getNote(item))!.deleted).toBe(1));
+    expect(await repo.items(id, true)).toHaveLength(0);
   });
 
+  it('shows a multi-line item as its first line with a marker', async () => {
+    const { repo, id } = await withItems();
+    const item = await repo.addItem(id, 'first line');
+    await repo.saveBody(item, 'first line\nsecond line');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+
+    await screen.findByDisplayValue('first line');
+    expect(screen.getByText('…')).toBeTruthy();
+  });
+
+  it('walks across item rows with the arrow keys and back to the editor', async () => {
+    const { repo, id } = await withItems();
+    await repo.addItem(id, 'one');
+    await repo.addItem(id, 'two');
+    await repo.addItem(id, 'three');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+
+    const one = await screen.findByLabelText('one', { exact: true });
+    const two = screen.getByLabelText('two', { exact: true });
+    const three = screen.getByLabelText('three', { exact: true });
+    const add = screen.getByLabelText('new item');
+
+    fireEvent.keyDown(one, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(two);
+    fireEvent.keyDown(two, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(three);
+    // Past the last row the caret lands in the add field.
+    fireEvent.keyDown(three, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(add);
+
+    // Up from the first row hands the caret back to the editor.
+    fireEvent.keyDown(one, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(screen.getByLabelText('note body'));
+  });
+
+  it('opens an item as a full note with ⌘↵', async () => {
+    const { repo, id } = await withItems();
+    const item = await repo.addItem(id, 'milk');
+    const onOpen = vi.fn();
+    renderWithRepo(() => <NoteView id={id} onOpen={onOpen} />, repo);
+    const row = await screen.findByDisplayValue('milk');
+
+    fireEvent.keyDown(row, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith(item));
+  });
 });

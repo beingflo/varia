@@ -7,7 +7,7 @@ SolidJS + Vite PWA, local-first: the UI is never blocked on the network and only
 ```
 ui/src/db/       sqlite-wasm worker, schema, materialiser, repo functions
 ui/src/sync/     key handling, enrolment code, push/pull loop, triggers
-ui/src/views/    Notes, Note, Todo, Tag, History, Search, Account
+ui/src/views/    Notes, Note, Tag, History, Search, Account
 ui/src/editor/    CodeMirror wrapper (see below)
 ui/src/components/  history, sync status
 ```
@@ -71,7 +71,7 @@ it). Nothing is stored for the view.
   clocks; within a note, the version tree is the causal record.
 - **25 entries a page**, then a `load older` button. No virtualisation: the render is text, not
   editors.
-- Todo notes do not appear (their text lives in `todo_item`, so a text render would be empty).
+- Items are not drawn: a stream is a note's own body, and items are reached by opening the note.
 
 The header is the tag's name on the left, in ink and without its `#` — the stream is already the
 tag, so the hash would be a second label for the same thing. In the far corner, how many entries it
@@ -86,9 +86,10 @@ tab hidden) saves silently and leaves you writing. Nothing typed, nothing create
 exists, editing it is ordinary note editing — the tag line is in the body then, and keeping it last
 is the writer's business: no editor fence, no normalising on save.
 
-The palette is three sections in that order: notes, log entries, tags. The first two are one query
-cut in half — every word of it a prefix, all of them required (`design/002`) — by what the note
-opens with: a markdown heading makes it a note, anything else an entry, and a list is always a note.
+The palette is four sections in that order: notes, log entries, items, tags. The first three are one
+query cut apart — every word of it a prefix, all of them required (`design/002`) — by what the note
+is: a heading makes a note, anything else a top-level entry, and a note with a container is an item,
+drawn `container › item`. Clicking an item opens its container, with the item scrolled into view.
 The tags sit below them, since a stream is a shortcut, not a result: ten at a time, the rest behind
 one click rather than a page — there are far fewer tags than notes. Listed before anything is typed,
 prefix match, and a leading `#` asks for tags only. The cursor walks the same order it shows, and a
@@ -125,75 +126,57 @@ in the editor, so the footer reads as a footer. No chip row on the note or in th
   and on `visibilitychange → hidden`. Typing `->` draws `→` (not inside code, and never on paste).
   There is no idle timer: a note that is typed and never blurred,
   saved or left is not written. If the body equals the current one, no op is written.
-- **Todos**: rows of checkbox + text, an always-present empty row at the bottom for appending,
-  "show done" toggle (default off). Checking an item writes one `todo_item` op.
+- **Items**: rows of checkbox + text below the editor, an add row at the end, and the `⌘⇧A` /
+  `⌥⌘A` command to reveal done items. Checking an item writes one version of that item; it never
+  touches the container.
 - **History is read-only**: the version tree for a note, drawn git-style from `parent_id`, beside the
   selected version's body and a line diff of it against its parent (`lib/diff.ts`, one read of the
-  pair), plus per-item history for a todo item. Rows carry id, time
+  pair). An item's version tree is the same mechanism: a check-off is a version of that item, and its
+  container's history does not move when its items do. Rows carry id, time
   and state only — no body, no snippet — and a version's body is fetched when it is selected, so a
   long history is one small query. Nothing on this screen writes; restoring means copying text or
   editing it in. Divergence has no UI state: the tree shows the fork, the note view says nothing.
-  Everything reads off the local log, so it works offline; todo lists have no versions.
+  Everything reads off the local log, so it works offline.
 
 ### Touch screens
 
 A coarse pointer or a window under 700px has no keyboard, so the same commands are buttons in a bar
 across the top (never the bottom: that is the iPhone's curve and pull-up gesture): notes, new note,
-new list, versions — a list gets the show-done toggle instead — and sync.
+add item, done, versions, sync.
 `viewport-fit=cover` and `env(safe-area-inset-*)` keep the bar and the close buttons clear of the
-status bar, the sync dot clear of the home indicator. Overlays get a visible close, a todo row's bullet is its checkbox, and the history tree stacks
+status bar, the sync dot clear of the home indicator. Overlays get a visible close, an item row's checkbox is a real checkbox, and the history tree stacks
 above the preview instead of sitting beside it. The bar only dispatches the ordinary commands, so no
 behaviour differs between the two.
 
-### Todo lists
+### Items
 
-What is being typed lives in state (`edits`: row id → text), not in the input, and every write is
-followed by a read of the list. So a row can be rebuilt at any moment — indent, remote op, reload —
-without losing a keystroke, and there is one commit path (`writeText`) for blur, Enter, Tab, Backspace
-and ⌘S. The typed text is only handed over once the reload carries it, and the add field is only
-cleared if nothing else was typed in the meantime.
+The note view is one page: the editor on top, the item rows below it, and the seam behaves as one —
+↓ on the last text line moves to the first item, ↑/↓ then walk the rows, ↑ from the first row returns
+to the editor and ↓ past the last lands in the add field. A row is a
+plain input and a checkbox, never one CodeMirror per row. It shows the item's body without its tag
+line; a body with more lines, or one that has items of its own, shows its first line and a marker.
+The row edits only that first line, so an inline edit cannot truncate a multi-line item.
 
-Two narrow exceptions to "the database is what is on screen", both because a keystroke can arrive
-before a write could finish:
-- A blank row created by Enter is on screen at once (`localRows`) and stays put across reloads until
-  its own write lands, so typing can start immediately in the middle of a list.
-- A draft already queued from the add field counts as "a row below" when Enter decides whether this
-  row is the last one, since the list on screen is a write behind.
+- **Adding.** ⌘⇧E reveals and focuses the add row; `/todo` + Enter on a line starting with `/todo`
+  removes that line and does the same. Both need a note with text: in a blank note they show a hint
+  and write nothing. The note's text is committed before its first item, so the container's version
+  always precedes the item's. Enter creates the item and leaves a fresh empty row; an empty add row
+  writes nothing.
+- **The section shows only when the note has items.** Show-done is the `⌘⇧A` / `⌥⌘A` command (a
+  `done` button on a touch screen), not a stored "section on" state.
+- The checkbox toggles `#done`; the delete button adds `#deleted`; both are one item version. A
+  subtle button, and `⌘/Ctrl+Enter`, open the item as a full note, which shows a path back to its
+  container.
+- Items are ordered by creation; this build has no indent and no manual order.
 
-Writes go through one serial queue, so a check-off, an indent and a text edit cannot interleave.
-
-Every sync flushes before it pushes, so a write of the row being typed into can start mid-word. A
-write therefore only hands the input's text back if the input still holds exactly what it wrote;
-anything typed after the write began stays an edit and is written next.
-
-That pre-push flush is marked `background`: it saves the rows but never the add field's draft, since
-turning a half-typed item into an item would park a copy above the field the caret is still in. A
-flush on leaving the view does save the draft. When an item is created from the field, only the
-submitted text is taken out of it — anything typed during the write stays as the next draft, rather
-than riding along and repeating the item on the next Enter.
-
-A new list starts with the caret in its title; reopening an existing one starts at the item field.
-A list with no `id` is a draft, like the note editor: nothing is written until an item or a title
-exists, so ⌘⇧E followed by ⌘E leaves no row behind. The first write creates the note (`ensureNote`,
-guarded by an in-flight promise so two concurrent writes cannot create two notes) and the view tells
-`App` its id afterwards.
-
-⌘S commits whatever is being edited: a half-typed item in the add field (as Enter would), then the
-focused item's text, then the title. Tab and Enter commit through the same path before they change
-anything, so indenting a row never loses what was typed into it.
-
-Enter on the **last** item moves the caret into the placeholder below the list, at that item's depth,
-instead of creating a blank item: there is only ever one empty row on screen. Enter in the middle of a
-list creates a row at once, because there is no placeholder there to carry the caret; if it is left
-blank, the next insert drops it.
-
-Backspace on an empty row removes it and puts the caret on the nearest row above that still exists
-(not simply the previous one: a fast run of backspaces can drop two rows before either write lands),
-then on the last row there is, then in the new-item field. The caret is never left on the body.
-
-A row left empty and untouched is a placeholder, not an item: adding another item anywhere drops it,
-so blank rows cannot pile up; an empty row that parents nested rows is kept. Empty rows are otherwise
-left alone while the list is open, because an empty nested item is the step-out target.
+What is being typed lives in state (`edits`: row id → text), not only in the input, and every write
+is followed by a read. So a row can be rebuilt — a remote op, a reload — without losing a keystroke,
+and one commit path (`setItemText`) serves blur, Enter and ⌘S. The typed text is only handed over
+once the reload carries it, and the add field is cleared only if nothing else was typed meanwhile.
+Enter puts the row on screen in the same frame the field clears: an optimistic row that carries the
+item's real id (minted up front and handed to `addItem`), dropped once the reload has it, so there is
+no gap to see. The item column keeps room below the add row (`32vh`, and a `scroll-margin` on the
+rows), so focusing or arrowing to the placeholder never leaves it flush against the viewport edge.
 
 ## Sync UX
 
@@ -250,13 +233,13 @@ device, not the account. It deletes **rows, not the schema**.
 
 Two exports with different promises, on the same overlay's tabs.
 
-- **Markdown export** is readable and lossy: one `.md` per note and list in a flat zip, a list
-  rendered as a GFM checklist, a note body verbatim — its first line is the title, its last the
-  tags. Filenames are lower-cased slugs, de-duped case-insensitively. fflate zips it. It holds no
+- **Markdown export** is readable and lossy: one `.md` per top-level note in a flat zip, a note's
+  body verbatim — its first line is the title, its last the tags — with its items after it as a GFM
+  checklist (a multi-line item keeps its lines indented). Filenames are lower-cased slugs, de-duped case-insensitively. fflate zips it. It holds no
   history and cannot be imported back.
 - **Account export** is the whole op log as a plaintext JSON envelope (`format`, `version`, `device`,
-  `ops`), ordered by `rowid` — insertion order is the causal order, so a snapshot is never ahead of
-  its `note_meta`. It reconstructs the account, because every materialized table is derived from the
+  `ops`), ordered by `rowid` — insertion order is the causal order, so a delta is never ahead of
+  the body it extends. It reconstructs the account, because every materialized table is derived from the
   log (`002-data-model.md`). It is plaintext (every note readable), which the tab says out loud. It
   carries no credentials: the key is never stored, so a restore still needs the token and key to sync.
 - **Import** merges by op id (idempotent), stores imported ops unpushed so a restored log can be
@@ -307,7 +290,7 @@ It is built to be unable to hurt the app:
   the browser tests.
 - The views are tested with `@solidjs/testing-library` against that repo, not a mock, so a test that
   clicks "restore" reads the same rows the app would.
-- Flow-level behaviour (persistence across reload, two tabs, the todo lifecycle) runs in Playwright
+- Flow-level behaviour (persistence across reload, two tabs, the item lifecycle) runs in Playwright
   against a real server, because cross-origin isolation, OPFS and BroadcastChannel only exist there.
   The app sets `data-db="ready"` on `<html>` once the database answered; browser tests wait on that
   instead of on view-specific markup. Offline has its own suite (`e2e/offline.spec.ts`): it installs

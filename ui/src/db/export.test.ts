@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { testRepo } from './inProcess';
+import { withoutTagLine } from './ops';
 import type { Op, OpKind } from './types';
 
 describe('account export and import', () => {
   it('restores every note, body and item from the op log alone', async () => {
     const a = testRepo('dev-a');
-    const noteId = await a.createNote('note');
-    await a.saveBody(noteId, '# Lab\n\ncoalesce the retries');
-    const listId = await a.createNote('todo', 'Work');
+    const noteId = await a.createNote('# Lab\n\ncoalesce the retries');
+    const listId = await a.createNote('Work');
     await a.addItem(listId, 'buy milk');
     const [item] = await a.items(listId);
     await a.toggleItem(item.id);
@@ -29,8 +29,7 @@ describe('account export and import', () => {
 
   it('merges a second import instead of duplicating', async () => {
     const a = testRepo('dev-a');
-    const id = await a.createNote('note');
-    await a.saveBody(id, 'once');
+    await a.createNote('once');
     const ops = await a.exportOps();
 
     const b = testRepo('dev-b');
@@ -47,18 +46,16 @@ describe('account export and import', () => {
     expect(await b.listNotes()).toHaveLength(0);
   });
 
-  it('exports live notes with their items, and leaves deleted ones out', async () => {
+  it('exports live top-level notes with their items, and leaves deleted ones out', async () => {
     const repo = testRepo();
-    const noteId = await repo.createNote('note');
-    await repo.saveBody(noteId, '# kept');
-    const doomed = await repo.createNote('note');
-    await repo.saveBody(doomed, '# gone');
-    await repo.setNoteMeta(doomed, { deleted: true });
-    const listId = await repo.createNote('todo', 'Work');
+    await repo.createNote('# kept');
+    const doomed = await repo.createNote('# gone');
+    await repo.saveBody(doomed, '# gone\n\n#deleted');
+    const listId = await repo.createNote('Work');
     await repo.addItem(listId, 'buy milk');
 
     const exported = await repo.exportNotes();
     expect(exported.map((n) => n.title).sort()).toEqual(['Work', 'kept']);
-    expect(exported.find((n) => n.kind === 'todo')!.items.map((i) => i.text)).toEqual(['buy milk']);
+    expect(exported.find((n) => n.title === 'Work')!.items.map((i) => withoutTagLine(i.body))).toEqual(['buy milk']);
   });
 });

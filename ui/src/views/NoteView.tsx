@@ -1,16 +1,17 @@
-import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { batch, createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import History from '../components/History';
 import Editor, { type EditorApi } from '../editor/Editor';
 import { useRepo } from '../db/context';
 import { onCommand, onEditorFocus } from '../lib/commands';
-import { tagLine } from '../db/ops';
+import { tagLine, withoutTagLine } from '../db/ops';
 import { registerFlush } from '../lib/flush';
 import { signalViewReady } from '../lib/ready';
-
+import type { Item } from '../db/types';
 
 /**
- * The editor. With no `id` this is a blank draft: nothing exists in the database until
- * something has been written and saved.
+ * The one note view. The editor sits on top, the item rows below it; a list is just a note that has
+ * items. With no `id` this is a blank draft: nothing exists in the database until a body is written,
+ * and the first version is what creates the note — and the container an item can attach to.
  *
  * `embedded` has no page frame: it is a draft inside a tag stream, which owns the caret grab,
  * the history overlay and the view-level commands.
@@ -23,42 +24,87 @@ export default function NoteView(props: {
   tags?: string[];
   /** Overrides the embedded rule, for a draft in a stream that should start typing at once. */
   autoFocus?: boolean;
+  /** An item to scroll into view when the container was opened from a search hit. */
+  focusItemId?: string;
+  /** Open another note (an item, or a container from the path back). */
+  onOpen?(id: string): void;
 }) {
   const repo = useRepo();
   const [noteId, setNoteId] = createSignal(props.id);
   const [body, setBody] = createSignal('');
   const [saved, setSaved] = createSignal('');
+  const [container, setContainer] = createSignal<string | null>(null);
+  const [containerTitle, setContainerTitle] = createSignal('');
+  const [deleted, setDeleted] = createSignal(false);
   const [historyOpen, setHistoryOpen] = createSignal(false);
+  const [items, setItems] = createSignal<Item[]>([]);
+  // Rows added optimistically on Enter: on screen at once, dropped when the write lands. They
+  // carry the item's real id, so the reload replaces them without a flicker.
+  const [local, setLocal] = createSignal<Item[]>([]);
+  const [showDone, setShowDone] = createSignal(false);
+  const [reveal, setReveal] = createSignal(false);
+  const [hint, setHint] = createSignal(false);
+  const [addText, setAddText] = createSignal('');
+  const [edits, setEdits] = createSignal(new Map<string, string>());
   let editor: EditorApi | undefined;
+  let addInput: HTMLInputElement | undefined;
+  const inputs = new Map<string, HTMLInputElement>();
 
   // Bumped on every keystroke: a load that resolves after the user started typing must not
   // overwrite what they wrote (the body it read is the older baseline, kept as `saved`).
-  let edits = 0;
+  let editsCount = 0;
   // Bumped on every load: a slow load of a previous note must never apply its rows last.
   let generation = 0;
-  // The note this editor created itself: its body is already on screen and newer than what a
-  // read would return, so the follow-up load must not touch it.
+  // The note this editor created itself: its body is already on screen and newer than a read.
   let ownNote: string | undefined;
 
-  // Caret at the end (above a tag line) and the page at the top; the editor grows with its content.
   const focusEnd = () => editor?.focusEnd();
-
+  const focusRow = (el: HTMLInputElement | undefined) => {
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // Scroll with the CSS scroll margin, so the row is never left flush against an edge.
+    el.scrollIntoView?.({ block: 'nearest' });
+    el.setSelectionRange(el.value.length, el.value.length);
+  };
+  const focusAdd = () =>
+    requestAnimationFrame(() => {
+      addInput?.focus({ preventScroll: true });
+      // `end` plus the CSS scroll margin lands the row with room under it, not at the edge.
+      addInput?.scrollIntoView?.({ block: 'end' });
+    });
   const takeFocus = () => {
     if (!props.embedded) focusEnd();
   };
 
+  const reloadItems = async (id: string) => {
+    const list = await repo.items(id, true);
+    setItems(list);
+  };
+
   const load = async (id: string | undefined) => {
     const mine = ++generation;
-    const mark = edits;
+    const mark = editsCount;
     setNoteId(id);
     setHistoryOpen(false);
+    setReveal(false);
+    setHint(false);
+    setShowDone(false);
+    setAddText('');
+    setLocal([]);
+    setEdits(new Map());
+    setItems([]);
     if (id && id === ownNote) {
       ownNote = undefined;
       return;
     }
     if (!id) {
-      setBody('');
-      setSaved('');
+      batch(() => {
+        setBody('');
+        setSaved('');
+        setContainer(null);
+        setContainerTitle('');
+        setDeleted(false);
+      });
       requestAnimationFrame(() => {
         takeFocus();
         if (!props.embedded) signalViewReady();
@@ -67,15 +113,41 @@ export default function NoteView(props: {
     }
     const note = await repo.getNote(id);
     if (mine !== generation) return;
-    setSaved(note?.body ?? '');
-    if (edits === mark) setBody(note?.body ?? '');
-    // Focus and signal in the same frame, so a caller waiting for "ready" never sees the old state.
+    batch(() => {
+      setSaved(note?.body ?? '');
+      setContainer(note?.container ?? null);
+      setDeleted(note?.deleted === 1);
+    });
+    if (editsCount === mark) setBody(note?.body ?? '');
+    if (note?.container) {
+      const parent = await repo.getNote(note.container);
+      if (mine === generation) setContainerTitle(parent?.title ?? '');
+    }
+    await reloadItems(id);
+    if (mine !== generation) return;
     requestAnimationFrame(() => {
       if (mine !== generation) return;
-      takeFocus();
+      if (props.focusItemId) scrollToItem(props.focusItemId);
+      else takeFocus();
       if (!props.embedded) signalViewReady();
     });
   };
+
+  const scrollToItem = (id: string) => {
+    requestAnimationFrame(() => {
+      const input = inputs.get(id);
+      if (!input) return;
+      input.scrollIntoView?.({ block: 'center' });
+      input.focus({ preventScroll: true });
+    });
+  };
+
+  // A search hit can open a container that is already on screen: the item still gets the focus.
+  createEffect(() => {
+    const target = props.focusItemId;
+    if (!target || !items().some((item) => item.id === target)) return;
+    scrollToItem(target);
+  });
 
   createEffect(() => void load(props.id));
 
@@ -105,7 +177,6 @@ export default function NoteView(props: {
     if (!startId && !text.trim()) return;
     if (text === baseline) {
       // The editor is clean, so this flush must not turn a pulled version into a local write.
-      // Take what the database now says instead of re-committing the text we were showing.
       const note = startId ? await repo.getNote(startId) : undefined;
       if (note && note.body !== baseline) {
         setSaved(note.body);
@@ -116,18 +187,14 @@ export default function NoteView(props: {
     const mine = () => generation === gen; // false once the editor moved on
     const reused = !startId && draftNote?.gen === gen ? draftNote.id : undefined;
     const created = !startId && !reused;
-    const id = startId ?? reused ?? (await repo.createNote('note'));
+    const id = startId ?? reused ?? crypto.randomUUID();
     if (created) draftNote = { id, gen };
 
     // A tagged draft keeps its tag line out of the document: the note on disk is `text` plus that
     // line, so the caret can never end up after it and the entry cannot lose its tag by typing.
-    // Written on every save of this draft's session, so a background flush that creates the note
-    // and a ⌘S later on both leave exactly one tag line. A later edit is an ordinary note edit.
     const footer = props.tags?.length && (created || draftNote?.gen === gen) ? tagLine(props.tags) : '';
     await repo.saveBody(id, text + footer);
-    if (mine()) {
-      setSaved(text);
-    }
+    if (mine()) setSaved(text);
     if (created && mine()) {
       setNoteId(id);
       ownNote = id;
@@ -140,13 +207,94 @@ export default function NoteView(props: {
     setHistoryOpen(!historyOpen());
   };
 
+  /** Commit the note body, then show and focus the add row. A blank note gets a hint instead. */
+  const activateItems = async () => {
+    if (props.embedded) return;
+    await flush();
+    if (!noteId()) {
+      setHint(true);
+      return;
+    }
+    setHint(false);
+    setReveal(true);
+    focusAdd();
+  };
+
+  const dropEdit = (id: string) =>
+    setEdits((current) => {
+      if (!current.has(id)) return current;
+      const next = new Map(current);
+      next.delete(id);
+      return next;
+    });
+
+  const commitItem = async (id: string) => {
+    const value = edits().get(id);
+    if (value === undefined) return;
+    await repo.setItemText(id, value);
+    dropEdit(id);
+    const current = noteId();
+    if (current) await reloadItems(current);
+  };
+
+  const submitAdd = async () => {
+    const text = addText().trim();
+    const id = noteId();
+    if (!text || !id) return;
+    // A row on screen before the write even starts: the item's id is minted here and handed to
+    // `addItem`, so the reload carries the same row and nothing has to be guessed.
+    const itemId = crypto.randomUUID();
+    const optimistic: Item = {
+      id: itemId, container: id, title: text, body: text, done: 0, deleted: 0,
+      created: Date.now(), created_lamport: 0, created_device: '',
+      updated: Date.now(), lamport: 0, device: '', child_count: 0,
+    };
+    setLocal((prev) => [...prev, optimistic]);
+    setAddText('');
+    focusAdd();
+    try {
+      await repo.addItem(id, text, itemId);
+      await reloadItems(id);
+    } catch (err) {
+      console.error('add item failed', err);
+      setAddText((current) => current || text); // leave the row off, give the text back
+    } finally {
+      setLocal((prev) => prev.filter((row) => row.id !== itemId));
+      focusAdd(); // the reload may have shifted the row: keep it framed
+    }
+  };
+
+  const toggle = async (id: string) => {
+    await repo.toggleItem(id);
+    const current = noteId();
+    if (current) await reloadItems(current);
+  };
+
+  const remove = async (id: string) => {
+    await repo.removeItem(id);
+    const current = noteId();
+    if (current) await reloadItems(current);
+  };
+
+  const restore = async () => {
+    const id = noteId();
+    if (!id) return;
+    await repo.restoreNote(id);
+    await load(id);
+  };
+
   onMount(() => {
     takeFocus();
     const off = [
       registerFlush(flush),
       ...(props.embedded
         ? []
-        : [onEditorFocus(focusEnd), onCommand('history', () => void openHistory())]),
+        : [
+            onEditorFocus(focusEnd),
+            onCommand('history', () => void openHistory()),
+            onCommand('add-item', () => void activateItems()),
+            onCommand('toggle-done', () => setShowDone((on) => !on)),
+          ]),
     ];
     onCleanup(() => off.forEach((unregister) => unregister()));
   });
@@ -157,6 +305,15 @@ export default function NoteView(props: {
     if (props.embedded) void flush();
   });
 
+  const allItems = () => {
+    const extra = local().filter((row) => !items().some((real) => real.id === row.id));
+    return extra.length ? [...items(), ...extra] : items();
+  };
+  const visibleItems = () => (showDone() ? allItems() : allItems().filter((item) => item.done === 0));
+  const itemsVisible = () => !props.embedded && (reveal() || items().length > 0);
+  const rowText = (item: Item) => withoutTagLine(item.body).split('\n')[0];
+  const rowMore = (item: Item) => withoutTagLine(item.body).split('\n').length > 1 || item.child_count > 0;
+
   const editorBox = (
     <>
       <Editor
@@ -166,19 +323,138 @@ export default function NoteView(props: {
         autoFocus={props.autoFocus ?? !props.embedded}
         value={body()}
         onInput={(text) => {
-          edits += 1;
+          editsCount += 1;
           setBody(text);
         }}
         onBlur={() => void flush()}
+        onSlashTodo={() => void activateItems()}
+        onDownFromEnd={() => {
+          const first = visibleItems()[0];
+          if (first) inputs.get(first.id)?.focus();
+        }}
         onReady={(api) => {
           editor = api;
         }}
       />
+
+      <div class="note-body-column" classList={{ 'has-items': itemsVisible() }}>
+      <Show when={deleted()}>
+        <p class="note-deleted">
+          deleted{' '}
+          <button type="button" class="link" onClick={() => void restore()}>
+            restore
+          </button>
+        </p>
+      </Show>
+
+      <Show when={!props.embedded && container()}>
+        <p class="muted small container-path">
+          in{' '}
+          <button type="button" class="link" onClick={() => props.onOpen?.(container()!)}>
+            {containerTitle() || 'container'}
+          </button>
+        </p>
+      </Show>
+
+      <Show when={itemsVisible()}>
+        <ul class="items">
+          <For each={visibleItems()}>
+            {(item) => (
+              <li class={item.done ? 'done' : ''}>
+                <input
+                  type="checkbox"
+                  class="item-check"
+                  aria-label={item.done ? 'uncheck item' : 'check item'}
+                  checked={item.done === 1}
+                  onChange={() => void toggle(item.id)}
+                />
+                <input
+                  class="item-text"
+                  data-item={item.id}
+                  aria-label={rowText(item) || 'empty item'}
+                  value={edits().get(item.id) ?? rowText(item)}
+                  ref={(el) => inputs.set(item.id, el)}
+                  onInput={(e) => setEdits((current) => new Map(current).set(item.id, e.currentTarget.value))}
+                  onBlur={() => void commitItem(item.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault();
+                      void commitItem(item.id).then(() => props.onOpen?.(item.id));
+                      return;
+                    }
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void commitItem(item.id).then(() => focusAdd());
+                    } else if (e.key === 'Backspace' && !(edits().get(item.id) ?? rowText(item))) {
+                      e.preventDefault();
+                      void remove(item.id);
+                    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      // The seam is one page: arrows walk the rows, then out to the add field or the editor.
+                      e.preventDefault();
+                      const list = visibleItems();
+                      const at = list.findIndex((row) => row.id === item.id);
+                      if (e.key === 'ArrowDown') {
+                        if (at >= 0 && at + 1 < list.length) focusRow(inputs.get(list[at + 1].id));
+                        else addInput?.focus();
+                      } else if (at > 0) {
+                        focusRow(inputs.get(list[at - 1].id));
+                      } else {
+                        focusEnd();
+                      }
+                    }
+                  }}
+                />
+                <Show when={rowMore(item)}>
+                  <span class="item-more" aria-hidden="true">
+                    {item.child_count > 0 ? '▸' : '…'}
+                  </span>
+                </Show>
+                <button
+                  type="button"
+                  class="item-open"
+                  aria-label="open item as a note"
+                  title="open item (⌘↵)"
+                  onClick={() => void commitItem(item.id).then(() => props.onOpen?.(item.id))}
+                >
+                  ↗
+                </button>
+                <button type="button" class="item-remove" aria-label="delete item" onClick={() => void remove(item.id)}>
+                  ×
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+        <div class={addText().trim() ? 'item-add filled' : 'item-add'}>
+          <input type="checkbox" class="item-check" disabled aria-hidden="true" tabindex="-1" />
+          <input
+            ref={addInput}
+            class="add"
+            aria-label="new item"
+            placeholder="new item"
+            value={addText()}
+            onInput={(e) => setAddText(e.currentTarget.value)}
+            onBlur={() => void flush()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void submitAdd();
+              }
+            }}
+          />
+        </div>
+      </Show>
+
+      <Show when={hint()}>
+        <p class="muted small">write a first line, then add items</p>
+      </Show>
+
       <Show when={!props.embedded && historyOpen() && noteId()}>
         <History noteId={noteId()!} onClose={() => setHistoryOpen(false)} />
       </Show>
+      </div>
     </>
   );
 
-  return props.embedded ? <div class="bare-note">{editorBox}</div> : <main class="page">{editorBox}</main>;
+  return props.embedded ? <div class="bare-note">{editorBox}</div> : <main class="page" classList={{ 'has-items': itemsVisible() }}>{editorBox}</main>;
 }

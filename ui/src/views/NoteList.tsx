@@ -11,7 +11,7 @@ const DEBOUNCE = 50;
 const LIMIT = 50;
 /** Nothing loaded yet, or a `#` query that asks for tags only. */
 const EMPTY: SearchPage = { hits: [], total: 0 };
-type Page = { notes: SearchPage; logs: SearchPage };
+type Page = { notes: SearchPage; logs: SearchPage; items: SearchPage };
 
 /** Fullscreen, opaque, keyboard driven: ⌘K opens it, Esc closes it, arrows and Enter pick. */
 export default function NoteList(props: {
@@ -65,11 +65,11 @@ export default function NoteList(props: {
   const [page, { refetch }] = createResource(
     () => ({ query: term(), onlyTags: tagMode(), limit: LIMIT + more() }),
     async ({ query, onlyTags, limit }): Promise<Page> => {
-      if (onlyTags) return { notes: EMPTY, logs: EMPTY };
-      const search = (section: 'notes' | 'log') =>
+      if (onlyTags) return { notes: EMPTY, logs: EMPTY, items: EMPTY };
+      const search = (section: 'notes' | 'log' | 'items') =>
         repo.searchNotes({ q: query, section, limit });
-      const [notes, logs] = await Promise.all([search('notes'), search('log')]);
-      return { notes, logs };
+      const [notes, logs, items] = await Promise.all([search('notes'), search('log'), search('items')]);
+      return { notes, logs, items };
     },
   );
   // The previous page stays on screen while the next one loads: typing must not blank the list.
@@ -78,13 +78,14 @@ export default function NoteList(props: {
     const loaded = page();
     if (loaded) setLastPage(loaded);
   });
-  const shown = (): Page => page() ?? lastPage() ?? { notes: EMPTY, logs: EMPTY };
+  const shown = (): Page => page() ?? lastPage() ?? { notes: EMPTY, logs: EMPTY, items: EMPTY };
   const noteList = (): SearchHit[] => shown().notes.hits;
   const logList = (): SearchHit[] => shown().logs.hits;
-  /** The flat order the cursor walks, which is also the order on screen: notes, logs, then tags. */
-  const rows = (): number => tagNames().length + noteList().length + logList().length;
-  /** Both note lists empty: nothing matched, rather than one section being empty. */
-  const nothing = (): boolean => !noteList().length && !logList().length;
+  const itemList = (): SearchHit[] => shown().items.hits;
+  /** The flat order the cursor walks, which is also the order on screen: notes, log, items, tags. */
+  const rows = (): number => tagNames().length + noteList().length + logList().length + itemList().length;
+  /** Every note list empty: nothing matched, rather than one section being empty. */
+  const nothing = (): boolean => !noteList().length && !logList().length && !itemList().length;
 
   createEffect(() => {
     query();
@@ -95,14 +96,22 @@ export default function NoteList(props: {
   const rowAt = (index: number): string | undefined => {
     const notes = noteList();
     const logs = logList();
-    return (notes[index] ?? logs[index - notes.length])?.id ?? tagNames()[index - notes.length - logs.length];
+    const items = itemList();
+    return (
+      (notes[index] ?? logs[index - notes.length] ?? items[index - notes.length - logs.length])?.id ??
+      tagNames()[index - notes.length - logs.length - items.length]
+    );
   };
   const indexOfRow = (row: string): number => {
     const notes = noteList();
-    const log = logList().findIndex((note) => note.id === row);
+    const logs = logList();
+    const items = itemList();
+    const log = logs.findIndex((note) => note.id === row);
     if (log >= 0) return notes.length + log;
+    const item = items.findIndex((note) => note.id === row);
+    if (item >= 0) return notes.length + logs.length + item;
     const tag = tagNames().indexOf(row);
-    return tag >= 0 ? notes.length + logList().length + tag : -1;
+    return tag >= 0 ? notes.length + logs.length + items.length + tag : -1;
   };
 
   // Load more keeps the highlight where it was: the page is appended above the rows below it.
@@ -121,9 +130,11 @@ export default function NoteList(props: {
 
   const pick = (index: number) => {
     const notes = noteList();
-    const note = notes[index] ?? logList()[index - notes.length];
+    const logs = logList();
+    const items = itemList();
+    const note = notes[index] ?? logs[index - notes.length] ?? items[index - notes.length - logs.length];
     if (note) return props.onOpen(note);
-    const tag = tagNames()[index - notes.length - logList().length];
+    const tag = tagNames()[index - notes.length - logs.length - items.length];
     if (tag) props.onTag?.(tag);
   };
 
@@ -185,8 +196,8 @@ export default function NoteList(props: {
           {note.id === props.currentId ? '•' : ''}
         </span>
         <span class={note.title ? 'title-text' : 'title-text muted'}>
+          {note.container_title ? `${note.container_title} › ` : ''}
           {note.title || '(untitled)'}
-          {note.kind === 'todo' ? ' ~' : ''}
         </span>
         <span class="muted small">{ago(note.updated)}</span>
       </a>
@@ -244,6 +255,22 @@ export default function NoteList(props: {
               </p>
             </Show>
           </Show>
+
+          <Show when={itemList().length}>
+            <Show when={props.onTag}>
+              <h2 class="row-head">items</h2>
+            </Show>
+            <ul class="notes">
+              <For each={itemList()}>{(note, index) => noteRow(note, noteList().length + logList().length + index())}</For>
+            </ul>
+            <Show when={itemList().length < shown().items.total}>
+              <p class="muted small">
+                <button type="button" class="more" onMouseDown={(e) => e.preventDefault()} onClick={loadMore}>
+                  {shown().items.total - itemList().length} more
+                </button>
+              </p>
+            </Show>
+          </Show>
         </Show>
 
         <Show when={tagNames().length}>
@@ -251,7 +278,13 @@ export default function NoteList(props: {
           <ul class="notes">
             <For each={tagNames()}>
               {(name, index) => (
-                <li class={(tagMode() ? 0 : noteList().length + logList().length) + index() === cursor() ? 'on' : ''}>
+                <li
+                  class={
+                    (tagMode() ? 0 : noteList().length + logList().length + itemList().length) + index() === cursor()
+                      ? 'on'
+                      : ''
+                  }
+                >
                   <a
                     href={`${import.meta.env.BASE_URL}tag/${name}`}
                     onClick={(e) => {

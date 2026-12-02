@@ -43,6 +43,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
   flex: 1 0 auto; min-height: 12rem;
 }
 
+/* The item rows and the banners below the editor share its column, so both edges line up. The
+   bottom room is only reserved once there are items, so a stream draft stays snug. */
+.note-body-column { width: 100%; max-width: var(--measure); margin-inline: auto; }
+/* An empty note's editor fills the page, so the click-to-type area is large. Once it has items it
+   shrinks to its content and the rows sit directly under it. */
+.page.has-items .editor { flex: 0 0 auto; min-height: 0; }
+.note-body-column.has-items { padding-bottom: 32vh; }
+/* Focusing or arrowing to a row must leave that room below it too, not scroll it to the edge.
+   The margin belongs on the element actually scrolled into view (the input), not its row. */
+.item-text, .add { scroll-margin-block-end: 30vh; }
+
 .meta { width: 100%; max-width: var(--measure); margin: 1rem auto 0; display: flex; align-items: center; gap: 1rem; }
 /* Both live only on a screen without a keyboard, where the shortcuts cannot be pressed. */
 .mobile-bar, .overlay-close { display: none; }
@@ -63,28 +74,21 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
   .sync-dot.syncing { animation: none; opacity: 0.7; }
 }
 
-/* The card fills the page, and its empty space under the rows is the add field: a
-   text cursor there says the click lands in the caret, not in nothing. */
-.card {
-  display: flex; flex-direction: column; flex: 1; min-height: 60vh;
-  width: 100%; max-width: var(--measure); margin-inline: auto; cursor: text;
-}
-.title { width: 100%; font-size: 1.4rem; font-weight: 400; margin-bottom: 0.8rem; }
-.items { list-style: none; margin: 0; padding: 0; }
-.items li { position: relative; display: flex; align-items: baseline; gap: 0.55rem; padding: 0.1rem 0; }
+/* The editor is on top and the item rows below it, one page. */
+.items { list-style: none; margin: 0.6rem 0 0; padding: 0; }
+.items li { display: flex; align-items: center; gap: 0.45rem; padding: 0.12rem 0; }
 .items li.done .item-text { color: var(--muted); text-decoration: line-through; }
-/* The bullet is the checkbox: a finger has no ⌘ to click the row with. */
-.bullet-btn { flex: none; align-self: center; display: grid; place-items: center; padding: 0.6rem; margin: -0.6rem; }
-.bullet { flex: none; align-self: center; width: 4px; height: 4px; border-radius: 50%; background: var(--ink); }
-.item-body { position: relative; flex: 1; min-width: 0; display: flex; }
+.item-check { flex: none; margin: 0; }
 .item-text { flex: 1; min-width: 0; }
-.item-warn { position: absolute; top: 0.1rem; color: var(--warn); pointer-events: none; }
-/* The placeholder's row takes the rest of the list: the empty space under it is where the next
-   item goes, so it is the field, not a margin. */
-.item-add { display: flex; align-items: baseline; gap: 0.55rem; padding: 0.1rem 0; }
-.item-add .bullet { background: color-mix(in srgb, var(--ink) 18%, transparent); }
-.item-add.filled .bullet { background: var(--ink); }
+.item-more { flex: none; color: var(--muted); font-size: 0.8rem; }
+/* The open and delete buttons are quiet until the row is used. */
+.item-open, .item-remove { flex: none; color: var(--muted); opacity: 0; }
+.items li:hover .item-open, .items li:hover .item-remove,
+.items li:focus-within .item-open, .items li:focus-within .item-remove { opacity: 1; }
+.item-add { display: flex; align-items: center; gap: 0.45rem; padding: 0.12rem 0; }
 .add { flex: 1; min-width: 0; padding: 0; margin: 0; }
+.container-path, .note-deleted { margin: 0.5rem 0 0; }
+.link { color: inherit; background: none; border: none; padding: 0; font: inherit; text-decoration: underline; cursor: pointer; }
 
 /* Overlays: fullscreen and opaque, never a dimmed panel over content. */
 .overlay {

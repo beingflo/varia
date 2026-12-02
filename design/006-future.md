@@ -7,12 +7,12 @@ this file is the design-level detail behind it.
 
 ## Reminders
 
-Surface a note or a todo item at a future date. A body or item text containing `@remind[2026-03-01]`
+Surface a note or an item at a future date. A body or item text containing `@remind[2026-03-01]`
 is the whole feature: the text is the reminder, and removing the text is dismissing it.
 
 ### Syntax
 
-- `@remind[<absolute date/time>]`, in a note body and in a todo item's text.
+- `@remind[<absolute date/time>]`, in a note body and in an item's text.
 - **Absolute on purpose.** A relative shorthand (`@remind[2w]`) has no shared anchor: every device's
   clock, and every later body edit, would move the due time. An absolute date derives identically
   everywhere with nothing stored, so the text stays the single source of truth.
@@ -24,7 +24,7 @@ is the whole feature: the text is the reminder, and removing the text is dismiss
 Reminders are the third derived index over text, beside tags (`note_tag`) and search (`note_fts`):
 
 - A derived `reminder` table, rebuilt on every write that touches the text — the body paths
-  (`applySnapshot`, `applyTodoOp`) and both kinds' text, notes and todo items alike — plus a
+  (`writeBodyVersion`, so every item version too) and all note text, notes and items alike — plus a
   one-time backfill flag in `meta`, as `tags_indexed` already does.
 - **No new op kind, no payload change, no server change, no migration.** Syncing the text is
   syncing the reminder.
@@ -33,7 +33,7 @@ Reminders are the third derived index over text, beside tags (`note_tag`) and se
 
 ### Dismissal
 
-Removing the block from the body (`note_snapshot`) or the item text (`todo_item`) is the dismissal
+Removing the block from the body or the item text is the dismissal
 action — an ordinary edit.
 
 - Chosen over a **local flag**: that would fire the same reminder once per device and re-show it on
@@ -65,7 +65,7 @@ truth described above, which is why it is not chosen while absolute syntax works
 
 ## Future op kinds
 
-Beside the four kinds that exist, one is designed but not built. It slots in without a migration: an
+Beside the two kinds that exist (`note_snapshot`, `note_delta`), one is designed but not built. It slots in without a migration: an
 old client skips an unknown kind and re-applies it after an upgrade or a repair.
 
 - `checkpoint` — materialised state up to a `server_seq`, for fast fresh-device bootstrap. Only

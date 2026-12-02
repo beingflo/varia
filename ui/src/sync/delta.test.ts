@@ -49,7 +49,7 @@ describe('note deltas across sync', () => {
     const b = browser(server, 'b');
     await b.engine.enrol(account.token, account.keyText);
     expect((await b.repo.getNote(note))?.body).toBe(body);
-    expect(await b.repo.versions(note)).toHaveLength(16); // snapshot + 15 deltas
+    expect(await b.repo.versions(note)).toHaveLength(17); // create + snapshot + 15 deltas
   });
 
   it('two devices writing deltas from one parent converge after a full exchange', async () => {
@@ -96,7 +96,7 @@ describe('note deltas across sync', () => {
     const b = browser(server, 'b');
     await b.engine.enrol(account.token, account.keyText);
     expect((await b.repo.getNote(note))?.body).toBe(body);
-    expect(await b.repo.versions(note)).toHaveLength(4);
+    expect(await b.repo.versions(note)).toHaveLength(5);
   });
 
   it('an old client skips deltas and heals when it upgrades', async () => {
@@ -111,7 +111,7 @@ describe('note deltas across sync', () => {
     await a.repo.saveBody(note, latest);
     await drain(a);
 
-    const { repo: oldRepo, db } = testRepoWithDb('b', ['note_meta', 'note_snapshot', 'todo_item']);
+    const { repo: oldRepo, db } = testRepoWithDb('b', ['note_snapshot']);
     await syncNow({ repo: oldRepo, key: account.key, token: account.token, transport: server.transport });
     expect((await oldRepo.getNote(note))?.body).toBe(first); // the snapshot, deltas skipped
 
@@ -142,6 +142,6 @@ describe('note deltas across sync', () => {
     const result = await fresh.importAccount(restored);
     expect(result.skipped).toBe(0);
     expect((await fresh.getNote(note))?.body).toBe(body);
-    expect(await fresh.versions(note)).toHaveLength(6);
+    expect(await fresh.versions(note)).toHaveLength(7);
   });
 });

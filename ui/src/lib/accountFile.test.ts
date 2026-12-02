@@ -5,11 +5,11 @@ import { ACCOUNT_FORMAT, buildAccountFile, parseAccountFile } from './accountFil
 const op = (over: Partial<Op> = {}): Op => ({
   id: 'op1',
   device: 'dev',
-  kind: 'note_meta',
+  kind: 'note_snapshot',
   note_id: 'n1',
   lamport: 1,
   created: 1_700_000_000_000,
-  payload: { kind: 'note', title: '', deleted: false },
+  payload: { body: 'x' },
   ...over,
 });
 

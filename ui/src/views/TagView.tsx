@@ -27,8 +27,8 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
     () => ({ tag: props.tag, limit: limit() }),
     // One extra row: its presence is what says there is an older page to offer.
     async ({ tag, limit: size }) => ({
-      notes: await repo.listNotes({ tag, kind: 'note', sort: 'created', limit: size + 1 }),
-      total: await repo.countNotes({ tag, kind: 'note' }),
+      notes: await repo.listNotes({ tag, sort: 'created', limit: size + 1 }),
+      total: await repo.countNotes({ tag }),
     }),
   );
 
@@ -110,6 +110,11 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
               </Show>
             </div>
             <a class="tag-when" href={`${import.meta.env.BASE_URL}note/${note.id}`} onClick={open(note)}>
+              <Show when={!note.own_tag}>
+                <span class="tag-inherited" title={`restore it through its container`}>
+                  {props.tag} with container
+                </span>
+              </Show>
               {stamp(note.created)}
             </a>
           </article>

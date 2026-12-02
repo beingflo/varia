@@ -1,30 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import type { ExportNote } from '../db/types';
-import { checklist, markdownFiles, slug } from './exportMarkdown';
+import type { ExportNote, Item } from '../db/types';
+import { checklistItem, markdownFiles, slug } from './exportMarkdown';
 
 const note = (over: Partial<ExportNote>): ExportNote => ({
   id: 'n1',
-  kind: 'note',
+  container: null,
   title: '',
   body: '',
-  created: 0,
-  updated: 0,
+  done: 0,
   deleted: 0,
-  stamps: '{}',
+  created: 0,
+  created_lamport: 0,
+  created_device: 'd',
+  updated: 0,
+  lamport: 0,
+  device: 'd',
   items: [],
   ...over,
 });
 
-const item = (over: Partial<ExportNote['items'][number]>) => ({
+const item = (over: Partial<Item>): Item => ({
   id: 'i1',
-  note_id: 'n1',
-  text: '',
+  container: 'n1',
+  title: '',
+  body: '',
   done: 0,
-  ordering: 1,
-  depth: 0,
   deleted: 0,
+  created: 0,
+  created_lamport: 0,
+  created_device: 'd',
   updated: 0,
-  stamps: '{}',
+  lamport: 0,
+  device: 'd',
+  child_count: 0,
   ...over,
 });
 
@@ -32,22 +40,19 @@ describe('markdown export', () => {
   it('writes a note body verbatim', () => {
     const files = markdownFiles([note({ title: 'Lab notes', body: '# Lab notes\n\ncoalesce the retries' })]);
     expect(files[0].path).toBe('lab-notes.md');
-    expect(files[0].text).toBe('# Lab notes\n\ncoalesce the retries');
+    expect(files[0].text).toBe('# Lab notes\n\ncoalesce the retries\n');
   });
 
-  it('renders a list as a nested GFM checklist', () => {
+  it('renders items as a GFM checklist after the body', () => {
     const files = markdownFiles([
       note({
-        kind: 'todo',
         title: 'Work',
-        items: [
-          item({ text: 'buy milk' }),
-          item({ text: 'call the bank', depth: 1, done: 1 }),
-        ],
+        body: 'Work',
+        items: [item({ body: 'buy milk' }), item({ id: 'i2', body: 'call the bank\nquote the number', done: 1 })],
       }),
     ]);
     expect(files[0].path).toBe('work.md');
-    expect(files[0].text).toBe('# Work\n\n- [ ] buy milk\n  - [x] call the bank\n');
+    expect(files[0].text).toBe('Work\n\n- [ ] buy milk\n- [x] call the bank\n  quote the number\n');
   });
 
   it('falls back to untitled and de-dupes case-insensitively', () => {
@@ -59,8 +64,8 @@ describe('markdown export', () => {
     expect(files.map((file) => file.path)).toEqual(['note.md', 'note-2.md', 'untitled.md']);
   });
 
-  it('strips characters a filename cannot hold', () => {
+  it('strips characters a filename cannot hold, and hides the tag line', () => {
     expect(slug('a/b:c "d"')).toBe('abc-d');
-    expect(checklist(note({ kind: 'todo', title: 'x' }))).toBe('# x\n');
+    expect(checklistItem(item({ body: 'buy milk\n\n#work' }))).toEqual(['- [ ] buy milk']);
   });
 });

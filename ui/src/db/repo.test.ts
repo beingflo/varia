@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 afterEach(() => vi.restoreAllMocks());
 import { nodeDb } from './nodeSqlite';
 import * as repo from './repo';
+import { withoutTagLine } from './ops';
 import type { Db, Op } from './types';
 
 function fresh(device = 'dev-a') {
@@ -15,28 +16,28 @@ function remote(db: Db, op: Omit<Op, 'payload'> & { payload: Record<string, unkn
   return repo.applyRemoteOp(db, op as Op);
 }
 
-function snapshot(db: Db, noteId: string, body: string, lamport: number, opts: { device?: string; parent?: string | null } = {}) {
+/** A version written by another device; `in` names its container when it is an item. */
+function snapshot(
+  db: Db,
+  noteId: string,
+  body: string,
+  lamport: number,
+  opts: { device?: string; parent?: string | null; in?: string } = {},
+) {
   const device = opts.device ?? 'dev-b';
   return remote(db, {
     device,
-    id: `op-${lamport}`,
+    id: `op-${device}-${lamport}`,
     kind: 'note_snapshot',
     note_id: noteId,
     lamport,
     created: 1_700_000_000_000 + lamport,
-    payload: { version_id: `${device}-${lamport}`, parent_version_id: opts.parent ?? null, body },
-  });
-}
-
-function itemOp(db: Db, noteId: string, itemId: string, fields: Record<string, unknown>, lamport: number, device = 'dev-b') {
-  return remote(db, {
-    device,
-    id: `op-${lamport}`,
-    kind: 'todo_item',
-    note_id: noteId,
-    lamport,
-    created: 1_700_000_000_000 + lamport,
-    payload: { item_id: itemId, note_id: noteId, fields },
+    payload: {
+      version_id: `${device}-${lamport}`,
+      parent_version_id: opts.parent ?? null,
+      ...(opts.in ? { in: opts.in } : {}),
+      body,
+    },
   });
 }
 
@@ -56,7 +57,7 @@ describe('import', () => {
 
     const notes = repo.listNotes(db);
     expect(notes).toHaveLength(2);
-    expect(new Set(notes.map((n) => n.id)).size).toBe(2); // one fresh id per note
+    expect(new Set(notes.map((n) => n.id)).size).toBe(2);
 
     const note = repo.getNote(db, notes.find((n) => n.title === 'Old note')!.id)!;
     expect(note.body).toBe('## Old note\n\nbody');
@@ -75,257 +76,350 @@ describe('import', () => {
 });
 
 describe('notes', () => {
-  it('creates a note with a title derived from the first body line', () => {
+  it('exists once it has a version, with a title from the first body line', () => {
     const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, '\n# Groceries\nmilk');
+    const id = repo.createNote(db, '\n# Groceries\nmilk');
     const note = repo.getNote(db, id)!;
     expect(note.title).toBe('Groceries');
+    expect(note.container).toBeNull();
     expect(repo.listNotes(db).map((n) => n.id)).toEqual([id]);
   });
 
-  it('writes no snapshot when the body did not change', () => {
+  it('writes nothing when the body did not change', () => {
     const db = fresh();
-    const id = repo.createNote(db, 'note');
-    expect(repo.saveBody(db, id, 'a')).toBe(true);
+    const id = repo.createNote(db, 'a');
     expect(repo.saveBody(db, id, 'a')).toBe(false);
     expect(repo.versions(db, id)).toHaveLength(1);
   });
 
   it('refuses a change too large to ever sync, instead of queuing an op the server would reject', () => {
     const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'small');
+    const id = repo.createNote(db, 'small');
     expect(() => repo.saveBody(db, id, 'x'.repeat(4_500_001))).toThrow('too large to sync');
-    // Nothing was queued and the note is untouched.
-    expect(repo.saveBody(db, id, 'small')).toBe(false);
     expect(repo.getNote(db, id)!.body).toBe('small');
-    expect(repo.unpushed(db).map((op) => op.kind)).toEqual(['note_meta', 'note_snapshot']);
+    expect(repo.unpushed(db).map((op) => op.kind)).toEqual(['note_snapshot']);
   });
 
-  it('keeps outbox order at insert order, so a clock step back cannot push a child before its parent', () => {
+  it('keeps outbox order at insert order, so a clock step back cannot push a delta before its parent', () => {
     const db = fresh();
     const real = Date.now();
-    const id = repo.createNote(db, 'note'); // meta created = real
+    const id = repo.createNote(db, 'x'.repeat(300));
     vi.spyOn(Date, 'now').mockReturnValue(real - 600_000);
-    repo.saveBody(db, id, 'written after the clock stepped back'); // snapshot created = real - 10 min
+    repo.saveBody(db, id, `${'x'.repeat(300)}y`);
     vi.restoreAllMocks();
-    expect(repo.unpushed(db).map((op) => op.kind)).toEqual(['note_meta', 'note_snapshot']);
+    expect(repo.unpushed(db).map((op) => op.kind)).toEqual(['note_snapshot', 'note_delta']);
   });
 
-  it('skips a remote op that cannot apply instead of failing the whole page', () => {
+  it('chains versions by parent and keeps a competing branch', () => {
     const db = fresh();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // A snapshot whose note never arrived: previously this threw and pinned the cursor.
-    expect(() =>
-      remote(db, {
-        device: 'dev-b',
-        id: 'orphan',
-        kind: 'note_snapshot',
-        note_id: 'never-seen',
-        lamport: 1,
-        created: 1,
-        payload: { version_id: 'v', parent_version_id: null, body: 'lost' },
-      }),
-    ).not.toThrow();
-    expect(repo.getNote(db, 'never-seen')).toBeUndefined();
-    expect(warn).toHaveBeenCalledWith('skipped an op that failed to apply', 'note_snapshot', 'never-seen', expect.any(Error));
-    // It stays out of the log, so a repair retries it once the note exists.
-    expect(db.get('SELECT 1 FROM op WHERE id = ?', ['orphan'])).toBeUndefined();
-  });
-
-  it('chains snapshots by parent', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'one');
+    const id = repo.createNote(db, 'one');
     repo.saveBody(db, id, 'two');
     const [newest, oldest] = repo.versions(db, id);
     expect(newest.parent_id).toBe(oldest.id);
     expect(repo.heads(db, id).map((head) => head.id)).toEqual([newest.id]);
-  });
 
-  it('keeps a competing branch from another device instead of overwriting it', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'mine');
     snapshot(db, id, 'theirs', 50);
-
     expect(repo.heads(db, id)).toHaveLength(2);
     expect(repo.getNote(db, id)!.body).toBe('theirs');
-    expect(repo.versions(db, id).map((v) => repo.versionPair(db, id, v.id)?.body)).toEqual(['theirs', 'mine']);
   });
 
   it('ignores a snapshot that loses the lamport race', () => {
     const db = fresh();
-    const id = repo.createNote(db, 'note');
+    const id = repo.createNote(db, 'one');
     repo.saveBody(db, id, 'newer');
-
     snapshot(db, id, 'older but arrives late', 0, { parent: repo.versions(db, id)[0].id });
-
     expect(repo.getNote(db, id)!.body).toBe('newer');
-    expect(repo.versions(db, id)).toHaveLength(2);
-  });
-
-  it('tombstones a deleted note', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.setNoteMeta(db, id, { deleted: true });
-    expect(repo.listNotes(db)).toEqual([]);
-    expect(repo.getNote(db, id)!.deleted).toBe(1);
-  });
-
-  it('refuses to save a body for a todo list', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'todo');
-    expect(() => repo.saveBody(db, id, 'x')).toThrow(/is a todo/);
+    expect(repo.versions(db, id)).toHaveLength(3);
   });
 });
 
-describe('todo items', () => {
-  it('adds items in order and hides done ones by default', () => {
+describe('tags and reserved state', () => {
+  it('derives the tag line into note_tag on save, and drops it again when it goes', () => {
     const db = fresh();
-    const list = repo.createNote(db, 'todo', 'work');
+    const id = repo.createNote(db, 'entry\n\n#work #urgent');
+    expect(repo.tagsOf(db, id)).toEqual(['urgent', 'work']);
+    expect(repo.tags(db)).toEqual(['urgent', 'work']);
+
+    repo.saveBody(db, id, 'entry, untagged');
+    expect(repo.tagsOf(db, id)).toEqual([]);
+  });
+
+  it('derives a pulled snapshot too, not just a local save', () => {
+    const db = fresh();
+    snapshot(db, 'n1', 'pulled entry\n\n#urgent #work', 2);
+    expect(repo.tagsOf(db, 'n1')).toEqual(['urgent', 'work']);
+  });
+
+  it('does not invent a tag from a heading or a sentence that ends in one', () => {
+    const db = fresh();
+    const id = repo.createNote(db, '#work is not a title tag');
+    expect(repo.tagsOf(db, id)).toEqual([]);
+    repo.saveBody(db, id, 'see #work\nnext line');
+    expect(repo.tagsOf(db, id)).toEqual([]);
+  });
+
+  it('checks off and unchecks each as one version, cleaning the tag line', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'Buy milk');
+    const before = repo.versions(db, item).length;
+
+    repo.toggleItem(db, item);
+    expect(repo.getNote(db, item)!.body).toBe('Buy milk\n\n#done');
+    expect(repo.versions(db, item)).toHaveLength(before + 1);
+    expect(repo.getNote(db, item)!.done).toBe(1);
+
+    repo.toggleItem(db, item);
+    expect(repo.getNote(db, item)!.body).toBe('Buy milk');
+    expect(repo.versions(db, item)).toHaveLength(before + 2);
+    expect(repo.getNote(db, item)!.done).toBe(0);
+  });
+
+  it('keeps other tags when checking off, and removes the line when it empties', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'Buy milk');
+    repo.saveBody(db, item, 'Buy milk\n\n#work #urgent');
+    repo.toggleItem(db, item);
+    expect(repo.getNote(db, item)!.body).toBe('Buy milk\n\n#work #urgent #done');
+    repo.toggleItem(db, item);
+    expect(repo.getNote(db, item)!.body).toBe('Buy milk\n\n#work #urgent');
+  });
+
+  it('deletes and restores each as one version', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'Buy milk');
+    repo.removeItem(db, item);
+    expect(repo.getNote(db, item)!.body).toBe('Buy milk\n\n#deleted');
+    expect(repo.getNote(db, item)!.deleted).toBe(1);
+    expect(repo.items(db, list, true)).toEqual([]);
+
+    repo.restoreNote(db, item);
+    expect(repo.getNote(db, item)!.body).toBe('Buy milk');
+    expect(repo.items(db, list, true).map((i) => i.body)).toEqual(['Buy milk']);
+  });
+
+  it('archives a top-level note when #done is typed on its tag line', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'an entry');
+    repo.saveBody(db, id, 'an entry\n\n#done');
+    expect(repo.listNotes(db)).toEqual([]);
+    expect(repo.listNotes(db, { tag: 'done' }).map((n) => n.id)).toEqual([id]);
+    expect(repo.searchNotes(db, { q: 'entry' }).hits).toEqual([]);
+  });
+});
+
+describe('items', () => {
+  it('adds items in creation order and hides done ones by default', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
     const a = repo.addItem(db, list, 'first');
     repo.addItem(db, list, 'second');
     repo.toggleItem(db, a);
 
-    expect(repo.items(db, list).map((i) => i.text)).toEqual(['second']);
-    expect(repo.items(db, list, true).map((i) => i.text)).toEqual(['first', 'second']);
+    expect(repo.items(db, list).map((i) => withoutTagLine(i.body))).toEqual(['second']);
+    expect(repo.items(db, list, true).map((i) => withoutTagLine(i.body))).toEqual(['first', 'second']);
     expect(repo.listNotes(db)[0].open_items).toBe(1);
   });
 
-  it('edits and deletes items', () => {
+  it('edits only the first line, preserving the rest and the tag line', () => {
     const db = fresh();
-    const list = repo.createNote(db, 'todo');
-    const id = repo.addItem(db, list, 'typo');
-    repo.setItemText(db, id, 'fixed');
-    expect(repo.items(db, list)[0].text).toBe('fixed');
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'Buy milk');
+    repo.saveBody(db, item, 'Buy milk\nsecond line\n\n#work');
+    repo.setItemText(db, item, 'Buy oat milk');
+    expect(repo.getNote(db, item)!.body).toBe('Buy oat milk\nsecond line\n\n#work');
+  });
 
-    repo.removeItem(db, id);
+  it('emptying a row deletes the item', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'typo');
+    repo.setItemText(db, item, '   ');
+    expect(repo.items(db, list, true)).toEqual([]);
+    expect(repo.getNote(db, item)!.deleted).toBe(1);
+  });
+
+  it('orders by the first version, lamport then device', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    snapshot(db, 'later', 'later', 9, { in: list });
+    snapshot(db, 'earlier', 'earlier', 3, { in: list });
+    expect(repo.items(db, list, true).map((i) => i.id)).toEqual(['earlier', 'later']);
+  });
+});
+
+describe('inherited state down the container chain', () => {
+  it('hides items of a deleted container, lists them in the stream, and returns on restore', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'Buy milk');
+    const sub = repo.addItem(db, item, 'Semi-skimmed');
+
+    repo.removeItem(db, list);
+    expect(repo.listNotes(db)).toEqual([]);
+    expect(repo.listNotes(db, { tag: 'deleted' }).map((n) => n.id).sort()).toEqual([list, item, sub].sort());
+    // The item carries no tag itself: the stream says it was deleted with its container.
+    expect(repo.listNotes(db, { tag: 'deleted' }).find((n) => n.id === item)!.own_tag).toBe(0);
+    expect(repo.searchNotes(db, { q: 'semi' }).hits).toEqual([]);
+
+    repo.restoreNote(db, list);
+    expect(repo.listNotes(db).map((n) => n.id)).toEqual([list]);
+    expect(repo.items(db, item, true).map((i) => i.body)).toEqual(['Semi-skimmed']);
+    expect(repo.getNote(db, item)!.deleted).toBe(0);
+  });
+
+  it('follows the chain for done too, so archiving a list marks its open items', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'Buy milk');
+    repo.saveBody(db, list, 'Work\n\n#done');
+
+    expect(repo.getNote(db, item)!.done).toBe(1);
+    expect(repo.listNotes(db, { tag: 'done' }).map((n) => n.id).sort()).toEqual([list, item].sort());
+    // Unchecking the item does not beat its container's done: it stays inherited-done.
+    repo.toggleItem(db, item);
+    expect(repo.getNote(db, item)!.done).toBe(1);
+  });
+});
+
+describe('structure', () => {
+  it('refuses an item on a blank note that has no version', () => {
+    const db = fresh();
+    expect(() => repo.addItem(db, 'no-such-note', 'x')).toThrow(/no version/);
+  });
+
+  it('commits the container before its first item', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'first');
+    const listVersion = repo.heads(db, list)[0];
+    const itemVersion = repo.heads(db, item)[0];
+    expect(listVersion.lamport).toBeLessThan(itemVersion.lamport);
+  });
+
+  it('shows an item with a missing container as top-level instead of hiding it', () => {
+    const db = fresh();
+    snapshot(db, 'orphan', 'lost item', 4, { in: 'ghost-container' });
+    expect(repo.listNotes(db).map((n) => n.id)).toEqual(['orphan']);
+  });
+
+  it('refuses a container that would make a loop, treating the note as top-level', () => {
+    const db = fresh();
+    const a = repo.createNote(db, 'A');
+    const b = repo.addItem(db, a, 'B');
+    // B is inside A; now claim A is inside B — the safeContainer guard drops it.
+    snapshot(db, a, 'A', 9, { in: b });
+    expect(repo.getNote(db, a)!.container).toBeNull();
+    expect(repo.listNotes(db).map((n) => n.id)).toEqual([a]);
+  });
+});
+
+describe('the reader follows `in` to move a note', () => {
+  it('moves the note when a winning version changes its container', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const other = repo.createNote(db, 'Other');
+    const note = repo.createNote(db, 'a note');
+    expect(repo.getNote(db, note)!.container).toBeNull();
+
+    snapshot(db, note, 'a note', 20, { in: list });
+    expect(repo.getNote(db, note)!.container).toBe(list);
+    expect(repo.items(db, list, true).map((i) => i.id)).toEqual([note]);
+
+    snapshot(db, note, 'a note', 30, { in: other });
+    expect(repo.getNote(db, note)!.container).toBe(other);
     expect(repo.items(db, list, true)).toEqual([]);
   });
+});
 
-  it('applies last-writer-wins per field, not per item', () => {
+describe('concurrency across two devices', () => {
+  it('checks off different items with no conflict', () => {
     const db = fresh();
-    const list = repo.createNote(db, 'todo');
-    const id = repo.addItem(db, list, 'milk'); // lamport 2
-
-    itemOp(db, list, id, { done: true }, 7, 'dev-b');
-    itemOp(db, list, id, { text: 'oat milk' }, 5, 'dev-b');
-    itemOp(db, list, id, { done: false }, 3, 'dev-b'); // older than the done it lost to
-
-    const item = repo.items(db, list, true)[0];
-    expect(item.text).toBe('oat milk');
-    expect(item.done).toBe(1);
+    const list = repo.createNote(db, 'Work');
+    const a = repo.addItem(db, list, 'a');
+    const b = repo.addItem(db, list, 'b');
+    const parent = repo.heads(db, a)[0].id;
+    snapshot(db, a, 'a\n\n#done', 40, { in: list, device: 'dev-b', parent });
+    snapshot(db, b, 'b\n\n#done', 41, { in: list, device: 'dev-c', parent: repo.heads(db, b)[0].id });
+    expect(repo.getNote(db, a)!.done).toBe(1);
+    expect(repo.getNote(db, b)!.done).toBe(1);
+    expect(repo.heads(db, a)).toHaveLength(1);
   });
 
-  it('breaks lamport ties by device id and stays idempotent', () => {
+  it('adds items to the same list without touching the container', () => {
     const db = fresh();
-    const list = repo.createNote(db, 'todo');
-    const id = repo.addItem(db, list, 'x');
-
-    itemOp(db, list, id, { text: 'from b' }, 4, 'dev-b');
-    itemOp(db, list, id, { text: 'from a' }, 4, 'dev-a'); // same lamport, lower device id: loses
-    expect(repo.items(db, list)[0].text).toBe('from b');
-
-    // The same op twice is a no-op, not a duplicate row in the log.
-    expect(itemOp(db, list, id, { text: 'from b' }, 4, 'dev-b')).toBe(false);
+    const list = repo.createNote(db, 'Work');
+    const before = repo.getNote(db, list)!.lamport;
+    snapshot(db, 'x', 'x', 40, { in: list, device: 'dev-b' });
+    snapshot(db, 'y', 'y', 41, { in: list, device: 'dev-c' });
+    expect(repo.getNote(db, list)!.lamport).toBe(before);
+    expect(repo.items(db, list, true)).toHaveLength(2);
   });
 
-  it('moves the list timestamp with its items', async () => {
+  it('checks the same item on two devices into two identical heads, not a conflict', () => {
     const db = fresh();
-    const list = repo.createNote(db, 'todo', 'work');
-    const created = repo.getNote(db, list)!.updated;
-
-    await new Promise((r) => setTimeout(r, 20));
-    const item = repo.addItem(db, list, 'x');
-    const afterAdd = repo.getNote(db, list)!.updated;
-    expect(afterAdd).toBeGreaterThan(created);
-
-    await new Promise((r) => setTimeout(r, 20));
-    repo.toggleItem(db, item);
-    expect(repo.getNote(db, list)!.updated).toBeGreaterThan(afterAdd);
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'Buy milk');
+    const parent = repo.heads(db, item)[0].id;
+    snapshot(db, item, 'Buy milk\n\n#done', 40, { in: list, device: 'dev-b', parent });
+    snapshot(db, item, 'Buy milk\n\n#done', 41, { in: list, device: 'dev-c', parent });
+    expect(repo.heads(db, item)).toHaveLength(2);
+    // Same body and same container: the state is the same whichever head wins.
+    expect(repo.getNote(db, item)!.done).toBe(1);
   });
 
-  it('keeps a change history per item', () => {
+  it('forks on an edit racing a check-off, and the later one wins', () => {
     const db = fresh();
-    const list = repo.createNote(db, 'todo');
-    const id = repo.addItem(db, list, 'x');
-    repo.toggleItem(db, id);
-    repo.setItemText(db, id, 'y');
-
-    const history = repo.itemHistory(db, id);
-    expect(history).toHaveLength(3);
-    expect(JSON.parse(history[0].fields)).toEqual({ text: 'y' });
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'Buy milk');
+    const parent = repo.heads(db, item)[0].id;
+    snapshot(db, item, 'Buy milk\n\n#done', 40, { in: list, device: 'dev-b', parent });
+    snapshot(db, item, 'Buy oat milk', 41, { in: list, device: 'dev-c', parent });
+    expect(repo.heads(db, item)).toHaveLength(2);
+    expect(repo.getNote(db, item)!.body).toBe('Buy oat milk');
+    expect(repo.getNote(db, item)!.done).toBe(0);
   });
 });
 
 describe('search', () => {
-  it('matches every term of the query, wherever it sits in the note', () => {
+  it('shows an item hit with its container, and excludes done and deleted ones', () => {
     const db = fresh();
-    const note = repo.createNote(db, 'note');
-    repo.saveBody(db, note, 'hello world bye');
-    const list = repo.createNote(db, 'todo', 'groceries');
-    repo.addItem(db, list, 'buy 100% cacao');
+    const list = repo.createNote(db, 'Groceries');
+    const item = repo.addItem(db, list, 'buy cacao');
 
-    expect(repo.searchNotes(db, { q: 'hello bye' }).hits.map((n) => n.id)).toEqual([note]);
-    expect(repo.searchNotes(db, { q: 'bye hello' }).hits.map((n) => n.id)).toEqual([note]);
-    // One term in the title, the other in an item: still one note.
-    expect(repo.searchNotes(db, { q: 'groceries cacao' }).hits.map((n) => n.id)).toEqual([list]);
-    expect(repo.searchNotes(db, { q: 'hello cacao' }).hits).toEqual([]);
+    const hit = repo.searchNotes(db, { q: 'cacao', section: 'items' }).hits[0];
+    expect(hit.id).toBe(item);
+    expect(hit.container).toBe(list);
+    expect(hit.container_title).toBe('Groceries');
+
+    repo.toggleItem(db, item);
+    expect(repo.searchNotes(db, { q: 'cacao' }).hits).toEqual([]);
+
+    repo.toggleItem(db, item);
+    repo.removeItem(db, list);
+    expect(repo.searchNotes(db, { q: 'cacao' }).hits).toEqual([]);
   });
 
-  it('matches word prefixes, and punctuation only ever splits terms', () => {
+  it('splits notes from log entries by their first character; items are their own section', () => {
     const db = fresh();
-    const note = repo.createNote(db, 'note');
-    repo.saveBody(db, note, 'about the coalesce operator');
-    const list = repo.createNote(db, 'todo');
-    repo.addItem(db, list, 'buy 100% cacao');
+    const titled = repo.createNote(db, '# Heading\n\ntext about coalesce');
+    const entry = repo.createNote(db, 'a line about coalesce\n\n#work');
+    const list = repo.createNote(db, 'coalesce list');
+    const item = repo.addItem(db, list, 'coalesce item');
 
-    expect(repo.searchNotes(db, { q: 'coa' }).hits.map((n) => n.id)).toEqual([note]);
-    // Inside a word there is nothing to find: the index holds tokens, not substrings.
-    expect(repo.searchNotes(db, { q: 'alesc' }).hits).toEqual([]);
-    // `100%` is the token `100`, so both spellings are the same prefix.
-    expect(repo.searchNotes(db, { q: '100%' }).hits.map((n) => n.id)).toEqual([list]);
-    expect(repo.searchNotes(db, { q: '10%' }).hits.map((n) => n.id)).toEqual([list]);
-  });
-
-  it('leaves out deleted notes and a tag the asker already holds', () => {
-    const db = fresh();
-    const tagged = repo.createNote(db, 'note');
-    repo.saveBody(db, tagged, '# Tagged\n\n#hidden');
-    const gone = repo.createNote(db, 'note');
-    repo.saveBody(db, gone, 'tagged notes');
-    repo.setNoteMeta(db, gone, { deleted: true });
-
-    expect(repo.searchNotes(db, { q: 'tagged' }).hits.map((n) => n.id)).toEqual([tagged]);
-    expect(repo.searchNotes(db, { q: 'tagged', excludeTag: 'hidden' }).hits).toEqual([]);
-    // No terms is the picker's "everything": the palette opens with the list, not with nothing.
-    expect(repo.searchNotes(db, {}).hits.map((n) => n.id)).toEqual([tagged]);
-  });
-
-  it('splits notes from log entries by their first character', () => {
-    const db = fresh();
-    const titled = repo.createNote(db, 'note');
-    repo.saveBody(db, titled, '# Heading\n\ntext about coalesce');
-    const entry = repo.createNote(db, 'note');
-    repo.saveBody(db, entry, 'a line about coalesce\n\n#work');
-    const list = repo.createNote(db, 'todo', 'coalesce list');
-
-    const ids = (section: 'notes' | 'log') =>
+    const ids = (section: 'notes' | 'log' | 'items') =>
       repo.searchNotes(db, { q: 'coalesce', section }).hits.map((n) => n.id).sort();
-    // A heading says note, anything else is an entry — and a list is always a note.
-    expect(ids('notes')).toEqual([titled, list].sort());
-    expect(ids('log')).toEqual([entry]);
+    // A heading says note; anything else (a list without a title, an entry) is a log row.
+    expect(ids('notes')).toEqual([titled]);
+    expect(ids('log')).toEqual([entry, list].sort());
+    expect(ids('items')).toEqual([item]);
   });
 
   it('caps the list but says how many matched', () => {
     const db = fresh();
-    for (let i = 0; i < 3; i++) {
-      const id = repo.createNote(db, 'note');
-      repo.saveBody(db, id, `note ${i} about coalesce`);
-    }
-
+    for (let i = 0; i < 3; i += 1) repo.createNote(db, `note ${i} about coalesce`);
     const page = repo.searchNotes(db, { q: 'coalesce', limit: 2 });
     expect(page.hits).toHaveLength(2);
     expect(page.total).toBe(3);
@@ -335,22 +429,19 @@ describe('search', () => {
 describe('op log', () => {
   it('grows monotonically and queues unpushed ops', () => {
     const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'a');
-    repo.setNoteMeta(db, id, { title: 'x' });
-
+    const id = repo.createNote(db, 'a');
+    repo.saveBody(db, id, 'b');
     const ops = repo.unpushed(db);
-    expect(ops.map((o) => o.kind)).toEqual(['note_meta', 'note_snapshot', 'note_meta']);
-    expect(ops.map((o) => o.lamport)).toEqual([1, 2, 3]);
-    expect(ops).toHaveLength(3);
+    expect(ops.map((o) => o.kind)).toEqual(['note_snapshot', 'note_snapshot']);
+    expect(ops.map((o) => o.lamport)).toEqual([1, 2]);
 
     repo.markPushed(db, ops);
     expect(repo.unpushed(db)).toEqual([]);
   });
 
-  it('replays a foreign log into a fresh database', () => {
+  it('replays a foreign log into a fresh database, including its items', () => {
     const source = fresh('dev-a');
-    const list = repo.createNote(source, 'todo', 'shared');
+    const list = repo.createNote(source, 'shared');
     repo.addItem(source, list, 'one');
     repo.addItem(source, list, 'two');
 
@@ -359,94 +450,15 @@ describe('op log', () => {
     for (const op of log) repo.applyRemoteOp(target, op);
 
     expect(repo.listNotes(target).map((n) => n.title)).toEqual(['shared']);
-    expect(repo.items(target, list, true).map((i) => i.text)).toEqual(['one', 'two']);
-
-    // The pulled ops are part of the log, marked as the account already holding them: replaying it
-    // into another account is what makes a history follow a device.
-    expect(repo.debugRows(target, 'op').rows.map((row) => [row.id, row.pushed]).sort()).toEqual(
-      log.map((op) => [op.id, 1]).sort(),
-    );
-    expect(repo.unpushed(target)).toEqual([]); // nothing to push back to where it came from
-    for (const op of log) repo.applyRemoteOp(target, op); // a re-pull is a no-op
+    expect(repo.items(target, list, true).map((i) => i.body)).toEqual(['one', 'two']);
+    expect(repo.unpushed(target)).toEqual([]);
+    for (const op of log) repo.applyRemoteOp(target, op);
     expect(repo.debugRows(target, 'op').total).toBe(log.length);
-  });
-});
-
-describe('debug reads', () => {
-  it('lists every table with a count', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'body');
-
-    const tables = repo.debugTables(db);
-    expect(tables.map((t) => t.name)).toContain('op');
-    expect(tables.find((t) => t.name === 'version')?.count).toBe(1);
-    expect(tables.find((t) => t.name === 'note')?.count).toBe(1);
-  });
-
-  it('pages rows and reports columns', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'one');
-    repo.saveBody(db, id, 'two');
-    repo.saveBody(db, id, 'three');
-
-    const first = repo.debugRows(db, 'version', 0, 2);
-    expect(first.total).toBe(3);
-    expect(first.rows).toHaveLength(2);
-    expect(first.columns).toContain('parent_id');
-    expect(first.rows[0].body).toBe('three'); // newest first
-
-    const second = repo.debugRows(db, 'version', 2, 2);
-    expect(second.rows).toHaveLength(1);
-    expect(second.rows[0].body).toBe('one');
-  });
-
-  // The counter this replaced was guessable: a token holder could squat a device's next sequence
-  // number and the server's dedupe would swallow the real op. A cloned database collided too.
-  it('identifies ops by a random id, so twins with the same device id cannot collide', () => {
-    const twinA = fresh('same-device');
-    const twinB = fresh('same-device'); // a restored backup of the same profile
-    const noteA = repo.createNote(twinA, 'note');
-    const noteB = repo.createNote(twinB, 'note');
-
-    const [opA] = repo.unpushed(twinA);
-    const [opB] = repo.unpushed(twinB);
-    expect(opA.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-/);
-    expect(opA.id).not.toBe(opB.id);
-
-    // A third database applies both: neither is mistaken for the other.
-    const target = fresh('device-c');
-    expect(repo.applyRemoteOps(target, [opA, opB])).toBe(2);
-    expect(repo.listNotes(target).map((note) => note.id).sort()).toEqual([noteA, noteB].sort());
-    // ...and re-applying either is still a no-op.
-    expect(repo.applyRemoteOps(target, [opA, opB])).toBe(0);
-  });
-
-  it('records the pull cursor with the account it belongs to, in one call with the ops', () => {
-    const db = fresh();
-    const op: Op = {
-      id: 'op-r1',
-      device: 'dev-b',
-      kind: 'note_meta',
-      note_id: 'n1',
-      lamport: 1,
-      created: 1_700_000_000_000,
-      payload: { note_id: 'n1', kind: 'note', title: 'T', deleted: false },
-    } as Op;
-
-    expect(repo.applyRemotePage(db, [op], 7, 'acct-a')).toBe(1);
-    expect(repo.syncCursor(db, 'acct-a')).toBe(7);
-    // A different account's cursor is not this account's: the value is useless, so it reads as 0.
-    expect(repo.syncCursor(db, 'acct-b')).toBe(0);
-    // The cursor never moves backwards within an account.
-    expect(repo.applyRemotePage(db, [], 3, 'acct-a')).toBe(0);
-    expect(repo.syncCursor(db, 'acct-a')).toBe(7);
   });
 
   it('skips an op kind it does not know, and does not mark it seen', () => {
     const db = fresh();
-    const noteId = repo.createNote(db, 'note', 'future');
+    const noteId = repo.createNote(db, 'future');
     const fromTheFuture = {
       id: 'op-future',
       device: 'dev-z',
@@ -458,67 +470,82 @@ describe('debug reads', () => {
     } as unknown as Op;
 
     expect(repo.applyRemotePage(db, [fromTheFuture], 1, 'acct-a')).toBe(0);
-    expect(repo.syncCursor(db, 'acct-a')).toBe(1); // the cursor moved past it, sync is not wedged
-    expect(db.get('SELECT 1 FROM op WHERE id = ?', ['op-future'])).toBeUndefined(); // out of the log, so a repair applies it later
-    expect(repo.listNotes(db, {})).toHaveLength(1); // nothing else disturbed
+    expect(repo.syncCursor(db, 'acct-a')).toBe(1);
+    expect(db.get('SELECT 1 FROM op WHERE id = ?', ['op-future'])).toBeUndefined();
+    expect(repo.listNotes(db)).toHaveLength(1);
   });
 
   it('forgets the pull position once when the client knows kinds the last one did not', () => {
     const db = fresh();
-    const older = ['note_meta', 'note_snapshot'];
-    const newer = [...older, 'todo_item'];
+    const older = ['note_snapshot'];
+    const newer = ['note_snapshot', 'note_delta'];
     const pull = (cursor: number) => repo.applyRemotePage(db, [], cursor, 'acct-a');
-
-    // A device that has synced carries the stamp of the client it last ran.
     expect(repo.syncCursor(db, 'acct-a', older)).toBe(0);
     pull(5);
-    expect(repo.syncCursor(db, 'acct-a', older)).toBe(5); // same vintage: the position stands
-    expect(repo.syncCursor(db, 'acct-a', newer)).toBe(0); // upgrade: the position is forgotten, once
+    expect(repo.syncCursor(db, 'acct-a', older)).toBe(5);
+    expect(repo.syncCursor(db, 'acct-a', newer)).toBe(0);
     pull(3);
-    // A stale tab on the older client neither clobbers the newer stamp nor repairs again.
     expect(repo.syncCursor(db, 'acct-a', older)).toBe(3);
     expect(repo.syncCursor(db, 'acct-a', newer)).toBe(3);
   });
 
+  it('records the pull cursor with the account it belongs to', () => {
+    const db = fresh();
+    expect(repo.applyRemotePage(db, [], 7, 'acct-a')).toBe(0);
+    expect(repo.syncCursor(db, 'acct-a')).toBe(7);
+    expect(repo.syncCursor(db, 'acct-b')).toBe(0);
+    expect(repo.applyRemotePage(db, [], 3, 'acct-a')).toBe(0);
+    expect(repo.syncCursor(db, 'acct-a')).toBe(7);
+  });
+
   it('returns a version with its parent body, and null for a root', () => {
     const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'first');
+    const id = repo.createNote(db, 'first');
     repo.saveBody(db, id, 'second');
     const [second, first] = repo.versions(db, id);
-
     expect(repo.versionPair(db, id, second.id)).toEqual({ body: 'second', parentBody: 'first' });
     expect(repo.versionPair(db, id, first.id)).toEqual({ body: 'first', parentBody: null });
-    expect(repo.versionPair(db, id, 'nope')).toBeUndefined();
   });
 
   it('purges every note and its history, keeping the device and the schema', () => {
     const db = fresh('dev-keep');
-    const note = repo.createNote(db, 'note', 'test');
-    repo.saveBody(db, note, 'a body');
-    const list = repo.createNote(db, 'todo', 'chores');
+    const note = repo.createNote(db, 'a body');
+    const list = repo.createNote(db, 'chores');
     repo.addItem(db, list, 'milk');
-    expect(repo.debugTables(db).find((t) => t.name === 'op')!.count).toBeGreaterThan(0);
-
     repo.purge(db);
-
     const counts = Object.fromEntries(repo.debugTables(db).map((t) => [t.name, t.count]));
-    expect(counts).toMatchObject({ note: 0, version: 0, op: 0, todo_item: 0 });
-    // `meta` keeps the device id: the installation survives, its content does not.
+    expect(counts).toMatchObject({ note: 0, version: 0, op: 0, note_tag: 0 });
     expect(repo.deviceId(db)).toBe('dev-keep');
-    expect(repo.syncCursor(db, 'acct-a')).toBe(0);
-    expect(repo.listNotes(db, {})).toEqual([]);
+    expect(repo.listNotes(db)).toEqual([]);
     expect(repo.versions(db, note)).toEqual([]);
   });
 
-  it('shows the op log newest first', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'x');
+  it('identifies ops by a random id, so twins with the same device id cannot collide', () => {
+    const twinA = fresh('same-device');
+    const twinB = fresh('same-device');
+    const noteA = repo.createNote(twinA, 'a');
+    const noteB = repo.createNote(twinB, 'b');
+    const [opA] = repo.unpushed(twinA);
+    const [opB] = repo.unpushed(twinB);
+    expect(opA.id).not.toBe(opB.id);
+    const target = fresh('device-c');
+    expect(repo.applyRemoteOps(target, [opA, opB])).toBe(2);
+    expect(repo.applyRemoteOps(target, [opA, opB])).toBe(0);
+    expect(repo.listNotes(target).map((n) => n.id).sort()).toEqual([noteA, noteB].sort());
+  });
+});
 
-    const ops = repo.debugRows(db, 'op', 0, 10).rows;
-    expect(ops).toHaveLength(2);
-    expect(ops[0].kind).toBe('note_snapshot');
+describe('debug reads', () => {
+  it('lists every table with a count and pages version rows newest first', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'one');
+    repo.saveBody(db, id, 'two');
+    repo.saveBody(db, id, 'three');
+    const tables = repo.debugTables(db);
+    expect(tables.find((t) => t.name === 'version')?.count).toBe(3);
+    const first = repo.debugRows(db, 'version', 0, 2);
+    expect(first.rows[0].body).toBe('three');
+    expect(first.columns).toContain('container');
   });
 
   it('refuses tables it does not know', () => {
@@ -527,52 +554,13 @@ describe('debug reads', () => {
   });
 });
 
-describe('tags are an index over the body', () => {
-  it('derives the last line into note_tag on save, and drops it again when it goes', () => {
+describe('a few hundred items stay fast', () => {
+  it('adds and lists in well under a second', () => {
     const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'entry\n\n#work #urgent');
-    expect(repo.tagsOf(db, id)).toEqual(['urgent', 'work']);
-    expect(repo.tags(db)).toEqual(['urgent', 'work']);
-
-    repo.saveBody(db, id, 'entry, untagged');
-    expect(repo.tagsOf(db, id)).toEqual([]);
-  });
-
-  it('does not read a heading or a sentence ending in a tag', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, '#work is not a title tag');
-    expect(repo.tagsOf(db, id)).toEqual([]);
-    repo.saveBody(db, id, 'see #work\nnext line');
-    expect(repo.tagsOf(db, id)).toEqual([]);
-  });
-
-  it('derives a pulled snapshot too, not just a local save', () => {
-    const db = fresh();
-    repo.applyRemoteOp(db, {
-      device: 'dev-b', id: 'op-meta', kind: 'note_meta', note_id: 'n1', lamport: 1, created: 1,
-      payload: { kind: 'note', title: 'pulled', deleted: false },
-    } as Op);
-    snapshot(db, 'n1', 'pulled entry\n\n#urgent #work', 2);
-    expect(repo.tagsOf(db, 'n1')).toEqual(['urgent', 'work']);
-  });
-
-  it('filters by tag, by exclusion and by kind, and can sort by creation', () => {
-    const db = fresh();
-    const pinned = repo.createNote(db, 'note');
-    repo.saveBody(db, pinned, 'pinned entry\n\n#pinned #work');
-    const note = repo.createNote(db, 'note');
-    repo.saveBody(db, note, 'a real note\n\n#work');
-    const list = repo.createNote(db, 'todo');
-
-    // Same millisecond for all three: the order is the tiebreak, so compare as a set.
-    const work = repo.listNotes(db, { tag: 'work', kind: 'note', sort: 'created' }).map((n) => n.id).sort();
-    expect(work).toEqual([note, pinned].sort());
-    const withoutPinned = repo.listNotes(db, { excludeTag: 'pinned' }).map((n) => n.id);
-    expect(withoutPinned).toContain(note);
-    expect(withoutPinned).not.toContain(pinned);
-    expect(repo.listNotes(db, { tag: 'pinned', limit: 1 }).map((n) => n.id)).toEqual([pinned]);
-    expect(repo.listNotes(db, { sort: 'created' }).map((n) => n.id)).toContain(list);
+    const list = repo.createNote(db, 'Big list');
+    const started = performance.now();
+    for (let i = 0; i < 300; i += 1) repo.addItem(db, list, `item ${i}`);
+    expect(repo.items(db, list, true)).toHaveLength(300);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });

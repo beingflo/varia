@@ -1,6 +1,7 @@
-// The markdown export is a human-readable, lossy dump: one file per note, lists as checklists,
+// The markdown export is a human-readable, lossy dump: one file per note, item lists as checklists,
 // bodies verbatim. It is not a backup and cannot be imported back (design/004).
-import type { ExportNote } from '../db/types';
+import type { ExportNote, Note } from '../db/types';
+import { withoutTagLine } from '../db/ops';
 
 export type ExportFile = { path: string; text: string; mtime: number };
 
@@ -16,14 +17,22 @@ export function slug(title: string): string {
   return cleaned || 'untitled';
 }
 
-/** A list as GFM: a heading, then `- [ ]`/`- [x]`, two spaces of indent per depth. */
-export function checklist(note: ExportNote): string {
-  const lines = [`# ${note.title.trim() || 'untitled'}`];
-  if (note.items.length) {
-    lines.push('');
-    for (const item of note.items) lines.push(`${'  '.repeat(Math.max(0, item.depth))}- [${item.done ? 'x' : ' '}] ${item.text}`);
-  }
-  return `${lines.join('\n')}\n`;
+/**
+ * One item as GFM. The first line is the checklist line; every later line is a lazy continuation
+ * indented two spaces, so a multi-line item survives the export.
+ */
+export function checklistItem(item: Note): string[] {
+  const lines = withoutTagLine(item.body).split('\n');
+  const out = [`- [${item.done ? 'x' : ' '}] ${lines[0] ?? ''}`];
+  for (let i = 1; i < lines.length; i += 1) out.push(`  ${lines[i]}`);
+  return out;
+}
+
+/** A note's body verbatim, then its live items as a checklist. */
+export function markdownFor(note: ExportNote): string {
+  const parts = [note.body.trimEnd()];
+  if (note.items.length) parts.push('', ...note.items.flatMap(checklistItem));
+  return `${parts.join('\n')}\n`;
 }
 
 export function markdownFiles(notes: ExportNote[]): ExportFile[] {
@@ -39,7 +48,7 @@ export function markdownFiles(notes: ExportNote[]): ExportFile[] {
       suffix += 1;
     }
     taken.add(path.toLowerCase());
-    files.push({ path, text: note.kind === 'todo' ? checklist(note) : note.body, mtime: note.updated });
+    files.push({ path, text: markdownFor(note), mtime: note.updated });
   }
   return files;
 }

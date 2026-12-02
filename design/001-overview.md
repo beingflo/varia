@@ -13,9 +13,9 @@ Local use requires no account, no network and no server.
 
 - **Local-first.** The client's OPFS SQLite database is the truth while you work. Every change is
   an immutable op in an append-only log; the visible notes are materialised from it.
-- **Two note types.** `note` is Markdown text, edited as text. `todo` is a list of items with stable
-  ids and a done state, changed by item-level ops. Journal-style capture is ordinary notes plus
-  tags, not a type.
+- **One primitive.** Everything is a note. A note attached to another note is an item, so a list
+  is a note with items; each item has its own version tree. Journal-style capture is ordinary notes
+  plus tags, not a type.
 - **Fine-grained history, kept forever.** Debounced whole-body snapshots for notes (parented, so the
   history of a note is a tree), one op per checklist item change for todos. Nothing is pruned.
 - **Encrypted sync.** Ops are compressed, then AES-GCM encrypted on the client with a key the server
@@ -44,8 +44,9 @@ ui/         SolidJS + Vite PWA (client)
 
 D1 Owner-scoped accounts, no collaboration or sharing. Conflicts only ever happen between your own
 devices.
-D2 Two note types; text notes are Markdown, never a rich-text document model. The source is shown
-with syntax highlighting rather than rendered into a separate view. No `journal` type.
+D2 One primitive. A note is Markdown text, edited as text; an item is a note whose head version
+names a container. The source is shown with syntax highlighting rather than rendered into a separate
+view. No `journal` type.
 D3 History is an append-only op log, kept forever; snapshots only when the body changed; concurrent
 text edits stay as sibling branches.
 D4 Client is SQLite (WASM) over OPFS in a dedicated worker, using the `opfs` VFS so SQLite's own
@@ -59,7 +60,8 @@ a note, when it is nothing but `#tag`s, names that note's tags, and a tag stream
 D8 End-to-end encryption with a client-generated root key, HKDF subkeys, non-extractable at rest.
 Losing every device and the enrolment code loses the data permanently.
 D9 One op log for all note types, one push/pull cursor protocol, client-side materialisation.
-D10 Todos are item ops, never whole-list snapshots.
+D10 Every action writes one version of one note. Checking an item off is a version of that item,
+never a whole-list snapshot.
 
 Detail and rationale per area:
 

@@ -1,17 +1,15 @@
 // The one surface views are allowed to touch: no SQL, no connection, just calls.
 import type {
-  Db, ExportNote, ImportedNote, Item, ItemChange, ItemFields, Note, NoteKind, NoteSummary, Op, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair,
+  Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair,
 } from './types';
 
 /** `sort: 'created'` is a journal's chronology; the default stays "what did I touch last". */
 export type NoteFilter = {
   tag?: string;
-  excludeTag?: string;
   /** Search terms; only `searchNotes` reads it. */
   q?: string;
-  /** Which of the palette's two lists; only `searchNotes` reads it. */
-  section?: 'notes' | 'log';
-  kind?: NoteKind;
+  /** Which palette list: a headed note, a log entry, or an item (a note with a container). */
+  section?: 'notes' | 'log' | 'items';
   sort?: 'created';
   limit?: number;
 };
@@ -34,23 +32,24 @@ export interface Handlers {
   countNotes(filter?: NoteFilter): number;
   searchNotes(filter?: NoteFilter): SearchPage;
   getNote(id: string): Note | undefined;
-  createNote(kind: NoteKind, title?: string): string;
+  /** A new note: writes its first version and returns its id. */
+  createNote(body?: string, container?: string): string;
   saveBody(noteId: string, body: string): boolean;
   importNotes(notes: ImportedNote[]): number;
   exportNotes(): ExportNote[];
   exportOps(): Op[];
   importAccount(ops: Op[]): { applied: number; merged: number; skipped: number };
-  setNoteMeta(noteId: string, change: { title?: string; deleted?: boolean }): void;
+  /** Remove the tombstone tag from a deleted note (its own, or a container's). */
+  restoreNote(noteId: string): void;
   versions(noteId: string): VersionMeta[];
   versionPair(noteId: string, versionId: string): VersionPair | undefined;
   heads(noteId: string): VersionHead[];
-  items(noteId: string, showDone?: boolean): Item[];
-  addItem(noteId: string, text: string, itemId?: string, depth?: number, ordering?: number): string;
+  items(containerId: string, showDone?: boolean): Item[];
+  /** A new item: a note whose first version names its container. */
+  addItem(containerId: string, text: string, itemId?: string): string;
   toggleItem(itemId: string): void;
   setItemText(itemId: string, text: string): void;
-  setItemDepth(itemId: string, depth: number): void;
   removeItem(itemId: string): void;
-  itemHistory(itemId: string): { fields: string; lamport: number; device: string; created: number }[];
   tags(): string[];
   tagsOf(noteId: string): string[];
   unpushed(): Op[];
@@ -75,4 +74,4 @@ export type Repo = { [K in keyof Handlers]: (...args: Parameters<Handlers[K]>) =
   readonly error?: Error | null;
 };
 
-export type { Db, ExportNote, ImportedNote, Item, ItemChange, ItemFields, Note, NoteKind, NoteSummary, Op, SearchHit, SearchPage, Version, VersionHead, VersionMeta };
+export type { Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair };

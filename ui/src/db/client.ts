@@ -5,7 +5,7 @@ import type { Handlers, Repo } from './api';
 // Data writes only: sync bookkeeping (`markPushed`, `applyRemotePage`) must not look like a local edit,
 // or every sync would schedule the next one.
 const WRITES = new Set<keyof Handlers>([
-  'createNote', 'saveBody', 'importNotes', 'setNoteMeta', 'addItem', 'toggleItem', 'setItemText', 'setItemDepth',
+  'createNote', 'saveBody', 'importNotes', 'restoreNote', 'addItem', 'toggleItem', 'setItemText',
   'removeItem', 'applyRemote', 'importAccount',
 ]);
 
@@ -51,8 +51,8 @@ export function createClient(worker: Worker, channel = new BroadcastChannel('var
 
   const repo = {} as Record<string, (...args: unknown[]) => Promise<unknown>>;
   for (const method of [
-    'deviceId', 'listNotes', 'countNotes', 'searchNotes', 'getNote', 'createNote', 'saveBody', 'importNotes', 'exportNotes', 'exportOps', 'importAccount', 'setNoteMeta', 'versions', 'versionPair',
-    'heads', 'items', 'addItem', 'toggleItem', 'setItemText', 'setItemDepth', 'removeItem', 'itemHistory',
+    'deviceId', 'listNotes', 'countNotes', 'searchNotes', 'getNote', 'createNote', 'saveBody', 'importNotes', 'exportNotes', 'exportOps', 'importAccount', 'restoreNote', 'versions', 'versionPair',
+    'heads', 'items', 'addItem', 'toggleItem', 'setItemText', 'removeItem',
     'tags', 'tagsOf', 'unpushed', 'markPushed', 'applyRemote', 'syncCursor', 'resetCursor', 'applyRemotePage', 'resetSync',
     'purge',
     'debugTables', 'debugRows', 'debugSearch',

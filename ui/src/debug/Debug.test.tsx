@@ -33,7 +33,7 @@ describe('Debug overlay', () => {
     await waitFor(() => expect(screen.getByText('second')).toBeTruthy());
 
     fireEvent.click(screen.getByLabelText('table note'));
-    await waitFor(() => expect(screen.getByText('stamps')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('created_lamport')).toBeTruthy());
   });
 
   it('probes the search index: how much is indexed, the plan, and the time', async () => {
@@ -56,7 +56,7 @@ describe('Debug overlay', () => {
     render(() => <Debug repo={repo} onClose={() => {}} />);
 
     fireEvent.click(await screen.findByLabelText('table version'));
-    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(2));
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(3));
     fireEvent.click(document.querySelectorAll('tbody tr')[1]);
 
     await waitFor(() => expect(document.querySelector('pre')?.textContent ?? '').toContain('"parent_id"'));

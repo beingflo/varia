@@ -6,15 +6,9 @@ const ACTIONS: Record<BarKind, { command: Command; label: string }[]> = {
   note: [
     { command: 'list', label: 'notes' },
     { command: 'new-note', label: 'new note' },
-    { command: 'new-list', label: 'new list' },
-    { command: 'history', label: 'versions' },
-    { command: 'settings', label: 'settings' },
-  ],
-  todo: [
-    { command: 'list', label: 'notes' },
-    { command: 'new-note', label: 'new note' },
-    { command: 'new-list', label: 'new list' },
+    { command: 'add-item', label: 'add item' },
     { command: 'toggle-done', label: 'done' },
+    { command: 'history', label: 'versions' },
     { command: 'settings', label: 'settings' },
   ],
   // A stream is for reading and for writing one entry: a keyboard has ⌘J and ⌘S, a finger needs both.
@@ -26,7 +20,7 @@ const ACTIONS: Record<BarKind, { command: Command; label: string }[]> = {
   ],
 };
 
-export type BarKind = 'note' | 'todo' | 'tag';
+export type BarKind = 'note' | 'tag';
 
 /** Hidden by CSS on anything with a keyboard. */
 export default function MobileBar(props: { kind: BarKind }) {

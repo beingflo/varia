@@ -187,12 +187,13 @@ with its version history intact. Account switches (link, unlink, re-pull) wait f
 in flight, and every trigger re-reads the keystore, so a switch in one tab is picked up by the
 others and nothing marks ops pushed for an account that was just left behind.
 
-- **Distinct notes never conflict.** Note ids are random and minted per device, so two independent
-  histories touch disjoint notes. Nothing is overwritten; the account holds both.
-- **The same note only exists on both sides if the database was cloned.** Then edits meet field by
-  field under last-writer-wins, decided by lamport, not by wall clock: a device with a longer history
-  wins a tie even when its write is older. Both devices still converge, and the losing snapshot
-  survives in the version tree as a branch to restore from.
+- **Different items never conflict.** Item ids are random and minted per device, and a check-off is
+  a version of the item alone, so two independent changes touch disjoint notes. Nothing is
+  overwritten; the account holds both.
+- **The same note only exists on both sides if the database was cloned.** Then edits meet as whole
+  heads under last-writer-wins, decided by lamport, not by wall clock: a device with a longer history
+  wins a tie even when its write is older. Both devices still converge, and the losing version
+  survives in the version tree as a branch to restore from. There is no per-field merge.
 - **Lamport clocks jump to the maximum on apply**, so everything written after a merge wins against
   everything written before it, on either side.
 - **Only ops new to the account are stored**: the server dedupes on the op id, so a history that is
@@ -203,9 +204,11 @@ others and nothing marks ops pushed for an account that was just left behind.
 ## Conflict
 
 When a pull lands a note whose server head is not an ancestor of the local head, both branches stay
-in the log and the note shows the head with the highest `(lamport, device)`. Nothing is merged and
-nothing is dropped, on any device: `applySnapshot` only overwrites the note when the op beats its body
-stamp, and `heads()` reports every leaf, so both sides materialise the same tree.
+in the log and the note shows the head with the highest `(lamport, device)` — body and container
+both. Nothing is merged and nothing is dropped, on any device: `writeBodyVersion` only overwrites the
+note when the op beats its head stamp, and `heads()` reports every leaf, so both sides materialise
+the same tree. Two heads with the same body and the same `in` are one state and are never shown as a
+conflict.
 
 There is no resolve action and no "seen" state. The version tree shows the fork with both heads, the
 user reads either branch in its preview and resolves it by editing — which writes the text as a new

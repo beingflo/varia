@@ -11,7 +11,6 @@ import HistoryHost from "./components/History";
 import Help from "./components/Help";
 import MobileBar from "./components/MobileBar";
 import SyncDot from "./components/SyncDot";
-import type { Note } from "./db/api";
 import { useRepo } from "./db/context";
 import { focusEditor, onCommand } from "./lib/commands";
 import { flushAll } from "./lib/flush";
@@ -22,25 +21,22 @@ import { idbAccount } from "./sync/keystore";
 import TagView from "./views/TagView";
 import NoteList from "./views/NoteList";
 import NoteView from "./views/NoteView";
-import TodoView from "./views/TodoView";
 
 // `tag` is not a note kind: it is a stream over the notes carrying a tag, so it has no id.
 type Open = {
-  kind: "note" | "todo" | "tag";
+  kind: "note" | "tag";
   id?: string;
   tag?: string;
+  /** An item to focus when a search hit opened its container. */
+  item?: string;
 };
-
-/** A list is the only note kind with its own view. */
-const kindOf = (note: Note): Open["kind"] =>
-  note.kind === "todo" ? "todo" : "note";
 
 /** The note a device starts with; from then on it is an ordinary note. */
 const WELCOME = `## welcome to varia
 
 this is a note, saved in a local sqlite database.
 
-- ⌘E starts a note, ⌘⇧E a list, ⌘K searches across them
+- ⌘E starts a note, ⌘⇧E adds an item, ⌘K searches across them
 - ⌘/ lists every shortcut, sync and export
 
 nothing leaves this device until you turn on sync.`;
@@ -63,13 +59,12 @@ export default function App(props: { firstRun?: boolean }) {
   const [listOpen, setListOpen] = createSignal(false);
   const [quick, setQuick] = createSignal(quickQuery ?? "");
 
-  // The place a url names: the note and its kind if it is still live, else its tag, else a draft.
+  // The place a url names: the note if it exists, else its tag, else a draft.
   const openFromUrl = async () => {
     const id = location.pathname.match(/\/note\/([\w-]+)/)?.[1];
     const tag = location.pathname.match(/\/tag\/([^/?#]+)/)?.[1];
     const note = id ? await repo.getNote(id) : undefined;
-    // A deleted note is a tombstone: opening it would let the editor write it back to life.
-    if (note && !note.deleted) setOpen({ kind: kindOf(note), id: note.id });
+    if (note) setOpen({ kind: "note", id: note.id });
     else if (tag) setOpen({ kind: "tag", tag: decodeURIComponent(tag) });
     else setOpen({ kind: "note" });
   };
@@ -140,8 +135,7 @@ export default function App(props: { firstRun?: boolean }) {
         quickQuery === null &&
         (await repo.countNotes()) === 0
       ) {
-        const id = await repo.createNote("note");
-        await repo.saveBody(id, WELCOME);
+        const id = await repo.createNote(WELCOME);
         setOpen({ kind: "note", id });
       }
       if (ready) {
@@ -173,11 +167,6 @@ export default function App(props: { firstRun?: boolean }) {
         await pending;
         focusEditor();
       }),
-      onCommand("new-list", async () => {
-        await flushAll();
-        setListOpen(false);
-        setOpen({ kind: "todo" }); // a draft: no row until an item or a title is written
-      }),
       onCommand("sync", () => void engine.run("manual")),
       onCommand("help", () => {
         setListOpen(false);
@@ -195,7 +184,7 @@ export default function App(props: { firstRun?: boolean }) {
         await flushAll();
         const current = open();
         if (!current.id) return;
-        await repo.setNoteMeta(current.id, { deleted: true });
+        await repo.removeItem(current.id);
         setListOpen(false);
         setOpen({ kind: "note" });
       }),
@@ -216,18 +205,14 @@ export default function App(props: { firstRun?: boolean }) {
         <Match when={open().kind === "tag"}>
           <TagView
             tag={open().tag ?? ""}
-            onOpen={(note) => setOpen({ kind: kindOf(note), id: note.id })}
-          />
-        </Match>
-        <Match when={open().kind === "todo"}>
-          <TodoView
-            id={open().id}
-            onCreated={(id) => setOpen({ kind: "todo", id })}
+            onOpen={(note) => setOpen({ kind: "note", id: note.id })}
           />
         </Match>
         <Match when={true}>
           <NoteView
             id={open().id}
+            focusItemId={open().item}
+            onOpen={(id) => setOpen({ kind: "note", id })}
             onCreated={(id) => setOpen({ kind: "note", id })}
           />
         </Match>
@@ -243,24 +228,25 @@ export default function App(props: { firstRun?: boolean }) {
           }}
           onOpen={async (hit) => {
             const current = open();
-            if (current.id === hit.id) {
-              // Already there: nothing to load, so no handshake to wait for.
+            const target = hit.container ?? hit.id;
+            if (current.id === target) {
+              // Already there: nothing to load, so no handshake to wait for. An item hit still
+              // hands the focus to that row.
+              if (hit.container) setOpen({ kind: "note", id: target, item: hit.id });
               setListOpen(false);
-              focusEditor();
+              if (!hit.container) focusEditor();
               return;
             }
             await flushAll();
-            // A hit carries no body: one read on the click, not on every row of the list.
-            const note = await repo.getNote(hit.id);
             const ready = armViewReady();
-            setOpen({ kind: note ? kindOf(note) : "note", id: hit.id });
-            // Close the overlay on a loaded view, not on the previous note's text.
+            // An item hit opens its container, with the item scrolled into view.
+            setOpen({ kind: "note", id: target, item: hit.container ? hit.id : undefined });
             await Promise.race([
               ready,
               new Promise((resolve) => setTimeout(resolve, 150)),
             ]);
             setListOpen(false);
-            focusEditor();
+            if (!hit.container) focusEditor();
           }}
         />
       </Show>

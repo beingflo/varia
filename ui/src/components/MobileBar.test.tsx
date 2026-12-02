@@ -15,15 +15,14 @@ describe('Mobile bar', () => {
     off();
   });
 
-  it('offers the done toggle instead of versions on a list', () => {
-    const done = vi.fn();
-    const off = onCommand('toggle-done', done);
-    render(() => <MobileBar kind="todo" />);
+  it('offers add item on an ordinary note', () => {
+    const add = vi.fn();
+    const off = onCommand('add-item', add);
+    render(() => <MobileBar kind="note" />);
 
-    expect(screen.queryByText('versions')).toBeNull();
-    fireEvent.click(screen.getByText('done'));
+    fireEvent.click(screen.getByText('add item'));
 
-    expect(done).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledTimes(1);
     off();
   });
 

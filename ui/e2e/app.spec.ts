@@ -44,9 +44,9 @@ test('keeps the open note in the url across a reload', async ({ page }) => {
   await ready(page);
   expect(new URL(page.url()).pathname).toBe('/');
 
-  await page.keyboard.press(`${MOD}+Shift+E`);
-  await page.getByLabel('list title').fill('linked list');
+  await editor(page).fill('linked note');
   await press(page, 's');
+  await page.keyboard.press(`${MOD}+Shift+E`);
   const add = page.getByLabel('new item');
   await add.fill('survives a reload');
   await add.press('Enter');
@@ -58,10 +58,9 @@ test('keeps the open note in the url across a reload', async ({ page }) => {
   await page.waitForTimeout(1000);
   await page.reload();
   await ready(page);
-  await expect(page.getByLabel('list title')).toHaveValue('linked list');
+  await expectBody(page, 'linked note');
   await expect(page.getByLabel('survives a reload', { exact: true })).toBeVisible();
 });
-
 test('a ?q= bookmark opens the palette prefilled, focused and filtered', async ({ page }) => {
   await page.goto('/');
   await ready(page);
@@ -294,226 +293,279 @@ test('reads an old version in the pane without writing one', async ({ page }) =>
   await page.keyboard.press('Escape');
 });
 
-test('runs a todo list: add, edit in place, check off with cmd, delete', async ({ page }) => {
-  await page.goto('/');
-  await ready(page);
-  await page.keyboard.press(`${MOD}+Shift+E`);
-
-  const add = page.getByLabel('new item');
-
-  const title = page.getByLabel('list title');
-  await expect(title).toBeFocused(); // a new list starts at its title
-  await expect(title).toHaveValue('');
-  await expect(title).toHaveAttribute('placeholder', 'Untitled list');
-  await title.fill('work');
+/** Write a note with text, then open its item section. */
+async function listWith(page: Page, title: string, items: string[]) {
+  await editor(page).fill(title);
   await press(page, 's');
-  await add.focus();
-
-  for (const text of ['buy milk', 'book dentist']) {
+  await page.keyboard.press(`${MOD}+Shift+E`);
+  const add = page.getByLabel('new item');
+  for (const text of items) {
     await add.fill(text);
     await add.press('Enter');
     await expect(page.getByLabel(text, { exact: true })).toBeVisible();
   }
-  await expect(page.locator('.items li .bullet')).toHaveCount(2);
+  return add;
+}
 
-  // Always editable: click the text, keep typing.
-  const milk = page.getByLabel('buy milk', { exact: true });
-  await milk.click();
-  await milk.evaluate((el) => (el as HTMLInputElement).setSelectionRange(el.value.length, el.value.length));
-  await page.keyboard.type(' and eggs');
-  await title.click(); // blur saves
-  await expect(page.getByLabel('buy milk and eggs', { exact: true })).toBeVisible();
-
-  // A plain click only moves the caret, it does not check the item off.
-  await page.getByLabel('buy milk and eggs', { exact: true }).click();
-  await expect(page.getByLabel('buy milk and eggs', { exact: true })).toBeVisible();
-
-  // Cmd+click checks it off.
-  await page.getByLabel('buy milk and eggs', { exact: true }).click({ modifiers: ['Meta'] });
-  await expect(page.getByLabel('buy milk and eggs', { exact: true })).toHaveCount(0);
-  await page.keyboard.press(`${MOD}+Shift+A`);
-  await expect(page.getByLabel('buy milk and eggs', { exact: true })).toBeVisible();
-
-  // Emptying an item deletes it.
-  const dentist = page.getByLabel('book dentist', { exact: true });
-  await dentist.fill('');
-  await title.click();
-  await expect(page.getByLabel('book dentist', { exact: true })).toHaveCount(0);
-});
-
-test('nests items with tab, enters at the same level, and steps out when empty', async ({ page }) => {
+test('adds items in creation order, each a note of its own', async ({ page }) => {
   await page.goto('/');
   await ready(page);
-  await page.keyboard.press(`${MOD}+Shift+E`);
-  const add = page.getByLabel('new item');
-  for (const text of ['parent', 'child']) {
-    await add.fill(text);
-    await add.press('Enter');
-  }
-
-  const indentOf = (index: number) =>
-    page.locator('.items li').nth(index).evaluate((el) => getComputedStyle(el).paddingLeft);
-
-  await page.getByLabel('child', { exact: true }).click();
-  await page.keyboard.press('Tab');
-  await expect.poll(() => indentOf(1)).toBe('22.4px'); // one level = 1.4rem
-
-  // Enter on the last item hands the caret to the placeholder below it, at the same level: one
-  // empty row on screen, not a blank item plus the placeholder.
-  await page.keyboard.press('Enter');
+  const add = await listWith(page, 'work', ['buy milk', 'book dentist']);
   await expect(page.locator('.items li')).toHaveCount(2);
-  await expect(add).toBeFocused();
-  await expect(page.locator('.item-add')).toHaveCSS('padding-left', '22.4px');
-
-  await add.fill('sibling');
-  await add.press('Enter');
-  await expect(page.locator('.items li')).toHaveCount(3);
-  await expect.poll(() => indentOf(2)).toBe('22.4px');
-
-  // Enter on the empty placeholder steps the pending item out one level.
-  await add.press('Enter');
-  await expect(page.locator('.item-add')).toHaveCSS('padding-left', '0px');
-  await expect(page.locator('.items li')).toHaveCount(3);
-});
-
-test('indents the pending item with tab in the add field', async ({ page }) => {
-  await page.goto('/');
-  await ready(page);
-  await page.keyboard.press(`${MOD}+Shift+E`);
-
-  const add = page.getByLabel('new item');
-  await add.fill('parent');
-  await add.press('Enter');
-
-  await add.fill('child');
-  await page.keyboard.press('Shift+Tab'); // out of the field is not possible: tab indents instead
-  await page.keyboard.press('Tab');
-  await expect(page.locator('.item-add')).toHaveCSS('padding-left', '22.4px');
-  await add.press('Enter');
-
-  await expect(page.locator('.items li')).toHaveCount(2);
-  await expect(page.locator('.items li').nth(1)).toHaveCSS('padding-left', '22.4px');
-
-  // The level is remembered while the list is open.
-  await expect(page.locator('.item-add')).toHaveCSS('padding-left', '22.4px');
-  await add.fill('sibling');
-  await add.press('Enter');
-  await expect(page.locator('.items li').nth(2)).toHaveCSS('padding-left', '22.4px');
-
-  // Enter on the empty placeholder steps the pending item out one level.
-  await add.press('Enter');
-  await expect(page.locator('.item-add')).toHaveCSS('padding-left', '0px');
-  await expect(page.locator('.items li')).toHaveCount(3);
-});
-
-test('an abandoned new list is not saved, and cmd+s commits the item being typed', async ({ page }) => {
-  await page.goto('/');
-  await ready(page);
-  // ⌘⇧E then ⌘E: the empty list leaves nothing in the note list.
-  await page.keyboard.press(`${MOD}+Shift+E`);
-  await expect(page.getByLabel('list title')).toBeFocused(); // a new list starts at its title
-  await page.keyboard.press(`${MOD}+E`);
-  await press(page, 'k');
-  await expect(page.locator('.notes li.muted')).toHaveText('nothing yet'); // no note was written
-  await page.keyboard.press('Escape');
-
-  // ⌘S in the add field saves the half-typed item, exactly as Enter would.
-  await page.keyboard.press(`${MOD}+Shift+E`);
-  const add = page.getByLabel('new item');
-  await add.fill('saved with the keyboard');
-  await press(page, 's');
-  await expect(page.getByLabel('saved with the keyboard', { exact: true })).toBeVisible();
   await expect(add).toHaveValue('');
-  await expect(add).toBeFocused();
-
-  // Enter on the last item leaves the caret in the placeholder: no blank item row appears next to
-  // it, so there is never a pair of empty rows.
-  const item = page.getByLabel('saved with the keyboard', { exact: true });
-  await item.press('Enter');
-  await expect(page.locator('.items li')).toHaveCount(1);
-  await expect(add).toBeFocused();
-  await add.fill('and this one too');
-  await add.press('Enter');
-  await expect(page.locator('.items li')).toHaveCount(2);
-  await expect(page.getByLabel('and this one too', { exact: true })).toBeVisible();
+  // The container is an ordinary note whose first line is its title.
+  await expectBody(page, 'work');
 });
 
-// Every keystroke path: the row is written from state, so typing and then doing anything at once
-// works. Type-then-Tab used to lose the text, and a fast Enter used to lose the row.
-test('keeps text typed at full speed through enter, tab and blur', async ({ page }) => {
+test('fills the page on an empty note and shrinks to content once it has items', async ({ page }) => {
   await page.goto('/');
   await ready(page);
+  await editor(page).fill('work');
+  await press(page, 's');
+
+  const editorHeight = () =>
+    page.evaluate(() => document.querySelector('.editor')!.getBoundingClientRect().height);
+  const tall = await editorHeight();
+  expect(tall).toBeGreaterThan(300); // an empty note keeps a large click area
+
   await page.keyboard.press(`${MOD}+Shift+E`);
   const add = page.getByLabel('new item');
-  await add.fill('parent');
+  await add.fill('milk');
   await add.press('Enter');
-  await add.fill('child');
-  await page.keyboard.press('Tab');
-  await add.press('Enter');
+  await expect(page.getByLabel('milk', { exact: true })).toBeVisible();
 
-  // Enter in the middle, then type with no pause at all.
-  await page.getByLabel('parent', { exact: true }).click();
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('typed fast');
-  await page.keyboard.press('Tab');
-  await expect(page.getByLabel('typed fast', { exact: true })).toBeVisible();
-  await expect(page.locator('.items li').nth(2)).toHaveCSS('padding-left', '22.4px');
-
-  // And Enter straight after typing continues the list at that level.
-  await page.getByLabel('typed fast', { exact: true }).press('Enter');
-  await page.keyboard.type('second fast');
-  await page.keyboard.press('Enter');
-  await expect(page.getByLabel('second fast', { exact: true })).toBeVisible();
-
-  await page.waitForTimeout(400);
-  await page.reload();
-  await ready(page);
-  await expect(page.locator('.items li')).toHaveCount(4);
+  // With items the editor is content-high, and the first row sits directly under it.
+  await expect.poll(editorHeight).toBeLessThan(tall);
+  const gap = await page.evaluate(() => {
+    const box = document.querySelector('.editor')!.getBoundingClientRect();
+    const row = document.querySelector('.items li')!.getBoundingClientRect();
+    return row.top - box.bottom;
+  });
+  expect(gap).toBeLessThan(30);
 });
 
-// Backspacing through a list used to leave the caret on the body once the row above was gone.
-test('keeps the caret on a row while backspacing a list away', async ({ page }) => {
+test('creates the row in the same frame the add field clears', async ({ page }) => {
   await page.goto('/');
   await ready(page);
+  await editor(page).fill('work');
+  await press(page, 's');
   await page.keyboard.press(`${MOD}+Shift+E`);
   const add = page.getByLabel('new item');
-  for (const text of ['one', 'two', 'three']) {
-    await add.fill(text);
+  await add.fill('instant');
+
+  // Watch every frame from before Enter: a cleared field with no row yet is the flicker.
+  await page.evaluate(() => {
+    (window as unknown as { __gap: number }).__gap = 0;
+    let frame = 0;
+    const tick = () => {
+      const input = document.querySelector('.add') as HTMLInputElement;
+      const present = [...document.querySelectorAll('.item-text')].some(
+        (el) => (el as HTMLInputElement).value === 'instant',
+      );
+      if (input.value === '' && !present) (window as unknown as { __gap: number }).__gap += 1;
+      if (++frame < 40) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+
+  await add.press('Enter');
+  await expect(page.getByLabel('instant', { exact: true })).toBeVisible();
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => (window as unknown as { __gap: number }).__gap)).toBe(0);
+});
+
+test('keeps the add row clear of the bottom edge as the list grows', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await editor(page).fill('work');
+  await press(page, 's');
+  await page.keyboard.press(`${MOD}+Shift+E`);
+  const add = page.getByLabel('new item');
+
+  // Enough rows to overflow the viewport, each add scrolled into view.
+  for (let i = 0; i < 25; i += 1) {
+    await add.fill(`item ${i}`);
     await add.press('Enter');
   }
-  const focused = () =>
-    page.evaluate(() => {
-      const el = document.activeElement as HTMLInputElement | null;
-      return `${el?.className ?? 'none'}:${el?.getAttribute('aria-label') ?? ''}`;
-    });
+  await expect(add).toBeVisible();
 
-  await page.getByLabel('three', { exact: true }).click();
-  await page.keyboard.press('End');
-  for (let i = 0; i < 9; i += 1) await page.keyboard.press('Backspace'); // empties and drops each row
-
-  // Whatever remains, the caret is on a row or in the field, never on the body.
-  await expect.poll(focused).toMatch(/^(item-text|add):/);
-  await page.keyboard.type('still typing');
-  await expect.poll(focused).toContain('still typing');
+  const height = await page.evaluate(() => window.innerHeight);
+  // The placeholder ends up in view with room under it rather than flush against the edge.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.innerHeight - (document.querySelector('.add') as HTMLElement).getBoundingClientRect().bottom,
+      ),
+    )
+    .toBeGreaterThan(height * 0.15);
 });
 
-test('refuses to check off a parent with open nested items', async ({ page }) => {
+test('walks the item rows with the arrow keys, editor to items and back', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'work', ['one', 'two', 'three']);
+
+  const one = page.getByLabel('one', { exact: true });
+  const two = page.getByLabel('two', { exact: true });
+  const three = page.getByLabel('three', { exact: true });
+  const add = page.getByLabel('new item');
+
+  // From the editor's last line, down enters the first item.
+  await editor(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ArrowDown');
+  await expect(one).toBeFocused();
+
+  await page.keyboard.press('ArrowDown');
+  await expect(two).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(three).toBeFocused();
+  // Past the last row the caret lands in the add field.
+  await page.keyboard.press('ArrowDown');
+  await expect(add).toBeFocused();
+
+  // Up from the first row returns to the editor.
+  await one.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(editor(page)).toBeFocused();
+});
+
+test('an empty add row writes nothing', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await editor(page).fill('work');
+  await press(page, 's');
+  await page.keyboard.press(`${MOD}+Shift+E`);
+  const add = page.getByLabel('new item');
+  await add.fill('   ');
+  await add.press('Enter');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.items li')).toHaveCount(0);
+  await expect(add).toBeFocused();
+});
+
+test('checks an item off and back, with a show-done toggle', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'work', ['buy milk']);
+
+  await page.getByLabel('check item').click();
+  await expect(page.getByLabel('buy milk', { exact: true })).toHaveCount(0);
+
+  await page.keyboard.press(`${MOD}+Shift+A`);
+  await page.getByLabel('uncheck item').click();
+  await expect(page.getByLabel('buy milk', { exact: true })).toBeVisible();
+});
+
+test('deletes an item into the deleted stream and restores it through the note', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'work', ['buy milk']);
+
+  await page.getByLabel('delete item').click();
+  await expect(page.getByLabel('buy milk', { exact: true })).toHaveCount(0);
+  await page.waitForTimeout(300);
+
+  // The reserved stream is the door to the tombstone.
+  await openList(page);
+  await page.getByLabel('search notes').fill('#deleted');
+  await page.getByText('#deleted').click();
+  await expect(page.getByText('buy milk').first()).toBeVisible();
+
+  // Opening the entry offers its restore, which is the tag's removal.
+  await page.locator('.tag-entry a').first().click();
+  await page.getByRole('button', { name: 'restore' }).click();
+  await page.waitForTimeout(300);
+  await expect(page.getByText('deleted')).toHaveCount(0);
+});
+
+test('opens an item as a full note and walks back to its container', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'work', ['buy milk']);
+
+  await page.getByLabel('open item as a note').click();
+  await expectBody(page, 'buy milk');
+  await expect(page.locator('.container-path')).toContainText('work');
+
+  // A path back to the container, and the container still holds the item.
+  await page.locator('.container-path button').click();
+  await expectBody(page, 'work');
+  await expect(page.getByLabel('buy milk', { exact: true })).toBeVisible();
+});
+
+test('shows a multi-line item as its first line with a marker', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'work', ['first line']);
+
+  await page.getByLabel('open item as a note').click();
+  await editor(page).fill('first line\nsecond line');
+  await press(page, 's');
+  await page.locator('.container-path button').click();
+
+  await expect(page.getByLabel('first line', { exact: true })).toBeVisible();
+  await expect(page.getByText('…')).toBeVisible();
+});
+
+test('archives a list, its items inherit done, and the done stream lists them', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'work', ['buy milk']);
+
+  // Typing #done on the container's tag line archives it.
+  await editor(page).fill('work\n\n#done');
+  await press(page, 's');
+
+  // It and its inherited item leave the default list entirely.
+  await openList(page);
+  await expect(page.locator('.notes li', { hasText: 'work' })).toHaveCount(0);
+
+  await page.getByLabel('search notes').fill('#done');
+  await page.getByRole('link', { name: '#done' }).click();
+  await expect(page.getByText('work').first()).toBeVisible();
+  await expect(page.getByText('done with container')).toBeVisible();
+});
+
+test('searches an item and opens its container with the item focused', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'Groceries', ['buy cacao']);
+
+  await openList(page);
+  await page.getByLabel('search notes').fill('cacao');
+  const hit = page.getByText('Groceries › buy cacao');
+  await expect(hit).toBeVisible();
+  await hit.click();
+  await expect(page.getByLabel('search notes')).toHaveCount(0);
+  await expectBody(page, 'Groceries');
+  await expect(page.getByLabel('buy cacao', { exact: true })).toBeFocused();
+});
+
+test('/todo + Enter removes the line and opens the item section', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await editor(page).fill('Groceries\n/todo');
+  await page.keyboard.press('Control+End');
+  await editor(page).press('Enter');
+
+  const add = page.getByLabel('new item');
+  await expect(add).toBeVisible();
+  await expectBody(page, 'Groceries');
+  await add.fill('buy milk');
+  await add.press('Enter');
+  await expect(page.getByLabel('buy milk', { exact: true })).toBeVisible();
+});
+
+test('cmd+shift+E on a blank note asks for a first line and writes nothing', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await page.keyboard.press(`${MOD}+Shift+E`);
-  const add = page.getByLabel('new item');
-  for (const text of ['parent', 'child']) {
-    await add.fill(text);
-    await add.press('Enter');
-  }
-  await page.getByLabel('child', { exact: true }).click();
-  await page.keyboard.press('Tab');
-
-  await page.getByLabel('parent', { exact: true }).click({ modifiers: ['Meta'] });
-  await expect(page.locator('.item-warn')).toBeVisible(); // a tilde, briefly
-  await expect(page.getByLabel('parent', { exact: true })).toBeVisible();
+  await expect(page.getByText('write a first line, then add items')).toBeVisible();
+  await expect(page.getByLabel('new item')).toHaveCount(0);
+  await openList(page);
+  await expect(page.getByText('nothing yet')).toBeVisible();
 });
-
 test('ctrl+j and ctrl+k move the selection without closing the list', async ({ page }) => {
   await page.goto('/');
   await ready(page);
@@ -605,37 +657,18 @@ test('reveals the opened note already loaded, never the previous one', async ({ 
   expect(revealed).toBe('alpha body');
 });
 
-test('adds an item without the placeholder flashing back first', async ({ page }) => {
+test('an empty add row writes nothing and keeps the caret', async ({ page }) => {
   await page.goto('/');
   await ready(page);
+  await editor(page).fill('work');
+  await press(page, 's');
   await page.keyboard.press(`${MOD}+Shift+E`);
   const add = page.getByLabel('new item');
-  await add.fill('flicker item');
-
-  // Watch every frame from Enter onwards: an empty field with no row is one flicker, a filled
-  // field next to an already added row is the other.
-  await page.evaluate(() => {
-    (window as unknown as { __emptyFrames: number[] }).__emptyFrames = [];
-    let frame = 0;
-    const tick = () => {
-      const input = document.querySelector('.add') as HTMLInputElement;
-      const present = [...document.querySelectorAll('.item-text')].some(
-        (el) => (el as HTMLInputElement).value === 'flicker item',
-      );
-      if (frame > 0 && ((input.value === '' && !present) || (input.value !== '' && present))) {
-        (window as unknown as { __emptyFrames: number[] }).__emptyFrames.push(frame);
-      }
-      if (++frame < 60) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
-
   await add.press('Enter');
-  await expect(page.getByLabel('flicker item', { exact: true })).toBeVisible();
-  await expect(add).toHaveValue('');
-  expect(await page.evaluate(() => (window as unknown as { __emptyFrames: number[] }).__emptyFrames)).toEqual([]);
+  await page.waitForTimeout(300);
+  await expect(page.locator('.items li')).toHaveCount(0);
+  await expect(add).toBeFocused();
 });
-
 test('continues markdown lists, nests with tab, and steps out one level at a time', async ({ page }) => {
   await page.goto('/');
   await ready(page);

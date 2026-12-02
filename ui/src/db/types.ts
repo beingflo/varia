@@ -7,44 +7,62 @@ export interface Db {
   run(sql: string, params?: unknown[]): void;
 }
 
-export type NoteKind = 'note' | 'todo';
-
 /** A note the one-off importer writes verbatim: finished history, not an edit. It gets a fresh id. */
 export type ImportedNote = { createdAt: number; modifiedAt: number; body: string };
-export type OpKind = 'note_meta' | 'note_snapshot' | 'note_delta' | 'todo_item';
+
+/** Every op writes one version of one note: a whole body, or a delta against its parent. */
+export type OpKind = 'note_snapshot' | 'note_delta';
 
 export interface Op {
   device: string;
   /** Random per-op id: identity for dedupe, never a counter (guessing one must be infeasible). */
   id: string;
   kind: OpKind;
+  /** The note being written: a top-level note, or an item (which has a container). */
   note_id: string;
   lamport: number;
   created: number;
   payload: Record<string, unknown>;
 }
 
+/**
+ * One primitive. `container` is the note an item hangs off, null for a top-level note; it comes
+ * from the head version, never the first one. `done`/`deleted` are the *effective* state (own tag
+ * or inherited down the container chain), recomputed from the log, never written by an op.
+ */
 export interface Note {
   id: string;
-  kind: NoteKind;
+  container: string | null;
   title: string;
   body: string;
-  created: number;
-  updated: number;
+  done: number;
   deleted: number;
-  /** Per-channel last-writer stamps: `{meta: {l, d}, body: {l, d}}`. */
-  stamps: string;
+  created: number;
+  /** The first version's stamp: an item's order is creation, and lamport beats a wall clock. */
+  created_lamport: number;
+  created_device: string;
+  updated: number;
+  /** The head version's stamp: body and container both come from it (whole-head last-writer-wins). */
+  lamport: number;
+  device: string;
 }
+
+/** A note shown as a row in an item list: its live children count drives the marker. */
+export type Item = Note & { child_count: number };
 
 export interface NoteSummary extends Note {
   open_items: number;
   item_count: number;
+  child_count: number;
+  /** 1 when the note carries the queried tag itself, 0 when it inherited it (a reserved stream). */
+  own_tag: number;
 }
 
-/** A search hit: what a palette row draws, and nothing that would have to cross the boundary. */
+/** A search hit: what a palette row draws. An item's hit names its container, so it can show `a › b`. */
 export interface SearchHit {
   id: string;
-  kind: NoteKind;
+  container: string | null;
+  container_title: string | null;
   title: string;
   updated: number;
 }
@@ -60,6 +78,8 @@ export interface Version {
   note_id: string;
   parent_id: string | null;
   body: string;
+  /** The container at this version, so a head's `in` and a move are readable from the tree. */
+  container: string | null;
   /** Note-delta chain length since the last snapshot: 0 for a snapshot, parent + 1 for a delta. */
   depth: number;
   lamport: number;
@@ -71,6 +91,7 @@ export interface Version {
 export interface VersionMeta {
   id: string;
   parent_id: string | null;
+  container: string | null;
   lamport: number;
   device: string;
   created: number;
@@ -81,42 +102,11 @@ export type VersionPair = { body: string; parentBody: string | null };
 
 export interface VersionHead {
   id: string;
+  container: string | null;
   lamport: number;
   device: string;
   created: number;
 }
 
-export interface Item {
-  id: string;
-  note_id: string;
-  text: string;
-  done: number;
-  ordering: number;
-  /** 0 = top level; children are the following rows with a greater depth. */
-  depth: number;
-  deleted: number;
-  updated: number;
-  /** Per-field last-writer stamps, same shape as `Note.stamps`. */
-  stamps: string;
-}
-
-/** A note with its live items, for the markdown export: one read, not one per note. */
-export type ExportNote = Note & { items: Item[] };
-
-/** Ops carry flags as booleans; materialisation stores them as 0/1. */
-export interface ItemFields {
-  text?: string;
-  done?: boolean;
-  deleted?: boolean;
-  ordering?: number;
-  depth?: number;
-}
-
-export interface ItemChange {
-  item_id: string;
-  note_id: string;
-  fields: ItemFields;
-  lamport: number;
-  device: string;
-  created: number;
-}
+/** A top-level note with its live items, for the markdown export: one read, not one per note. */
+export type ExportNote = Note & { items: Note[] };

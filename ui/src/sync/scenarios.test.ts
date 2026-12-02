@@ -4,6 +4,7 @@
 // and asserts that the account and every other browser end up with the same notes and versions.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testRepo } from '../db/inProcess';
+import { withoutTagLine } from '../db/ops';
 import type { Repo } from '../db/api';
 import { syncNow } from './client';
 import { createEngine, type Engine } from './engine';
@@ -88,7 +89,7 @@ describe('browsers, imports and account states', () => {
     // B pulls that note (two versions) and imports a file of its own.
     const b = browser(server, 'b');
     await b.engine.enrol(x.token, x.keyText);
-    expect(await b.repo.versions(note)).toHaveLength(2);
+    expect(await b.repo.versions(note)).toHaveLength(3);
     await b.repo.importNotes([imported('## carried over\n\nfrom the old account')]);
     await b.engine.unlink();
     const created = await signupAs(b.engine, 't-y');
@@ -167,7 +168,7 @@ describe('browsers, imports and account states', () => {
     await a.engine.run('manual');
     expect((await a.repo.getNote(note))?.body).toBe('two');
     expect((await a.repo.versions(note)).map((v) => v.id)).toEqual(versions);
-    expect((await a.repo.items(list)).map((item) => item.text)).toEqual(['milk']);
+    expect((await a.repo.items(list)).map((item) => withoutTagLine(item.body))).toEqual(['milk']);
     expect(await a.repo.deviceId()).toBe(device); // the same installation, refilled
   });
 
@@ -226,20 +227,20 @@ describe('browsers, imports and account states', () => {
     await a.repo.importNotes([imported('## imported\n\nbody')]);
     await drain(a);
     const before = server.logOf(account.token).stored.length;
-    expect(before).toBe(5);
+    expect(before).toBe(4);
 
     // Unlink rewinds the whole log, so everything is pushed again — the server dedupes on the op id.
     await a.engine.unlink();
-    expect((await a.repo.unpushed()).length).toBe(5);
+    expect((await a.repo.unpushed()).length).toBe(4);
     await a.engine.enrol(account.token, account.keyText);
     await drain(a);
 
     expect(server.logOf(account.token).stored.length).toBe(before);
-    expect(await a.repo.versions(note)).toHaveLength(2);
+    expect(await a.repo.versions(note)).toHaveLength(3);
     const fresh = browser(server, 'b');
     await fresh.engine.enrol(account.token, account.keyText);
     expect(await fresh.repo.countNotes()).toBe(2);
-    expect(await fresh.repo.versions(note)).toHaveLength(2);
+    expect(await fresh.repo.versions(note)).toHaveLength(3);
   });
 
   it('a browser that only has the token gets the history, item texts and dates back', async () => {
@@ -261,8 +262,8 @@ describe('browsers, imports and account states', () => {
     const b = browser(server, 'b');
     await b.engine.enrol(account.token, account.keyText);
     expect((await b.repo.getNote(note))?.body).toBe('v3');
-    expect(await b.repo.versions(note)).toHaveLength(3);
-    expect((await b.repo.items(list)).map((item) => item.text)).toEqual(['milk', 'call mum']);
+    expect(await b.repo.versions(note)).toHaveLength(4);
+    expect((await b.repo.items(list)).map((item) => withoutTagLine(item.body))).toEqual(['milk', 'call mum']);
     expect(await b.repo.syncCursor(await accountTag(account.token))).toBe(server.logOf(account.token).stored.length);
   });
 
@@ -281,7 +282,7 @@ describe('browsers, imports and account states', () => {
     await drain(a);
 
     expect(await a.repo.countNotes()).toBe(2);
-    expect(await a.repo.versions(note)).toHaveLength(1);
+    expect(await a.repo.versions(note)).toHaveLength(2);
     const fresh = browser(server, 'b');
     await fresh.engine.enrol(account.token, account.keyText);
     expect(await fresh.repo.countNotes()).toBe(2);

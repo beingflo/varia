@@ -5,6 +5,7 @@ import { versionTree } from './versionTree';
 const version = (id: string, parent: string | null, lamport: number, device = 'dev-a'): VersionMeta => ({
   id,
   parent_id: parent,
+  container: null,
   lamport,
   device,
   created: 1_700_000_000_000 + lamport,
