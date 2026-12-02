@@ -1,0 +1,12 @@
+{
+  "parent": "hello 😀 world",
+  "ops": [
+    [
+      0,
+      9
+    ],
+    "there"
+  ],
+  "body": "hello 😀 there",
+  "hash": "deaa910e"
+}

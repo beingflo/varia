@@ -14,6 +14,7 @@ The server adds a per-owner `server_seq` used only as a pull cursor.
 | --------------- | ---------------------------------------------------- |
 | `note_meta`     | `{note_id, kind, title, deleted}`                    |
 | `note_snapshot` | `{note_id, version_id, parent_version_id, body}`     |
+| `note_delta`    | `{note_id, version_id, parent_version_id, ops, hash}`|
 | `todo_item`     | `{note_id, item_id, text?, done?, ordering?, depth?, deleted?}` |
 
 Every op also carries `lamport` and a wall-clock `created` (display only).
@@ -26,6 +27,41 @@ Every op also carries `lamport` and a wall-clock `created` (display only).
 - `note_snapshot` carries a whole compressed body, `parent_version_id` pointing at the version it
   was written from, and is only written when the body differs from that parent.
 - `todo_item` carries only the fields it changes, so a check-off is a few dozen bytes.
+
+`note_delta` carries an edit against its parent's stored body instead of the whole body, so a small
+edit to a large note is small on the wire. It is only written when it is smaller than a snapshot;
+snapshots remain for small bodies, roots, deep chains and anything the writer is unsure of.
+
+### Note-delta format (frozen)
+
+History cannot be rewritten, so the format and the reader are permanent: any reader, in any
+language, must rebuild the exact UTF-16 code units. Only the writer is replaceable.
+
+- `ops` entries are either `[offset, length]`, a copy from the immutable parent, or a string, an
+  insert; the new body is exactly the concatenation of each entry's contribution, so parent text no
+  entry copies is deleted. Offsets and lengths are **UTF-16 code units**, the unit a JS string is
+  indexed in; another language must transcode before slicing. Any in-range cut is valid.
+- The reader accepts any array whose entries are strings or two-integer arrays with `offset >= 0`,
+  `length >= 0` and `offset + length <= parent.length`. Copies are applied in list order; overlap,
+  non-monotonic order, zero-length copies, empty strings and an empty `ops` array are all valid.
+  Everything else — wrong type, wrong arity, a non-integer, an out-of-range span, or a missing
+  `parent_version_id` — is rejected, never repaired or guessed. Two readers cannot disagree.
+- `hash` is FNV-1a 32-bit over the resulting body's UTF-16 code units, lowercase hex. It is not a
+  UTF-8 byte hash, because a UTF-8 conversion silently replaces malformed halves. It guards apply
+  bugs and reader divergence, not an attacker.
+
+Writer rules (replaceable). `saveBody` writes a delta against the parent body stored in `version` —
+never the editor's copy — only when the new body is at least 256 bytes, the parent's `depth` is
+below 20, every insert is well-formed Unicode, the serialized ops are under half the body, and
+applying the
+delta to the parent rebuilds the new body exactly. Otherwise it writes a snapshot. The last gate
+runs the same interpreter the reader runs, so a writer bug can cost bytes, never a wrong version.
+The diff is the history pane's line diff; within a changed region each removed line is paired with
+the added line in the same position and that pair is trimmed, so two edited lines become two small
+spans while an uneven count leaves whole lines inserted or deleted. Adjacent same-type entries
+merge, and several edits within one line are one span over the region they span. A snapshot has
+depth 0, a delta `parent.depth + 1`, so a hole
+is at most 20 versions from a self-contained snapshot.
 
 A kind a client does not know is skipped, not an error, and deliberately not stored in the log: the
 pull cursor still advances, so an old client keeps syncing. The device heals itself on upgrade:
@@ -53,7 +89,7 @@ Materialised (rebuilt by replaying this device's log plus the account's):
 
 ```
 note(id, kind, title, body, created, updated, deleted, lamport, device)
-version(id, note_id, parent_id, body, lamport, device, created)
+version(id, note_id, parent_id, body, depth, lamport, device, created)
 todo_item(id, note_id, text, done, ordering, deleted, lamport, device)
 todo_item_op(id, item_id, note_id, fields, lamport, device, created)  -- per-item history index
 tag(name), note_tag(note_id, name)
@@ -69,16 +105,9 @@ and the next sync pushes the whole log (`003-sync.md`).
 Every change therefore writes the op and updates the materialised rows in one transaction. Nothing
 in the materialised tables is authoritative: it can be dropped and rebuilt from the log.
 
-**Migrations are append-only steps, and `migration1` is frozen.** It was edited in place once (ops
-keyed by `(device, seq)` became ops keyed by `id`), which left every database created before that
-change in the old shape: `CREATE TABLE IF NOT EXISTS` has nothing to do, so writes failed with
-`table op has no column named id` for ever, and purging did not help because a purge deletes rows,
-not tables. `migration5` repairs those databases by rebuilding `op` and `todo_item_op` with the
-derived ids `device-seq`, keeping the `pushed` flags. `migration7` dropped `op_seen` — the log
-itself now says what has been applied — and forgot the pull position once, so a sync fills the log
-of a database that stored only its own ops. Real changes to a shipped shape go in
-a new step — step functions may inspect `PRAGMA table_info`, and `migrate` runs them inside the same
-transaction it bumps `user_version` in.
+**The schema is declared once, from scratch.** The project has no real users yet, so there are no
+migration steps: an incompatible shape change means wiping local storage. `migration1` and the
+steps that followed it no longer exist.
 
 ### Tags
 
@@ -88,8 +117,7 @@ both paths that write one — a local `note_snapshot` and a pulled one — so a 
 way whichever device wrote it, and deleting the line is untagging. `tag` is the name table the
 palette lists.
 
-Every tag is indexed the same way; nothing is special about any of them in the data model. Bodies
-written before the index existed are scanned once on open, flagged in `meta(tags_indexed)`.
+Every tag is indexed the same way; nothing is special about any of them in the data model.
 
 ### Search
 
@@ -98,8 +126,7 @@ note holding its title, body and live item texts, so a term in the body and a te
 the same note. Triggers on `note` and `todo_item` maintain it, which covers every writer — a local
 save, a pulled op, an import — and it is contentless and positionless (`detail=none`), so it stores
 no text and answers prefixed terms only, never phrases. That is what a query means: every word of
-it, as a prefix, in any order (`design/004`). Bodies that predate it are indexed by the migration
-that creates it.
+it, as a prefix, in any order (`design/004`).
 
 ## Note history
 
@@ -133,7 +160,8 @@ that set it, so concurrent check-off and rename do not fight.
 
 ## Sizes
 
-Whole-body snapshots are the deliberate cost of D3: a 4 KB note edited 30 times a day costs ~45 KB a
-day compressed on the server, and about twice that on the device — the body is stored both in
-`op.payload` and in `version.body`. Todo ops are ~100 bytes.
+A `note_snapshot` is the fallback, not the default: a body under 256 bytes, a root, a chain past
+depth 20 or anything the writer cannot prove smaller. A `note_delta` sends only the changed span, so a
+typo in a large note is a few dozen bytes instead of the whole body — the version row still stores
+the full body on the device, as before. Todo ops are ~100 bytes.
 

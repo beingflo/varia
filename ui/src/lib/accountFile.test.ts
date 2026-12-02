@@ -39,4 +39,13 @@ describe('account file', () => {
     const file = buildAccountFile([op({ note_id: '' })], 'dev', 0);
     expect(parseAccountFile(JSON.stringify(file))[0]?.note_id).toBe('');
   });
+
+  it('keeps a note_delta payload intact', () => {
+    const delta = op({
+      id: 'd1',
+      kind: 'note_delta',
+      payload: { note_id: 'n1', version_id: 'v2', parent_version_id: 'v1', ops: [[0, 3], 'x'], hash: 'deadbeef' },
+    });
+    expect(parseAccountFile(JSON.stringify(buildAccountFile([delta], 'dev', 0)))).toEqual([delta]);
+  });
 });

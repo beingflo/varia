@@ -65,53 +65,12 @@ truth described above, which is why it is not chosen while absolute syntax works
 
 ## Future op kinds
 
-Beside the three kinds that exist, two are designed but not built. Both slot in without a migration:
-an old client skips an unknown kind and re-applies it after an upgrade or a repair.
+Beside the four kinds that exist, one is designed but not built. It slots in without a migration: an
+old client skips an unknown kind and re-applies it after an upgrade or a repair.
 
-- `note_chunked` — a body as a manifest of content-addressed chunks (below), for bodies too large
-  to keep sending whole.
 - `checkpoint` — materialised state up to a `server_seq`, for fast fresh-device bootstrap. Only
   worth it once a real account is large enough that replaying the log is the bottleneck; the pull
   page size is the lever before that.
-
-Not `note_patch`: a stored diff makes every future reader depend on one diff implementation.
-
-## Chunked bodies: decided, not built
-
-Deferred until measured growth says so (`PLAN.md`): months of real use, then the two numbers —
-`navigator.storage.estimate()` locally and "X of Y MB used" in the sync panel.
-
-- A new kind `note_chunked` beside `note_snapshot`, which stays for tiny bodies and whenever the
-  chunked payload is not smaller. Never a payload change to `note_snapshot`: an old client knows that
-  kind, would read `body` as `undefined`, and skipping unknown kinds cannot save it.
-- Payload `{version_id, parent_version_id, chunks[], blobs{hash: text}}`. `chunks` is the complete,
-  ordered manifest of that version's body; `blobs` carries only chunks not already in the parent's
-  manifest. Complete manifest plus sparse blobs is what keeps the log self-describing — any version
-  rebuilds from its own ancestry, so another implementation may skip the store and walk the chain
-  instead. Sending only the changed *slots* would put a reading algorithm back in the code path,
-  which is what rules out `note_patch`.
-- Local materialisation: `chunk(hash, text)` and `version_chunk(version_id, ord, hash)`, both
-  rebuildable; `version.body` retires and `versionBody` becomes one ordered join. The store is an
-  index, not the truth.
-- Wire dedupe reaches no further than the note's own ancestry; the local store still dedupes across
-  all notes, which is where the storage win is. Global wire dedupe saves little and lets one lost op
-  break versions in other notes.
-- Keyframes: every ~20 versions of a note, and at any child of a fork, `blobs` carries the whole
-  manifest, so a hole costs at most 20 versions of one note.
-- The hash is frozen forever (manifests reference it). The chunker is not: a different one costs
-  dedupe, never correctness.
-
-### Shrinking the server log
-
-Chunking cannot shrink what the server already holds. The log is append-only and the service cannot
-tell a redundant op from a needed one, so old full-body ops stay and every fresh device re-pulls them
-fat. A device can compact retroactively — rewrite old `op.payload` into manifests, dedupe the texts,
-same op ids, nothing re-pushed — which is why shipping the writer early is worth it. Shrinking the
-server log needs its own decision: a prune with a client-declared watermark (which rewrites D6,
-bootstrap and eviction recovery), or a rebase onto a new account, which is what export/import would
-make safe. Neither is planned.
-
-A diff view needs none of this: it is a function of two bodies, both available today.
 
 ## Crypto agility
 

@@ -1,0 +1,16 @@
+{
+  "parent": "the quick brown fox",
+  "ops": [
+    [
+      0,
+      17
+    ],
+    "i",
+    [
+      18,
+      1
+    ]
+  ],
+  "body": "the quick brown fix",
+  "hash": "2f93fca4"
+}

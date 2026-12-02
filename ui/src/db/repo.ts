@@ -1,6 +1,7 @@
 // Local-first data layer. Every write appends an op and materialises it through `applyOp`,
 // so local edits and pulled ops share one code path (design/002).
-import { migrate } from './schema';
+import { initSchema } from './schema';
+import { applyOps, deltaHash, writeDelta } from './delta';
 import { beats, between, tagsOfLastLine, titleFromBody, type Stamp } from './ops';
 import type { DebugSearch, NoteFilter } from './api';
 import type {
@@ -15,21 +16,12 @@ const stampOf = (op: { lamport: number; device: string }): Stamp => ({ l: op.lam
 // ---------------------------------------------------------------- database setup
 
 export function openDb(db: Db, device?: string): string {
-  migrate(db);
+  initSchema(db);
   // WAL + NORMAL: the default rollback journal fsyncs twice per commit, which is what a single
   // item write was paying for. WAL keeps SQLite's own multi-tab locking intact.
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
   db.exec('PRAGMA busy_timeout = 5000');
-  // Bodies written before tags were indexed still carry tag lines nobody derived: one pass, once.
-  if (!meta(db, 'tags_indexed')) {
-    tx(db, () => {
-      for (const note of db.all<{ id: string; body: string }>('SELECT id, body FROM note')) {
-        writeTags(db, note.id, note.body);
-      }
-      setMetaValue(db, 'tags_indexed', '1');
-    });
-  }
   const existing = meta(db, 'device');
   if (existing) return existing;
   const id = device ?? crypto.randomUUID();
@@ -108,12 +100,13 @@ function appendOp(db: Db, kind: OpKind, noteId: string, payload: Record<string, 
 
 /** The kinds this client applies, in the order the kinds stamp in `meta` names them. Anything
  *  else came from a newer client (design/002). */
-export const KINDS = ['note_meta', 'note_snapshot', 'todo_item'];
+export const KINDS = ['note_meta', 'note_snapshot', 'note_delta', 'todo_item'];
 
 /** The single materialisation entry point: local writes and pulled ops both land here. */
 export function applyOp(db: Db, op: Op): void {
   if (op.kind === 'note_meta') applyNoteMeta(db, op);
   else if (op.kind === 'note_snapshot') applySnapshot(db, op);
+  else if (op.kind === 'note_delta') applyDelta(db, op);
   else if (op.kind === 'todo_item') applyTodoOp(db, op as Op & { payload: ItemChange });
   else throw new Error(`unknown op kind ${op.kind}`);
 }
@@ -184,18 +177,46 @@ function applyNoteMeta(db: Db, op: Op): void {
 }
 
 function applySnapshot(db: Db, op: Op): void {
-  const { version_id, parent_version_id, body } = op.payload as {
+  const body = op.payload.body as string;
+  writeBodyVersion(db, op, body, 0);
+}
+
+/**
+ * A delta rebuilds the parent's stored body through the one interpreter, then must hash to exactly
+ * the body it claims. Any failure throws before a write, so the op stays out of the log and a
+ * repair retries it.
+ */
+function applyDelta(db: Db, op: Op): void {
+  const { parent_version_id, ops, hash } = op.payload as {
+    parent_version_id: string | null;
+    ops: unknown;
+    hash: string;
+  };
+  if (typeof parent_version_id !== 'string' || !parent_version_id) throw new Error('delta without a parent');
+  if (!Array.isArray(ops)) throw new Error('delta ops must be an array');
+  const parent = db.get<{ body: string; depth: number }>('SELECT body, depth FROM version WHERE id = ? AND note_id = ?', [
+    parent_version_id,
+    op.note_id,
+  ]);
+  if (!parent) throw new Error(`delta parent ${parent_version_id} not found`);
+  const body = applyOps(parent.body, ops);
+  if (deltaHash(body) !== hash) throw new Error('delta hash mismatch');
+  writeBodyVersion(db, op, body, parent.depth + 1);
+}
+
+/** The version row and the note update a body write shares, whether it arrived whole or as a delta. */
+function writeBodyVersion(db: Db, op: Op, body: string, depth: number): void {
+  const { version_id, parent_version_id } = op.payload as {
     version_id: string;
     parent_version_id: string | null;
-    body: string;
   };
   db.run(
-    'INSERT OR IGNORE INTO version(id, note_id, parent_id, body, lamport, device, created) VALUES(?,?,?,?,?,?,?)',
-    [version_id, op.note_id, parent_version_id, body, op.lamport, op.device, op.created],
+    'INSERT OR IGNORE INTO version(id, note_id, parent_id, body, depth, lamport, device, created) VALUES(?,?,?,?,?,?,?,?)',
+    [version_id, op.note_id, parent_version_id, body, depth, op.lamport, op.device, op.created],
   );
 
   const row = db.get<Note>('SELECT * FROM note WHERE id = ?', [op.note_id]);
-  if (!row) throw new Error(`snapshot for unknown note ${op.note_id}`);
+  if (!row) throw new Error(`version for unknown note ${op.note_id}`);
   const stamps = parseStamps(row.stamps);
   if (!beats(stampOf(op), stamps.body)) return;
 
@@ -381,11 +402,28 @@ export function saveBody(db: Db, noteId: string, body: string): boolean {
     if (!note) throw new Error(`unknown note ${noteId}`);
     if (note.kind !== 'note') throw new Error(`note ${noteId} is a ${note.kind}`);
     if (note.body === body) return false;
-    appendOp(db, 'note_snapshot', noteId, {
-      version_id: crypto.randomUUID(),
-      parent_version_id: headVersionId(db, noteId),
-      body,
-    });
+    const parentId = headVersionId(db, noteId);
+    const parent = parentId
+      ? db.get<{ body: string; depth: number }>('SELECT body, depth FROM version WHERE id = ?', [parentId])
+      : undefined;
+    // Diff against the stored parent, never the editor's copy: if they disagree, fall back to a
+    // snapshot rather than write a delta from a body that is not the one being extended.
+    const ops = parent && parent.body === note.body ? writeDelta(parent.body, body, parent.depth) : null;
+    if (ops) {
+      appendOp(db, 'note_delta', noteId, {
+        note_id: noteId,
+        version_id: crypto.randomUUID(),
+        parent_version_id: parentId,
+        ops,
+        hash: deltaHash(body),
+      });
+    } else {
+      appendOp(db, 'note_snapshot', noteId, {
+        version_id: crypto.randomUUID(),
+        parent_version_id: parentId,
+        body,
+      });
+    }
     writeTags(db, noteId, body);
     return true;
   });

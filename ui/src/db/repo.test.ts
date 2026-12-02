@@ -558,18 +558,6 @@ describe('tags are an index over the body', () => {
     expect(repo.tagsOf(db, 'n1')).toEqual(['urgent', 'work']);
   });
 
-  it('backfills notes that were on disk before tags were indexed', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'note');
-    repo.saveBody(db, id, 'old entry\n\n#work');
-    // Simulate the world before the index: rows written, flag unset, note_tag empty.
-    db.run('DELETE FROM note_tag');
-    db.run('DELETE FROM tag');
-    db.run('DELETE FROM meta WHERE key = ?', ['tags_indexed']);
-    repo.openDb(db, 'dev-a');
-    expect(repo.tagsOf(db, id)).toEqual(['work']);
-  });
-
   it('filters by tag, by exclusion and by kind, and can sort by creation', () => {
     const db = fresh();
     const pinned = repo.createNote(db, 'note');

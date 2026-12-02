@@ -11,7 +11,7 @@ export type NoteKind = 'note' | 'todo';
 
 /** A note the one-off importer writes verbatim: finished history, not an edit. It gets a fresh id. */
 export type ImportedNote = { createdAt: number; modifiedAt: number; body: string };
-export type OpKind = 'note_meta' | 'note_snapshot' | 'todo_item';
+export type OpKind = 'note_meta' | 'note_snapshot' | 'note_delta' | 'todo_item';
 
 export interface Op {
   device: string;
@@ -60,6 +60,8 @@ export interface Version {
   note_id: string;
   parent_id: string | null;
   body: string;
+  /** Note-delta chain length since the last snapshot: 0 for a snapshot, parent + 1 for a delta. */
+  depth: number;
   lamport: number;
   device: string;
   created: number;

@@ -13,7 +13,7 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 
 ## Phase 1: Local-only MVP
 
-- [x] ops + materialisation, schema and migrations
+- [x] ops + materialisation, schema
 - [x] notes: list, create, edit Markdown, delete, tag
 - [x] todos: item list, check/uncheck, append, hide-done toggle, show-done
 - [x] history: versions of a note
@@ -67,7 +67,7 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [ ] screen showing deleted notes for recovery
 - [ ] drag and drop for list items: pointer-based with the bullet as the handle, `ordering` and `depth`
       in one `todo_item` op, `⌥↑`/`⌥↓` to move and `⌥→`/`⌥←` to nest
-- [ ] `note_chunked` bodies with content-addressed chunks, once measured storage says so (`design/006`)
+- [x] `note_delta` bodies: a line diff against the stored parent carried as copy/insert ops (`design/002`)
 - [ ] `checkpoint` ops for fast fresh-device bootstrap, only if a real account passes ~5k ops (`design/006`)
 
 ## Not planned

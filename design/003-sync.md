@@ -125,9 +125,10 @@ The old account's log stays on the server, unreadable without a key that device 
   causal; a note's earliest meta is still ordered ahead of that note's other ops, which costs one
   index lookup and keeps a log written by an older client from pushing a child first.
 - **An op that cannot be opened — or cannot be applied — is skipped, not retried.** A wrong key, a
-  damaged payload or a snapshot whose note never arrived would otherwise pin the cursor forever;
-  `syncNow` counts the unopenable ones in `skipped`, and an unapplicable one stays unseen so a
-  repair retries it once it can.
+  damaged payload, a snapshot whose note never arrived, or a note delta whose parent (or whose
+  result hash) does not check out would otherwise pin the cursor forever; `syncNow` counts the
+  unopenable ones in `skipped`, and an unapplicable one stays unseen so a repair retries it once it
+  can. A delta and its parent in one pulled page apply in order, inside the page's one transaction.
 - **A change that could never travel is refused at the write, and a legacy one never blocks.**
   Writes over ~4.5 MB of payload are rejected (text compresses to at least ~6 bits per character,
   so the ciphertext stays under the 4 MB wire limit), and an oversized op already in the log is

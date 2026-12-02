@@ -5,7 +5,7 @@ SolidJS + Vite PWA, local-first: the UI is never blocked on the network and only
 ## Structure
 
 ```
-ui/src/db/       sqlite-wasm worker, schema/migrations, materialiser, repo functions
+ui/src/db/       sqlite-wasm worker, schema, materialiser, repo functions
 ui/src/sync/     key handling, enrolment code, push/pull loop, triggers
 ui/src/views/    Notes, Note, Todo, Tag, History, Search, Account
 ui/src/editor/    CodeMirror wrapper (see below)
@@ -244,8 +244,7 @@ creating a new account uploads the entire local history to the new one.
 allowed to land, then flushing is sealed off, the account is forgotten, and every table but `meta`
 is emptied — the device id stays, so this is the same installation, emptied. The page reloads into a
 draft. The server's log is untouched, so signing in again brings every note back: it wipes the
-device, not the account. It deletes **rows, not the schema**: a database whose tables came from an
-older build stays old-shaped, which is what `migration5` (`002-data-model.md`) repairs on open.
+device, not the account. It deletes **rows, not the schema**.
 
 ## Export and import
 

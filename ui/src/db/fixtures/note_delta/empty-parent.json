@@ -1,0 +1,9 @@
+{
+  "parent": "",
+  "ops": [
+    "hello",
+    " world"
+  ],
+  "body": "hello world",
+  "hash": "d58b3fa7"
+}
