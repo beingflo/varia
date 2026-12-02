@@ -75,7 +75,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 }
 
 /* The editor is on top and the item rows below it, one page. */
-.items { list-style: none; margin: 0.6rem 0 0; padding: 0; }
+.items { list-style: none; margin: 1.2rem 0 0; padding: 0; }
 .items li { display: flex; align-items: center; gap: 0.45rem; padding: 0.12rem 0; }
 .items li.done .item-text { color: var(--muted); text-decoration: line-through; }
 .item-check { flex: none; margin: 0; }

@@ -173,10 +173,12 @@ What is being typed lives in state (`edits`: row id → text), not only in the i
 is followed by a read. So a row can be rebuilt — a remote op, a reload — without losing a keystroke,
 and one commit path (`setItemText`) serves blur, Enter and ⌘S. The typed text is only handed over
 once the reload carries it, and the add field is cleared only if nothing else was typed meanwhile.
-Enter puts the row on screen in the same frame the field clears: an optimistic row that carries the
-item's real id (minted up front and handed to `addItem`), dropped once the reload has it, so there is
-no gap to see. The item column keeps room below the add row (`32vh`, and a `scroll-margin` on the
-rows), so focusing or arrowing to the placeholder never leaves it flush against the viewport edge.
+An empty note's editor fills the page, so the click-to-type area is large; once it has items the
+editor shrinks to its content and the rows sit directly under it. Enter puts the row on screen in the
+same frame the field clears: an optimistic row that carries the item's real id (minted up front and
+handed to `addItem`), dropped once the reload has it, so there is no gap to see. The item column
+keeps room below the add row (`32vh`, and a `scroll-margin` on the rows), so focusing or arrowing to
+the placeholder never leaves it flush against the viewport edge.
 
 ## Sync UX
 
