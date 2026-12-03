@@ -21,13 +21,21 @@ async function seed() {
 }
 
 describe('Note list overlay', () => {
-  it('lists notes, logs and items, with an item naming its container', async () => {
+  it('lists notes and hides items until the query is three characters', async () => {
     const { repo } = await seed();
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
 
     expect(await screen.findByText('Lab note')).toBeTruthy();
     expect(screen.getByText('Work')).toBeTruthy();
-    expect(screen.getByText('Work › buy milk')).toBeTruthy();
+    // An item is noise with a short query: the section waits for three characters.
+    expect(screen.queryByText('Work › buy milk')).toBeNull();
+
+    const search = screen.getByLabelText('search notes');
+    fireEvent.input(search, { target: { value: 'mi' } });
+    await waitFor(() => expect(screen.queryByText('Work › buy milk')).toBeNull());
+
+    fireEvent.input(search, { target: { value: 'mil' } });
+    expect(await screen.findByText('Work › buy milk')).toBeTruthy();
   });
 
   it('filters by search text, finding an item under its container', async () => {
@@ -100,7 +108,7 @@ describe('Note list overlay', () => {
     const { repo, list } = await seed();
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} currentId={list} />, repo);
 
-    await screen.findByText('Work › buy milk');
+    await screen.findByText('Work');
     const current = document.querySelector('.notes a[aria-current="true"]');
     expect(current?.textContent).toContain('Work');
     expect(current?.querySelector('.dot')?.textContent).toBe('•');

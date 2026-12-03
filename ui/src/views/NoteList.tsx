@@ -9,6 +9,8 @@ const TAG_HINT = 10;
 const DEBOUNCE = 50;
 /** Rows drawn at most per section: every row is a DOM subtree, and thousands cost more than the query. */
 const LIMIT = 50;
+/** Items are noise until the query is specific: the items section stays empty below this length. */
+const MIN_ITEMS = 3;
 /** Nothing loaded yet, or a `#` query that asks for tags only. */
 const EMPTY: SearchPage = { hits: [], total: 0 };
 type Page = { notes: SearchPage; logs: SearchPage; items: SearchPage };
@@ -68,7 +70,11 @@ export default function NoteList(props: {
       if (onlyTags) return { notes: EMPTY, logs: EMPTY, items: EMPTY };
       const search = (section: 'notes' | 'log' | 'items') =>
         repo.searchNotes({ q: query, section, limit });
-      const [notes, logs, items] = await Promise.all([search('notes'), search('log'), search('items')]);
+      const [notes, logs, items] = await Promise.all([
+        search('notes'),
+        search('log'),
+        query.length >= MIN_ITEMS ? search('items') : EMPTY,
+      ]);
       return { notes, logs, items };
     },
   );

@@ -90,6 +90,8 @@ The palette is four sections in that order: notes, log entries, items, tags. The
 query cut apart — every word of it a prefix, all of them required (`design/002`) — by what the note
 is: a heading makes a note, anything else a top-level entry, and a note with a container is an item,
 drawn `container › item`. Clicking an item opens its container, with the item scrolled into view.
+The items section is held back until the query is three characters: a short query is for jumping to
+a note, and the item noise would drown the notes and log around it.
 The tags sit below them, since a stream is a shortcut, not a result: ten at a time, the rest behind
 one click rather than a page — there are far fewer tags than notes. Listed before anything is typed,
 prefix match, and a leading `#` asks for tags only. The cursor walks the same order it shows, and a
