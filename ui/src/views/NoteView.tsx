@@ -226,9 +226,10 @@ export default function NoteView(props: {
     focusAdd();
   };
 
-  const dropEdit = (id: string) =>
+  /** Drop the edit only once the reload carries it, so the row never falls back to the old body. */
+  const dropEdit = (id: string, value: string) =>
     setEdits((current) => {
-      if (!current.has(id)) return current;
+      if (current.get(id) !== value) return current; // a keystroke typed during the write stays
       const next = new Map(current);
       next.delete(id);
       return next;
@@ -238,9 +239,9 @@ export default function NoteView(props: {
     const value = edits().get(id);
     if (value === undefined) return;
     await repo.setItemText(id, value);
-    dropEdit(id);
     const current = noteId();
     if (current) await reloadItems(current);
+    dropEdit(id, value);
   };
 
   const submitAdd = async () => {
@@ -380,6 +381,13 @@ export default function NoteView(props: {
         onInput={(e) => setEdits((current) => new Map(current).set(item.id, e.currentTarget.value))}
         onBlur={() => void commitItem(item.id)}
         onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+            // ⌘S on a row is its Enter: commit it and move on, not the note-level save.
+            e.preventDefault();
+            e.stopPropagation();
+            focusAdd();
+            return;
+          }
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
             void commitItem(item.id).then(() => props.onOpen?.(item.id));
@@ -500,8 +508,10 @@ export default function NoteView(props: {
             onInput={(e) => setAddText(e.currentTarget.value)}
             onBlur={() => void flush()}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              const save = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's';
+              if (e.key === 'Enter' || save) {
                 e.preventDefault();
+                if (save) e.stopPropagation(); // the add row's ⌘S is its Enter, not the note save
                 void submitAdd();
               }
             }}

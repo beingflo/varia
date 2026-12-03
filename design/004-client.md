@@ -154,7 +154,8 @@ behaviour differs between the two.
 
 The note view is one page: the editor on top, the item rows below it, and the seam behaves as one —
 ↓ on the last text line moves to the first item, ↑/↓ then walk the rows (flattened across both
-levels), ↑ from the first row returns to the editor and ↓ past the last lands in the add field. A
+levels), ↑ from the first row returns to the editor and ↓ past the last lands in the add field; ⌘S in
+a row is its Enter, committing it and moving on. A
 row is a plain input and a checkbox, never one CodeMirror per row. It shows the item's body without
 its tag line; a body with more lines shows `…`, and the view shows two levels inline: an item's items
 are indented under it, and only a second-level item with items of its own keeps a `▸` marker (deeper

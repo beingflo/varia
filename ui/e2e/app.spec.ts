@@ -470,6 +470,32 @@ test('checks an item off and back, with a show-done toggle', async ({ page }) =>
   await expect(page.getByLabel('buy milk', { exact: true })).toBeVisible();
 });
 
+test('cmd+s in an item row is its Enter: commit and carry on', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'work', ['buy milk']);
+
+  const row = page.getByLabel('buy milk', { exact: true });
+  await row.click();
+  await row.fill('buy oat milk');
+  await page.keyboard.press(`${MOD}+s`);
+  await expect(page.getByLabel('new item')).toBeFocused();
+  await expect(page.getByLabel('buy oat milk', { exact: true })).toBeVisible();
+
+  // The add row's ⌘S creates the next item too, like its Enter.
+  await page.keyboard.type('eggs');
+  await page.keyboard.press(`${MOD}+s`);
+  await expect(page.getByLabel('eggs', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('new item')).toHaveValue('');
+
+  // They are real saves: the rows survive a reload.
+  await page.waitForTimeout(300);
+  await page.reload();
+  await ready(page);
+  await expect(page.getByLabel('buy oat milk', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('eggs', { exact: true })).toBeVisible();
+});
+
 test('deletes an item into the deleted stream and restores it through the note', async ({ page }) => {
   await page.goto('/');
   await ready(page);

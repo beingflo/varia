@@ -231,6 +231,18 @@ describe('item section', () => {
     expect(document.activeElement).toBe(add); // the caret stays for the next item
   });
 
+  it('⌘S in the add row is its Enter', async () => {
+    const { repo, id } = await withItems();
+    renderWithRepo(() => <NoteView id={id} />, repo);
+    runCommand('add-item');
+    const add = await screen.findByLabelText('new item');
+
+    fireEvent.input(add, { target: { value: 'milk' } });
+    fireEvent.keyDown(add, { key: 's', metaKey: true });
+    await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk']));
+    expect(document.activeElement).toBe(add);
+  });
+
   it('Enter on a row commits it and moves the caret to the add row', async () => {
     const { repo, id } = await withItems();
     await repo.addItem(id, 'milk');
@@ -241,6 +253,43 @@ describe('item section', () => {
     row.focus();
     fireEvent.input(row, { target: { value: 'milk 2' } });
     fireEvent.keyDown(row, { key: 'Enter' });
+    expect(document.activeElement).toBe(add);
+    await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));
+  });
+
+  it('keeps the new text until the reload carries it, so it never flashes old', async () => {
+    const { repo, id } = await withItems();
+    await repo.addItem(id, 'milk');
+    // A slow read makes the gap between writing the row and reloading it observable.
+    const slow = {
+      ...repo,
+      itemTree: async (containerId: string, showDone?: boolean) => {
+        await new Promise((r) => setTimeout(r, 30));
+        return repo.itemTree(containerId, showDone);
+      },
+    };
+    renderWithRepo(() => <NoteView id={id} />, slow);
+    const row = await screen.findByDisplayValue('milk');
+
+    fireEvent.input(row, { target: { value: 'milk 2' } });
+    fireEvent.blur(row);
+    // Mid-write-to-reload the row still shows what was typed, not the body it is replacing.
+    await new Promise((r) => setTimeout(r, 10));
+    expect(row).toHaveProperty('value', 'milk 2');
+    await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));
+    expect(row).toHaveProperty('value', 'milk 2');
+  });
+
+  it('⌘S on a row is its Enter: commits it and moves to the add row', async () => {
+    const { repo, id } = await withItems();
+    await repo.addItem(id, 'milk');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+    const row = await screen.findByDisplayValue('milk');
+    const add = screen.getByLabelText('new item');
+
+    row.focus();
+    fireEvent.input(row, { target: { value: 'milk 2' } });
+    fireEvent.keyDown(row, { key: 's', metaKey: true });
     expect(document.activeElement).toBe(add);
     await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));
   });
