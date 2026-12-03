@@ -149,6 +149,10 @@ describe('Note view', () => {
       return found;
     });
     fireEvent.click(rows[1]); // 'first'
+    // The graph sits in its own positioned node; the rows stay direct children of the list.
+    const tree = document.querySelector('.tree')!;
+    expect([...rows].every((row) => row.parentElement === tree)).toBe(true);
+    expect(tree.querySelector('.tree-graph-wrap > .tree-graph')).toBeTruthy();
     await waitFor(() => expect(document.querySelector('.version-body')?.textContent).toBe('first'));
     expect(await repo.versions(id)).toHaveLength(3);
     expect((await repo.getNote(id))!.body).toBe('second');
@@ -195,6 +199,23 @@ describe('item section', () => {
     expect(await screen.findByText('write a first line, then add items')).toBeTruthy();
     expect(screen.queryByLabelText('new item')).toBeNull();
     expect(await repo.listNotes()).toHaveLength(0);
+  });
+
+  it('opens a note with items focused on the add row', async () => {
+    const { repo, id } = await withItems();
+    await repo.addItem(id, 'milk');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+
+    const add = await screen.findByLabelText('new item');
+    await waitFor(() => expect(document.activeElement).toBe(add));
+  });
+
+  it('opens a note without items in the editor', async () => {
+    const { repo, id } = await withItems();
+    renderWithRepo(() => <NoteView id={id} />, repo);
+
+    const editor = await screen.findByLabelText('note body');
+    await waitFor(() => expect(document.activeElement).toBe(editor));
   });
 
   it('adds an item on Enter and gives a fresh empty row', async () => {

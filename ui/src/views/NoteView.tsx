@@ -128,8 +128,9 @@ export default function NoteView(props: {
     if (mine !== generation) return;
     requestAnimationFrame(() => {
       if (mine !== generation) return;
+      // A note with items opens ready to append one; an empty note opens in the editor.
       if (props.focusItemId) scrollToItem(props.focusItemId);
-      else takeFocus();
+      else focusNote();
       if (!props.embedded) signalViewReady();
     });
   };
@@ -291,7 +292,7 @@ export default function NoteView(props: {
       ...(props.embedded
         ? []
         : [
-            onEditorFocus(focusEnd),
+            onEditorFocus(focusNote),
             onCommand('history', () => void openHistory()),
             onCommand('add-item', () => void activateItems()),
             onCommand('toggle-done', () => setShowDone((on) => !on)),
@@ -312,6 +313,13 @@ export default function NoteView(props: {
   };
   const visibleItems = () => (showDone() ? allItems() : allItems().filter((item) => item.done === 0));
   const itemsVisible = () => !props.embedded && (reveal() || items().length > 0);
+  // The note's default caret: the add row when it has items, the editor otherwise. An embedded
+  // draft takes no caret of its own.
+  const focusNote = () => {
+    if (props.embedded) return;
+    if (itemsVisible()) focusAdd();
+    else focusEnd();
+  };
   const rowText = (item: Item) => withoutTagLine(item.body).split('\n')[0];
   const rowMore = (item: Item) => withoutTagLine(item.body).split('\n').length > 1 || item.child_count > 0;
 

@@ -100,7 +100,10 @@ export default function History(props: { noteId: string; onClose: () => void }) 
         tabindex="0"
         ref={list}
       >
-        <svg class="tree-graph" width={tree().lanes * LANE} height={tree().rows.length * ROW} aria-hidden="true">
+        {/* The graph layer sits in its own positioned node: iOS miscomputes taps for an absolute
+            layer placed directly in an overflow scroller. Zero height, so it adds no scroll. */}
+        <div class="tree-graph-wrap">
+          <svg class="tree-graph" width={tree().lanes * LANE} height={tree().rows.length * ROW} aria-hidden="true">
           <For each={tree().edges}>
             {(edge) => {
               const from = tree().rows[edge.from];
@@ -130,7 +133,8 @@ export default function History(props: { noteId: string; onClose: () => void }) 
               </g>
             )}
           </For>
-        </svg>
+          </svg>
+        </div>
 
         <For each={tree().rows} fallback={<p class="muted">no versions yet</p>}>
           {(row, index) => (

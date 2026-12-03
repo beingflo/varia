@@ -430,6 +430,19 @@ test('walks the item rows with the arrow keys, editor to items and back', async 
   await expect(editor(page)).toBeFocused();
 });
 
+test('opening a note with items from the list lands in the add row', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'Groceries', ['buy cacao']);
+
+  // Leave for a fresh note, then come back through the list.
+  await press(page, 'e');
+  await openList(page);
+  await page.locator('.notes li').filter({ hasText: 'Groceries', hasNotText: '›' }).click();
+  await expect(page.getByLabel('buy cacao', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('new item')).toBeFocused();
+});
+
 test('an empty add row writes nothing', async ({ page }) => {
   await page.goto('/');
   await ready(page);

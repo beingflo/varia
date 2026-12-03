@@ -160,8 +160,11 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .version-diff-body .d-added { background: color-mix(in srgb, var(--ok) 16%, transparent); }
 .version-diff-body .d-removed { background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .history-head p { margin: 0 0 0.2rem; }
-.tree { position: relative; overflow: auto; min-height: 0; outline: none; margin-block: 0.5rem; overscroll-behavior: contain; }
+.tree { overflow: auto; min-height: 0; outline: none; margin-block: 0.5rem; overscroll-behavior: contain; }
 .tree:focus-visible { outline: none; }
+/* Position and scroll live on different elements: iOS mis-hit-tests an absolute layer whose
+   scroller is also its containing block. The graph wrapper is the positioning node. */
+.tree-graph-wrap { position: relative; height: 0; }
 .tree-graph { position: absolute; inset: 0 auto auto 0; z-index: 1; pointer-events: none; overflow: visible; }
 .tree .edge { fill: none; stroke: var(--fg); stroke-width: 1.3; opacity: 0.5; }
 .tree .node circle { fill: var(--fg); }

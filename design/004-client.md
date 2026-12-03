@@ -161,7 +161,8 @@ The row edits only that first line, so an inline edit cannot truncate a multi-li
   removes that line and does the same. Both need a note with text: in a blank note they show a hint
   and write nothing. The note's text is committed before its first item, so the container's version
   always precedes the item's. Enter creates the item and leaves a fresh empty row; an empty add row
-  writes nothing.
+  writes nothing. Opening a note that already has items lands in the add row; a note without items
+  opens in the editor.
 - **The section shows only when the note has items.** Show-done is the `⌘⇧A` / `⌥⌘A` command (a
   `done` button on a touch screen), not a stored "section on" state.
 - The checkbox toggles `#done`; the delete button adds `#deleted`; both are one item version. A
