@@ -249,16 +249,22 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
    stream it belongs to off the screen. */
 .tag-draft .editor { min-height: 4rem; max-width: none; margin-inline: 0; }
 .tag-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.5rem; align-items: start; }
+.tag-content { min-width: 0; }
 .tag-text { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }
 /* The tag line closes its entry: muted, and a size down, so it reads as a footer under the text. */
 .tag-foot { color: var(--muted); font-size: calc(0.8rem + 1pt); }
+/* A stream entry's items, read-only: opening the entry is how you edit them. Two levels deep. */
+.tag-items { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.tag-items.nested { margin: 0 0 0 1.25rem; }
+.tag-item-row { display: flex; align-items: baseline; gap: 0.45rem; font-size: 0.85rem; color: var(--fg); }
+.tag-item-row::before { content: '•'; flex: none; }
 .tag-when { font-size: 0.8rem; color: var(--muted); white-space: nowrap; text-decoration: none; }
 .tag-when:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 60rem) {
   /* No room for a rail: the time moves above its entry. */
   .tag-entry { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
   .tag-when { grid-row: 1; }
-  .tag-text { grid-row: 2; }
+  .tag-content { grid-row: 2; }
 }
 /* Palette sections: a label, not a heading that shouts over the rows. */
 .row-head { margin: 1rem 0 0.25rem; font-size: 0.75rem; font-weight: 400; color: var(--muted); }

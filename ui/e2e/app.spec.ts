@@ -518,6 +518,33 @@ test('deletes an item into the deleted stream and restores it through the note',
   await expect(page.getByText('deleted')).toHaveCount(0);
 });
 
+test('cmd+click on a tag-stream entry opens the parent note in a new tab', async ({ page, context }) => {
+  await page.goto('/');
+  await ready(page);
+  await editor(page).fill('shopping\n\n#work');
+  await press(page, 's');
+  await page.keyboard.press(`${MOD}+Shift+E`);
+  const add = page.getByLabel('new item');
+  await add.fill('fruit');
+  await add.press('Enter');
+  const noteId = new URL(page.url()).pathname.replace('/note/', '');
+
+  // Open the #work stream from the palette.
+  await openList(page);
+  await page.getByLabel('search notes').fill('#work');
+  await page.getByRole('link', { name: '#work' }).click();
+  await expect(page.getByText('fruit')).toBeVisible();
+
+  // Clicking the read-only child still opens its parent, not the item.
+  const [popup] = await Promise.all([
+    context.waitForEvent('page'),
+    page.getByText('fruit').click({ modifiers: ['Control'] }),
+  ]);
+  await popup.waitForURL(`**/note/${noteId}`);
+  expect(new URL(popup.url()).pathname).toBe(`/note/${noteId}`);
+  await popup.close();
+});
+
 test('opens an item as a full note and walks back to its container', async ({ page }) => {
   await page.goto('/');
   await ready(page);

@@ -71,7 +71,9 @@ it). Nothing is stored for the view.
   clocks; within a note, the version tree is the causal record.
 - **25 entries a page**, then a `load older` button. No virtualisation: the render is text, not
   editors.
-- Items are not drawn: a stream is a note's own body, and items are reached by opening the note.
+- A note's open items are drawn read-only under its entry, two levels deep, so a tagged list reads
+  whole in the stream; opening the entry is how you edit them. A `⌘/Ctrl`-click anywhere on an entry
+  opens its note in a new tab.
 
 The header is the tag's name on the left, in ink and without its `#` — the stream is already the
 tag, so the hash would be a second label for the same thing. In the far corner, how many entries it

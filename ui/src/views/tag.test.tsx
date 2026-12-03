@@ -41,13 +41,127 @@ describe('tag stream', () => {
     expect(screen.getByText('2 entries')).toBeTruthy(); // on the far side of the header
   });
 
+  it("shows a note's items read-only, two levels deep", async () => {
+    clock();
+    const repo = testRepo();
+    const note = await repo.createNote('note');
+    await repo.saveBody(note, 'shopping\n\n#work');
+    const child = await repo.addItem(note, 'fruit');
+    const grand = await repo.addItem(child, 'apple');
+    await repo.addItem(grand, 'fuji');
+    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+
+    await screen.findByText('shopping');
+    expect(screen.getByText('fruit')).toBeTruthy();
+    expect(screen.getByText('apple')).toBeTruthy();
+    // Two levels only, and none of it editable in the stream.
+    expect(screen.queryByText('fuji')).toBeNull();
+    expect(document.querySelector('.tag-items.nested')).toBeTruthy();
+    expect(document.querySelectorAll('input.item-text')).toHaveLength(0);
+  });
+
+  it('hides done children and their children with them', async () => {
+    clock();
+    const repo = testRepo();
+    const note = await repo.createNote('note');
+    await repo.saveBody(note, 'shopping\n\n#work');
+    await repo.addItem(note, 'milk');
+    const eggs = await repo.addItem(note, 'eggs');
+    await repo.addItem(eggs, 'organic');
+    await repo.toggleItem(eggs); // done, and its child inherits it
+    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+
+    await screen.findByText('shopping');
+    expect(await screen.findByText('milk')).toBeTruthy();
+    expect(screen.queryByText('eggs')).toBeNull();
+    expect(screen.queryByText('organic')).toBeNull();
+    // A hidden done child leaves no trail either: level one shows its items inline or not at all.
+    expect(document.querySelectorAll('.tag-item .item-more')).toHaveLength(0);
+  });
+
+  it("puts each note's items under that note", async () => {
+    clock();
+    const repo = testRepo();
+    const a = await repo.createNote('note');
+    await repo.saveBody(a, 'list A\n\n#work');
+    const b = await repo.createNote('note');
+    await repo.saveBody(b, 'list B\n\n#work');
+    await repo.addItem(a, 'a-item');
+    await repo.addItem(b, 'b-item');
+    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+
+    await screen.findByText('list A');
+    const cardA = [...document.querySelectorAll('.tag-entry')].find(
+      (el) => el.textContent?.includes('list A') && !el.textContent?.includes('list B'),
+    )!;
+    const cardB = [...document.querySelectorAll('.tag-entry')].find(
+      (el) => el.textContent?.includes('list B') && !el.textContent?.includes('list A'),
+    )!;
+    expect(cardA.textContent).toContain('a-item');
+    expect(cardA.textContent).not.toContain('b-item');
+    expect(cardB.textContent).toContain('b-item');
+    expect(cardB.textContent).not.toContain('a-item');
+  });
+
+  it('marks deeper nesting and multi-line items', async () => {
+    clock();
+    const repo = testRepo();
+    const note = await repo.createNote('note');
+    await repo.saveBody(note, 'shopping\n\n#work');
+    const child = await repo.addItem(note, 'fruit');
+    const grand = await repo.addItem(child, 'apple');
+    await repo.addItem(grand, 'fuji');
+    const lines = await repo.addItem(note, 'notes');
+    await repo.saveBody(lines, 'notes\nsecond line');
+    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+
+    await screen.findByText('fruit');
+    const markers = [...document.querySelectorAll('.tag-item .item-more')].map((el) => el.textContent);
+    expect(markers).toContain('▸');
+    expect(markers).toContain('…');
+    // The deepest level is not drawn.
+    expect(screen.queryByText('fuji')).toBeNull();
+  });
+
+  it('a plain click on a child stays put: the row is read-only', async () => {
+    clock();
+    const repo = testRepo();
+    const note = await repo.createNote('note');
+    await repo.saveBody(note, 'shopping\n\n#work');
+    await repo.addItem(note, 'fruit');
+    const onOpen = vi.fn();
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderWithRepo(() => <TagView tag="work" onOpen={onOpen} />, repo);
+
+    fireEvent.click(await screen.findByText('fruit'));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it('⌘-click anywhere in an entry opens the parent note in a new tab', async () => {
+    clock();
+    const repo = testRepo();
+    const note = await repo.createNote('note');
+    await repo.saveBody(note, 'shopping\n\n#work');
+    await repo.addItem(note, 'fruit');
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+
+    // The entry text and a child item both open the parent, never the item.
+    fireEvent.click(await screen.findByText('shopping'), { metaKey: true });
+    expect(opened).toHaveBeenCalledWith(`/note/${note}`, '_blank', 'noopener,noreferrer');
+    opened.mockClear();
+    fireEvent.click(screen.getByText('fruit'), { metaKey: true });
+    expect(opened).toHaveBeenCalledWith(`/note/${note}`, '_blank', 'noopener,noreferrer');
+  });
+
   it('links an entry to its note, so a modified click can open a tab', async () => {
     clock();
     const { repo, second } = await seed();
     const onOpen = vi.fn();
     renderWithRepo(() => <TagView tag="work" onOpen={onOpen} />, repo);
 
-    const link = (await screen.findByText(/retry loop/)).parentElement!.querySelector('a')!;
+    const link = (await screen.findByText(/retry loop/)).closest('.tag-entry')!.querySelector('a')!;
     expect(link.getAttribute('href')).toBe(`/note/${second}`);
     // A plain click stays in the app; a modified one is left to the browser, which jsdom cannot do.
     link.addEventListener('click', (event) => event.preventDefault());

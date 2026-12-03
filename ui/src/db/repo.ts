@@ -560,15 +560,24 @@ function itemsIn(db: Db, ids: string[], showDone: boolean): (Note & { child_coun
 }
 
 /**
- * A note's item tree, two levels deep (design/004): its items and their items. The view renders
- * both inline; a grandchild with children of its own keeps its marker. One read, not one per parent.
+ * The item trees of notes, two levels deep (design/004): their items and those items' items. The
+ * view renders both inline; a grandchild with children of its own keeps its marker. One read, not
+ * one per parent. `itemTrees` serves a view that draws several notes at once, like the tag stream.
  */
 export function itemTree(
   db: Db,
   containerId: string,
   showDone = false,
 ): { items: (Note & { child_count: number })[]; children: (Note & { child_count: number })[] } {
-  const direct = itemsIn(db, [containerId], showDone);
+  return itemTrees(db, [containerId], showDone);
+}
+
+export function itemTrees(
+  db: Db,
+  containerIds: string[],
+  showDone = false,
+): { items: (Note & { child_count: number })[]; children: (Note & { child_count: number })[] } {
+  const direct = itemsIn(db, containerIds, showDone);
   const parents = direct.filter((item) => item.child_count > 0).map((item) => item.id);
   return { items: direct, children: itemsIn(db, parents, showDone) };
 }

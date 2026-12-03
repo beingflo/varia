@@ -1,7 +1,7 @@
-import { createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { useRepo } from '../db/context';
-import type { NoteSummary } from '../db/api';
-import { tagsOfLastLine } from '../db/ops';
+import type { Item, NoteSummary } from '../db/api';
+import { tagsOfLastLine, withoutTagLine } from '../db/ops';
 import { onCommand } from '../lib/commands';
 import { stamp } from '../lib/time';
 import NoteView from './NoteView';
@@ -9,6 +9,18 @@ import NoteView from './NoteView';
 /** The first page; each "older" then loads a hundred more. */
 const FIRST = 50;
 const PAGE = 100;
+
+/** Item rows grouped by their container, in the order the read returned them. */
+function groupItems(items: Item[]): Map<string, Item[]> {
+  const map = new Map<string, Item[]>();
+  for (const item of items) {
+    const key = item.container ?? '';
+    const bucket = map.get(key);
+    if (bucket) bucket.push(item);
+    else map.set(key, [item]);
+  }
+  return map;
+}
 
 /**
  * A tag as a stream: every text note carrying it, newest first, whole bodies and no chrome. Not a
@@ -26,10 +38,16 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
   const [page, { refetch }] = createResource(
     () => ({ tag: props.tag, limit: limit() }),
     // One extra row: its presence is what says there is an older page to offer.
-    async ({ tag, limit: size }) => ({
-      notes: await repo.listNotes({ tag, sort: 'created', limit: size + 1 }),
-      total: await repo.countNotes({ tag }),
-    }),
+    async ({ tag, limit: size }) => {
+      const notes = await repo.listNotes({ tag, sort: 'created', limit: size + 1 });
+      // The visible page's open items, drawn read-only under each entry. Two reads, not one per entry.
+      const visible = notes.slice(0, size).map((note) => note.id);
+      const [total, tree] = await Promise.all([
+        repo.countNotes({ tag }),
+        repo.itemTrees(visible),
+      ]);
+      return { notes, total, items: tree.items, children: tree.children };
+    },
   );
 
   const rows = () => (page()?.notes ?? []).slice(0, limit()).filter((note) => note.id !== draftId());
@@ -62,11 +80,16 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
     props.onOpen(note);
   };
 
-  /**
-   * The entry as it is written, minus its closing tag line, plus that line kept apart so it can be
+  /** A modified click anywhere on the entry opens its note in a new tab; items open their parent. */
+  const openTab = (note: NoteSummary) => (event: MouseEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    window.open(`${import.meta.env.BASE_URL}note/${note.id}`, '_blank', 'noopener,noreferrer');
+  };
+
+  /** The entry as it is written, minus its closing tag line, plus that line kept apart so it can be
    * drawn muted the way the editor draws it. The stream repeats it on purpose: it is the entry's
-   * own record of which streams it belongs to.
-   */
+   * own record of which streams it belongs to. */
   const parts = (note: NoteSummary) => {
     const lines = note.body.split('\n');
     let last = lines.length - 1;
@@ -75,6 +98,29 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
     const head = lines.slice(0, last).join('\n').replace(/\n+$/, '');
     return { head, foot: tags.length ? lines[last] : '' };
   };
+
+  // The items of the page's entries, grouped by their container, and those items' own items.
+  const itemsByNote = createMemo(() => groupItems(page()?.items ?? []));
+  const childrenByItem = createMemo(() => groupItems(page()?.children ?? []));
+  const rowText = (item: Item) => withoutTagLine(item.body).split('\n')[0];
+  const moreLines = (item: Item) => withoutTagLine(item.body).split('\n').length > 1;
+  const itemMarker = (item: Item, depth: number): string | undefined => {
+    // Level one's children are inline, so only deeper nesting and multi-line bodies get a trail.
+    if (depth >= 2 && item.child_count > 0) return '▸';
+    return moreLines(item) ? '…' : undefined;
+  };
+  const readonlyRow = (item: Item, depth: number) => (
+    <div class="tag-item-row">
+      <span class="tag-item-text">{rowText(item)}</span>
+      <Show when={itemMarker(item, depth)}>
+        {(mark) => (
+          <span class="item-more" aria-hidden="true">
+            {mark()}
+          </span>
+        )}
+      </Show>
+    </div>
+  );
 
   return (
     <main class="tag-page" aria-label={`entries tagged ${props.tag}`}>
@@ -102,11 +148,31 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
       <For each={rows()}>
         {(note) => (
           <article class="tag-entry">
-            <div class="tag-text">
-              {parts(note).head}
-              <Show when={parts(note).foot}>
-                {parts(note).head ? '\n' : ''}
-                <span class="tag-foot">{parts(note).foot}</span>
+            <div class="tag-content" onClick={openTab(note)}>
+              <div class="tag-text">
+                {parts(note).head}
+                <Show when={parts(note).foot}>
+                  {parts(note).head ? '\n' : ''}
+                  <span class="tag-foot">{parts(note).foot}</span>
+                </Show>
+              </div>
+              <Show when={itemsByNote().get(note.id)?.length}>
+                <ul class="tag-items">
+                  <For each={itemsByNote().get(note.id) ?? []}>
+                    {(item) => (
+                      <li class="tag-item">
+                        {readonlyRow(item, 1)}
+                        <Show when={childrenByItem().get(item.id)?.length}>
+                          <ul class="tag-items nested">
+                            <For each={childrenByItem().get(item.id) ?? []}>
+                              {(child) => <li class="tag-item">{readonlyRow(child, 2)}</li>}
+                            </For>
+                          </ul>
+                        </Show>
+                      </li>
+                    )}
+                  </For>
+                </ul>
               </Show>
             </div>
             <a class="tag-when" href={`${import.meta.env.BASE_URL}note/${note.id}`} onClick={open(note)}>

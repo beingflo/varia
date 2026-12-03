@@ -47,6 +47,8 @@ export interface Handlers {
   items(containerId: string, showDone?: boolean): Item[];
   /** A note's items and their items, for the two-level inline view (design/004). */
   itemTree(containerId: string, showDone?: boolean): { items: Item[]; children: Item[] };
+  /** The same tree for many notes in one read, for views that draw several at once (a tag stream). */
+  itemTrees(containerIds: string[], showDone?: boolean): { items: Item[]; children: Item[] };
   /** A new item: a note whose first version names its container. */
   addItem(containerId: string, text: string, itemId?: string): string;
   toggleItem(itemId: string): void;

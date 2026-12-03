@@ -263,6 +263,30 @@ describe('items', () => {
     // The grandchild has a child of its own, which the inline view marks but does not open.
     expect(tree.children[0].child_count).toBe(1);
   });
+
+  it('reads many notes\' trees in one call, for a view that draws several at once', () => {
+    const db = fresh();
+    const a = repo.createNote(db, 'A');
+    const b = repo.createNote(db, 'B');
+    repo.addItem(db, a, 'a1');
+    const bItem = repo.addItem(db, b, 'b1');
+    repo.addItem(db, bItem, 'b2');
+
+    const tree = repo.itemTrees(db, [a, b], true);
+    expect(tree.items.map((i) => i.body).sort()).toEqual(['a1', 'b1']);
+    expect(tree.children.map((i) => i.body)).toEqual(['b2']);
+  });
+
+  it('leaves done rows out of a tree read unless asked for them', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    repo.addItem(db, list, 'open');
+    const closed = repo.addItem(db, list, 'closed');
+    repo.toggleItem(db, closed);
+
+    expect(repo.itemTrees(db, [list]).items.map((i) => i.body)).toEqual(['open']);
+    expect(repo.itemTrees(db, [list], true).items.map((i) => withoutTagLine(i.body)).sort()).toEqual(['closed', 'open']);
+  });
 });
 
 describe('inherited state down the container chain', () => {
