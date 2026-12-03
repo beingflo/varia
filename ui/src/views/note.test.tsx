@@ -306,6 +306,85 @@ describe('item section', () => {
     expect(screen.getByText('…')).toBeTruthy();
   });
 
+  it('shows a child\'s items inline and marks the ones with children of their own', async () => {
+    const { repo, id } = await withItems();
+    const child = await repo.addItem(id, 'fruit');
+    const grand = await repo.addItem(child, 'apple');
+    await repo.addItem(grand, 'fuji');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+
+    await screen.findByDisplayValue('fruit');
+    expect(screen.getByDisplayValue('apple')).toBeTruthy();
+    // The great-grandchild stays behind the marker: the view stops at two levels.
+    expect(screen.queryByDisplayValue('fuji')).toBeNull();
+    expect(screen.getByText('▸')).toBeTruthy();
+  });
+
+  it('walks nested rows with the arrow keys', async () => {
+    const { repo, id } = await withItems();
+    const child = await repo.addItem(id, 'fruit');
+    await repo.addItem(child, 'apple');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+
+    const fruit = await screen.findByDisplayValue('fruit');
+    const apple = screen.getByDisplayValue('apple');
+    const add = screen.getByLabelText('new item');
+
+    fireEvent.keyDown(fruit, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(apple);
+    fireEvent.keyDown(apple, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(add);
+    fireEvent.keyDown(apple, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(fruit);
+  });
+
+  it('edits and checks a nested row in place', async () => {
+    const { repo, id } = await withItems();
+    const child = await repo.addItem(id, 'fruit');
+    const grand = await repo.addItem(child, 'apple');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+    const apple = await screen.findByDisplayValue('apple');
+
+    // A grandchild commits its first line like any other row.
+    fireEvent.input(apple, { target: { value: 'apple 2' } });
+    fireEvent.blur(apple);
+    await waitFor(async () => expect((await repo.getNote(grand))!.body).toBe('apple 2'));
+
+    // Checking it off writes a version of the item itself.
+    fireEvent.click(screen.getAllByLabelText('check item')[1]);
+    await waitFor(async () => expect((await repo.getNote(grand))!.done).toBe(1));
+  });
+
+  it('hides and restores a done parent\'s nested rows with the done toggle', async () => {
+    const { repo, id } = await withItems();
+    const child = await repo.addItem(id, 'fruit');
+    await repo.addItem(child, 'apple');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+    await screen.findByDisplayValue('apple');
+
+    // Done cascades: the parent and everything under it leave the default view together.
+    fireEvent.click(screen.getAllByLabelText('check item')[0]);
+    await waitFor(() => expect(screen.queryByDisplayValue('apple')).toBeNull());
+
+    runCommand('toggle-done');
+    await waitFor(() => expect(screen.getByDisplayValue('apple')).toBeTruthy());
+  });
+
+  it('keeps the container path below the items of a note that has both', async () => {
+    const { repo, id } = await withItems();
+    const child = await repo.addItem(id, 'fruit');
+    await repo.addItem(child, 'apple');
+    renderWithRepo(() => <NoteView id={child} />, repo);
+    await screen.findByDisplayValue('apple');
+    await screen.findByRole('button', { name: 'Work' });
+
+    const list = document.querySelector('.items')!;
+    const path = document.querySelector('.container-path')!;
+    // The `in X` line follows the item list, not the editor above it, and is the page's own footer.
+    expect(list.compareDocumentPosition(path) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(path.closest('.page-footer')?.parentElement?.classList.contains('page')).toBe(true);
+  });
+
   it('walks across item rows with the arrow keys and back to the editor', async () => {
     const { repo, id } = await withItems();
     await repo.addItem(id, 'one');

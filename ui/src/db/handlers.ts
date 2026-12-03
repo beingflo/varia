@@ -21,6 +21,7 @@ export function createHandlers(db: Db, kinds: readonly string[] = repo.KINDS): H
     versionPair: (noteId, versionId) => repo.versionPair(db, noteId, versionId),
     heads: (noteId) => repo.heads(db, noteId),
     items: (containerId, showDone) => repo.items(db, containerId, showDone),
+    itemTree: (containerId, showDone) => repo.itemTree(db, containerId, showDone),
     addItem: (containerId, text, itemId) => repo.addItem(db, containerId, text, itemId),
     toggleItem: (itemId) => repo.toggleItem(db, itemId),
     setItemText: (itemId, text) => repo.setItemText(db, itemId, text),

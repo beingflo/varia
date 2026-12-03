@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import History from '../components/History';
 import Editor, { type EditorApi } from '../editor/Editor';
 import { useRepo } from '../db/context';
@@ -38,6 +38,8 @@ export default function NoteView(props: {
   const [deleted, setDeleted] = createSignal(false);
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [items, setItems] = createSignal<Item[]>([]);
+  // The items of this note's items: the second level, shown inline under each parent (design/004).
+  const [nested, setNested] = createSignal<Item[]>([]);
   // Rows added optimistically on Enter: on screen at once, dropped when the write lands. They
   // carry the item's real id, so the reload replaces them without a flicker.
   const [local, setLocal] = createSignal<Item[]>([]);
@@ -78,8 +80,9 @@ export default function NoteView(props: {
   };
 
   const reloadItems = async (id: string) => {
-    const list = await repo.items(id, true);
-    setItems(list);
+    const tree = await repo.itemTree(id, true);
+    setItems(tree.items);
+    setNested(tree.children);
   };
 
   const load = async (id: string | undefined) => {
@@ -94,6 +97,7 @@ export default function NoteView(props: {
     setLocal([]);
     setEdits(new Map());
     setItems([]);
+    setNested([]);
     if (id && id === ownNote) {
       ownNote = undefined;
       return;
@@ -147,7 +151,7 @@ export default function NoteView(props: {
   // A search hit can open a container that is already on screen: the item still gets the focus.
   createEffect(() => {
     const target = props.focusItemId;
-    if (!target || !items().some((item) => item.id === target)) return;
+    if (!target || ![...allItems(), ...nested()].some((item) => item.id === target)) return;
     scrollToItem(target);
   });
 
@@ -321,7 +325,118 @@ export default function NoteView(props: {
     else focusEnd();
   };
   const rowText = (item: Item) => withoutTagLine(item.body).split('\n')[0];
-  const rowMore = (item: Item) => withoutTagLine(item.body).split('\n').length > 1 || item.child_count > 0;
+  const moreLines = (item: Item) => withoutTagLine(item.body).split('\n').length > 1;
+  // The second level, grouped by parent. `showDone` cascades: a hidden done child hides its rows too.
+  const childrenByParent = createMemo(() => {
+    const map = new Map<string, Item[]>();
+    for (const child of nested()) {
+      const key = child.container ?? '';
+      const list = map.get(key);
+      if (list) list.push(child);
+      else map.set(key, [child]);
+    }
+    return map;
+  });
+  const childRows = (item: Item) =>
+    (childrenByParent().get(item.id) ?? []).filter((child) => showDone() || child.done === 0);
+  // Display order, both levels flattened: ↑/↓ and the editor's ↓ seam walk this.
+  const flatVisible = () => visibleItems().flatMap((item) => [item, ...childRows(item)]);
+  // A row's trail: the deeper level keeps `▸` for its own children, the first level shows them inline.
+  const rowMarker = (item: Item, depth: number): string | undefined => {
+    if (depth >= 2) return item.child_count > 0 ? '▸' : moreLines(item) ? '…' : undefined;
+    if (item.child_count > 0 && childRows(item).length === 0) return '▸';
+    return moreLines(item) ? '…' : undefined;
+  };
+
+  // A modified click on a child jumps to it in a new tab; the app itself is one page.
+  const openInNewTab = (id: string) => {
+    window.open(`${import.meta.env.BASE_URL}note/${id}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const itemRow = (item: Item, depth: number) => (
+    <div
+      class="item-row"
+      onMouseDown={(e) => {
+        if (e.button !== 0 || !(e.metaKey || e.ctrlKey)) return;
+        // The checkbox and buttons keep their own click; anywhere else is a jump to the child.
+        if ((e.target as HTMLElement).closest('button, input[type="checkbox"]')) return;
+        e.preventDefault();
+        openInNewTab(item.id);
+      }}
+    >
+      <input
+        type="checkbox"
+        class="item-check"
+        aria-label={item.done ? 'uncheck item' : 'check item'}
+        checked={item.done === 1}
+        onChange={() => void toggle(item.id)}
+      />
+      <input
+        class="item-text"
+        data-item={item.id}
+        aria-label={rowText(item) || 'empty item'}
+        value={edits().get(item.id) ?? rowText(item)}
+        ref={(el) => inputs.set(item.id, el)}
+        onInput={(e) => setEdits((current) => new Map(current).set(item.id, e.currentTarget.value))}
+        onBlur={() => void commitItem(item.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            void commitItem(item.id).then(() => props.onOpen?.(item.id));
+            return;
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            // Moving focus now, inside the key event, keeps the iOS keyboard up; the row's blur is
+            // what commits it.
+            focusAdd();
+          } else if (e.key === 'Backspace' && !(edits().get(item.id) ?? rowText(item))) {
+            e.preventDefault();
+            void remove(item.id);
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            // The seam is one page: arrows walk the rows, then out to the add field or the editor.
+            e.preventDefault();
+            const list = flatVisible();
+            const at = list.findIndex((row) => row.id === item.id);
+            if (e.key === 'ArrowDown') {
+              if (at >= 0 && at + 1 < list.length) focusRow(inputs.get(list[at + 1].id));
+              else addInput?.focus();
+            } else if (at > 0) {
+              focusRow(inputs.get(list[at - 1].id));
+            } else {
+              focusEnd();
+            }
+          }
+        }}
+      />
+      <Show when={rowMarker(item, depth)}>
+        {(mark) => (
+          <span class="item-more" aria-hidden="true">
+            {mark()}
+          </span>
+        )}
+      </Show>
+      <button
+        type="button"
+        class="item-open"
+        aria-label="open item as a note"
+        title="open item (⌘↵)"
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey) {
+            e.preventDefault();
+            openInNewTab(item.id);
+            return;
+          }
+          void commitItem(item.id).then(() => props.onOpen?.(item.id));
+        }}
+      >
+        ↗
+      </button>
+      <button type="button" class="item-remove" aria-label="delete item" onClick={() => void remove(item.id)}>
+        ×
+      </button>
+    </div>
+  );
 
   const editorBox = (
     <>
@@ -338,7 +453,7 @@ export default function NoteView(props: {
         onBlur={() => void flush()}
         onSlashTodo={() => void activateItems()}
         onDownFromEnd={() => {
-          const first = visibleItems()[0];
+          const first = flatVisible()[0];
           if (first) inputs.get(first.id)?.focus();
         }}
         onReady={(api) => {
@@ -356,82 +471,19 @@ export default function NoteView(props: {
         </p>
       </Show>
 
-      <Show when={!props.embedded && container()}>
-        <p class="muted small container-path">
-          in{' '}
-          <button type="button" class="link" onClick={() => props.onOpen?.(container()!)}>
-            {containerTitle() || 'container'}
-          </button>
-        </p>
-      </Show>
-
       <Show when={itemsVisible()}>
         <ul class="items">
           <For each={visibleItems()}>
             {(item) => (
               <li class={item.done ? 'done' : ''}>
-                <input
-                  type="checkbox"
-                  class="item-check"
-                  aria-label={item.done ? 'uncheck item' : 'check item'}
-                  checked={item.done === 1}
-                  onChange={() => void toggle(item.id)}
-                />
-                <input
-                  class="item-text"
-                  data-item={item.id}
-                  aria-label={rowText(item) || 'empty item'}
-                  value={edits().get(item.id) ?? rowText(item)}
-                  ref={(el) => inputs.set(item.id, el)}
-                  onInput={(e) => setEdits((current) => new Map(current).set(item.id, e.currentTarget.value))}
-                  onBlur={() => void commitItem(item.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                      e.preventDefault();
-                      void commitItem(item.id).then(() => props.onOpen?.(item.id));
-                      return;
-                    }
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      // Moving focus now, inside the key event, keeps the iOS keyboard up; the
-                      // row's blur is what commits it.
-                      focusAdd();
-                    } else if (e.key === 'Backspace' && !(edits().get(item.id) ?? rowText(item))) {
-                      e.preventDefault();
-                      void remove(item.id);
-                    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                      // The seam is one page: arrows walk the rows, then out to the add field or the editor.
-                      e.preventDefault();
-                      const list = visibleItems();
-                      const at = list.findIndex((row) => row.id === item.id);
-                      if (e.key === 'ArrowDown') {
-                        if (at >= 0 && at + 1 < list.length) focusRow(inputs.get(list[at + 1].id));
-                        else addInput?.focus();
-                      } else if (at > 0) {
-                        focusRow(inputs.get(list[at - 1].id));
-                      } else {
-                        focusEnd();
-                      }
-                    }
-                  }}
-                />
-                <Show when={rowMore(item)}>
-                  <span class="item-more" aria-hidden="true">
-                    {item.child_count > 0 ? '▸' : '…'}
-                  </span>
+                {itemRow(item, 1)}
+                <Show when={childRows(item).length > 0}>
+                  <ul class="items nested">
+                    <For each={childRows(item)}>
+                      {(child) => <li class={child.done ? 'done' : ''}>{itemRow(child, 2)}</li>}
+                    </For>
+                  </ul>
                 </Show>
-                <button
-                  type="button"
-                  class="item-open"
-                  aria-label="open item as a note"
-                  title="open item (⌘↵)"
-                  onClick={() => void commitItem(item.id).then(() => props.onOpen?.(item.id))}
-                >
-                  ↗
-                </button>
-                <button type="button" class="item-remove" aria-label="delete item" onClick={() => void remove(item.id)}>
-                  ×
-                </button>
               </li>
             )}
           </For>
@@ -465,6 +517,18 @@ export default function NoteView(props: {
         <History noteId={noteId()!} onClose={() => setHistoryOpen(false)} />
       </Show>
       </div>
+
+      {/* The note's parent is the page's footer, not part of the list. */}
+      <Show when={!props.embedded && container()}>
+        <div class="page-footer">
+          <p class="muted small container-path">
+            in{' '}
+            <button type="button" class="link" onClick={() => props.onOpen?.(container()!)}>
+              {containerTitle() || 'container'}
+            </button>
+          </p>
+        </div>
+      </Show>
     </>
   );
 

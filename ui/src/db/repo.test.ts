@@ -248,6 +248,21 @@ describe('items', () => {
     snapshot(db, 'earlier', 'earlier', 3, { in: list });
     expect(repo.items(db, list, true).map((i) => i.id)).toEqual(['earlier', 'later']);
   });
+
+  it('reads two levels in one call, each with its own child count', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const child = repo.addItem(db, list, 'fruit');
+    const grand = repo.addItem(db, child, 'apple');
+    repo.addItem(db, grand, 'fuji');
+
+    const tree = repo.itemTree(db, list, true);
+    expect(tree.items.map((i) => i.body)).toEqual(['fruit']);
+    expect(tree.children.map((i) => i.body)).toEqual(['apple']);
+    expect(tree.items[0].child_count).toBe(1);
+    // The grandchild has a child of its own, which the inline view marks but does not open.
+    expect(tree.children[0].child_count).toBe(1);
+  });
 });
 
 describe('inherited state down the container chain', () => {

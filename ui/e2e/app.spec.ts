@@ -507,6 +507,24 @@ test('opens an item as a full note and walks back to its container', async ({ pa
   await expect(page.getByLabel('buy milk', { exact: true })).toBeVisible();
 });
 
+test('cmd+click on an item opens it in a new tab', async ({ page, context }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'work', ['buy milk']);
+  const row = page.getByLabel('buy milk', { exact: true });
+  const itemId = await row.getAttribute('data-item');
+
+  const [popup] = await Promise.all([
+    context.waitForEvent('page'),
+    row.click({ modifiers: ['Control'] }),
+  ]);
+  await popup.waitForURL(`**/note/${itemId}`);
+  expect(new URL(popup.url()).pathname).toBe(`/note/${itemId}`);
+  // The app itself stayed put: the row is still on this page.
+  await expect(row).toBeVisible();
+  await popup.close();
+});
+
 test('shows a multi-line item as its first line with a marker', async ({ page }) => {
   await page.goto('/');
   await ready(page);
@@ -519,6 +537,47 @@ test('shows a multi-line item as its first line with a marker', async ({ page })
 
   await expect(page.getByLabel('first line', { exact: true })).toBeVisible();
   await expect(page.getByText('…')).toBeVisible();
+});
+
+test("shows a child note's items inline, two levels deep", async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await listWith(page, 'Groceries', ['fruit']);
+
+  // Open the child as its own note, give it an item, then walk back to the parent.
+  await page.getByLabel('open item as a note').click();
+  await expectBody(page, 'fruit');
+  await page.keyboard.press(`${MOD}+Shift+E`);
+  const add = page.getByLabel('new item');
+  await add.fill('apple');
+  await add.press('Enter');
+  await expect(page.getByLabel('apple', { exact: true })).toBeVisible();
+
+  // The `in Groceries` footer sits at the page bottom, not right under the item list.
+  const footer = page.locator('.container-path');
+  await expect(footer).toContainText('Groceries');
+  const fromBottom = await page.evaluate(() => {
+    const rect = document.querySelector('.container-path')!.getBoundingClientRect();
+    return window.innerHeight - rect.bottom;
+  });
+  expect(fromBottom).toBeLessThan(80);
+
+  await page.locator('.container-path button').click();
+  await expectBody(page, 'Groceries');
+
+  // The grandchild is rendered inline under its parent, not behind the marker.
+  await expect(page.getByLabel('apple', { exact: true })).toBeVisible();
+  await expect(page.locator('.items.nested .item-row')).toHaveCount(1);
+
+  // Hover scopes to the row: the grandchild lights its own buttons, not the parent's.
+  const grandRow = page.locator('.items.nested .item-row');
+  await page.getByLabel('apple', { exact: true }).hover();
+  await expect(grandRow.locator('.item-open')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.items:not(.nested) > li > .item-row').first().locator('.item-open')).toHaveCSS('opacity', '0');
+
+  // It is an ordinary row: checking it off writes and leaves the default view.
+  await grandRow.getByLabel('check item').click();
+  await expect(page.getByLabel('apple', { exact: true })).toHaveCount(0);
 });
 
 test('archives a list, its items inherit done, and the done stream lists them', async ({ page }) => {

@@ -544,12 +544,33 @@ export function countNotes(db: Db, filter: NoteFilter = {}): number {
  * id last), never a manual position. `showDone` includes items carrying done.
  */
 export function items(db: Db, containerId: string, showDone = false): (Note & { child_count: number })[] {
+  return itemsIn(db, [containerId], showDone);
+}
+
+/** Live items in any of `ids`, each with its direct child count, ordered by container then creation. */
+function itemsIn(db: Db, ids: string[], showDone: boolean): (Note & { child_count: number })[] {
+  if (!ids.length) return [];
+  const holes = ids.map(() => '?').join(',');
   return db.all<Note & { child_count: number }>(
     `SELECT n.*, (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0) AS child_count
-       FROM note n WHERE n.container = ? AND n.deleted = 0 ${showDone ? '' : 'AND n.done = 0'}
-     ORDER BY n.created_lamport, n.created_device, n.id`,
-    [containerId],
+       FROM note n WHERE n.container IN (${holes}) AND n.deleted = 0 ${showDone ? '' : 'AND n.done = 0'}
+     ORDER BY n.container, n.created_lamport, n.created_device, n.id`,
+    ids,
   );
+}
+
+/**
+ * A note's item tree, two levels deep (design/004): its items and their items. The view renders
+ * both inline; a grandchild with children of its own keeps its marker. One read, not one per parent.
+ */
+export function itemTree(
+  db: Db,
+  containerId: string,
+  showDone = false,
+): { items: (Note & { child_count: number })[]; children: (Note & { child_count: number })[] } {
+  const direct = itemsIn(db, [containerId], showDone);
+  const parents = direct.filter((item) => item.child_count > 0).map((item) => item.id);
+  return { items: direct, children: itemsIn(db, parents, showDone) };
 }
 
 export function versions(db: Db, noteId: string): VersionMeta[] {

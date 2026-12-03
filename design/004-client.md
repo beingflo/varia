@@ -151,11 +151,13 @@ behaviour differs between the two.
 ### Items
 
 The note view is one page: the editor on top, the item rows below it, and the seam behaves as one —
-↓ on the last text line moves to the first item, ↑/↓ then walk the rows, ↑ from the first row returns
-to the editor and ↓ past the last lands in the add field. A row is a
-plain input and a checkbox, never one CodeMirror per row. It shows the item's body without its tag
-line; a body with more lines, or one that has items of its own, shows its first line and a marker.
-The row edits only that first line, so an inline edit cannot truncate a multi-line item.
+↓ on the last text line moves to the first item, ↑/↓ then walk the rows (flattened across both
+levels), ↑ from the first row returns to the editor and ↓ past the last lands in the add field. A
+row is a plain input and a checkbox, never one CodeMirror per row. It shows the item's body without
+its tag line; a body with more lines shows `…`, and the view shows two levels inline: an item's items
+are indented under it, and only a second-level item with items of its own keeps a `▸` marker (deeper
+nesting is not drawn). The row edits only that first line, so an inline edit cannot truncate a
+multi-line item.
 
 - **Adding.** ⌘⇧E reveals and focuses the add row; `/todo` + Enter on a line starting with `/todo`
   removes that line and does the same. Both need a note with text: in a blank note they show a hint
@@ -167,8 +169,9 @@ The row edits only that first line, so an inline edit cannot truncate a multi-li
   `done` button on a touch screen), not a stored "section on" state.
 - The checkbox toggles `#done`; the delete button adds `#deleted`; both are one item version. A
   subtle button, and `⌘/Ctrl+Enter`, open the item as a full note, which shows a path back to its
-  container.
-- Items are ordered by creation; this build has no indent and no manual order.
+  container; a `⌘/Ctrl`-click on the row opens that note in a new tab instead.
+- Items are ordered by creation; the inline indent is presentation only — there is no manual order
+  or indent field.
 
 What is being typed lives in state (`edits`: row id → text), not only in the input, and every write
 is followed by a read. So a row can be rebuilt — a remote op, a reload — without losing a keystroke,
