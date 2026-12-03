@@ -119,6 +119,16 @@ describe('App', () => {
     await waitFor(() => expect(location.search).toBe(''));
   });
 
+  it('opens a new note for an empty ?q= bookmark, not the search', async () => {
+    history.replaceState({}, '', '/?q=');
+    renderWithRepo(() => <App />, testRepo());
+
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
+    expect(screen.queryByLabelText('search notes')).toBeNull();
+    // The empty param is still dropped, so a reload stays on the note.
+    await waitFor(() => expect(location.search).toBe(''));
+  });
+
   it('opens help and settings with the help command, settings on the sync tab', async () => {
     renderWithRepo(() => <App />, testRepo());
 

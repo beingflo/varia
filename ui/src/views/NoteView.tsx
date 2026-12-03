@@ -66,12 +66,13 @@ export default function NoteView(props: {
     el.scrollIntoView?.({ block: 'nearest' });
     el.setSelectionRange(el.value.length, el.value.length);
   };
-  const focusAdd = () =>
-    requestAnimationFrame(() => {
-      addInput?.focus({ preventScroll: true });
-      // `end` plus the CSS scroll margin lands the row with room under it, not at the edge.
-      addInput?.scrollIntoView?.({ block: 'end' });
-    });
+  // iOS only keeps the keyboard for a focus() inside the event that asked for it, so the focus is
+  // synchronous and only the scroll waits for layout.
+  const focusAdd = () => {
+    addInput?.focus({ preventScroll: true });
+    // `end` plus the CSS scroll margin lands the row with room under it, not at the edge.
+    requestAnimationFrame(() => addInput?.scrollIntoView?.({ block: 'end' }));
+  };
   const takeFocus = () => {
     if (!props.embedded) focusEnd();
   };
@@ -384,7 +385,9 @@ export default function NoteView(props: {
                     }
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      void commitItem(item.id).then(() => focusAdd());
+                      // Moving focus now, inside the key event, keeps the iOS keyboard up; the
+                      // row's blur is what commits it.
+                      focusAdd();
                     } else if (e.key === 'Backspace' && !(edits().get(item.id) ?? rowText(item))) {
                       e.preventDefault();
                       void remove(item.id);
@@ -432,6 +435,7 @@ export default function NoteView(props: {
             class="add"
             aria-label="new item"
             placeholder="new item"
+            enterkeyhint="next"
             value={addText()}
             onInput={(e) => setAddText(e.currentTarget.value)}
             onBlur={() => void flush()}

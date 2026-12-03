@@ -207,6 +207,21 @@ describe('item section', () => {
     fireEvent.keyDown(add, { key: 'Enter' });
     await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk']));
     await waitFor(() => expect(screen.getByDisplayValue('milk')).toBeTruthy());
+    expect(document.activeElement).toBe(add); // the caret stays for the next item
+  });
+
+  it('Enter on a row commits it and moves the caret to the add row', async () => {
+    const { repo, id } = await withItems();
+    await repo.addItem(id, 'milk');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+    const row = await screen.findByDisplayValue('milk');
+    const add = screen.getByLabelText('new item');
+
+    row.focus();
+    fireEvent.input(row, { target: { value: 'milk 2' } });
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(document.activeElement).toBe(add);
+    await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));
   });
 
   it('writes nothing for an empty add row', async () => {

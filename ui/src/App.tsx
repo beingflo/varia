@@ -47,8 +47,10 @@ export default function App(props: { firstRun?: boolean }) {
   // Deep links are paths (/note/<id>): the host must serve index.html for them (an spa fallback).
   const linkedId = location.pathname.match(/\/note\/([\w-]+)/)?.[1] ?? null;
   const linkedTag = location.pathname.match(/\/tag\/([^/?#]+)/)?.[1] ?? null;
-  // A quick-search bookmark (`?q=bla`) opens the palette on the term instead of a note.
-  const quickQuery = new URLSearchParams(location.search).get("q");
+  // A quick-search bookmark (`?q=bla`) opens the palette on the term instead of a note. An empty
+  // `?q=` is a bookmark to a fresh note, not a search, but the param is still dropped from the url.
+  const quickParam = new URLSearchParams(location.search).get("q");
+  const quickQuery = quickParam || null;
   const engine = createEngine({ repo, store: idbAccount });
   const [open, setOpen] = createSignal<Open>({ kind: "note" });
   const [helpOpen, setHelpOpen] = createSignal(false);
@@ -116,7 +118,7 @@ export default function App(props: { firstRun?: boolean }) {
     void (async () => {
       // The bookmark's query is read once, then dropped from the url so a reload or Back does
       // not reopen the palette over whatever the user moved on to.
-      if (quickQuery !== null) {
+      if (quickParam !== null) {
         const url = new URL(location.href);
         url.searchParams.delete("q");
         history.replaceState(null, "", url);
