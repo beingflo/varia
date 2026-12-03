@@ -165,7 +165,7 @@ describe('guarantees', () => {
     expect((await repoB.getNote(id))?.body).toBe('written after the step');
   });
 
-  it('one op that cannot open is skipped, not fatal: the sync continues', async () => {
+  it('a bad remote op is quarantined until a repair applies it', async () => {
     const server = auditServer();
     const { key } = await freshAccount('t');
     const repoA = testRepo('a');
@@ -173,18 +173,27 @@ describe('guarantees', () => {
     const healthy = await repoA.createNote('must still arrive');
     await syncNow({ repo: repoA, key, token: 't', transport: server.transport });
 
-    // A single damaged blob on the server (bad disk, bad backup): it cannot be opened, so that
-    // one note is lost. That must cost the one note — never the whole sync.
-    server.logOf('t').stored.find((op) => op.note_id === broken)!.ciphertext = 'AAAAAAAA';
+    const wire = server.logOf('t').stored.find((op) => op.note_id === broken)!;
+    const intact = wire.ciphertext;
+    wire.ciphertext = 'AAAAAAAA';
 
     const repoB = testRepo('b');
     const result = await syncNow({ repo: repoB, key, token: 't', transport: server.transport });
     expect(result.skipped).toBe(1);
     expect((await repoB.getNote(healthy))?.body).toBe('must still arrive');
     expect(await repoB.getNote(broken)).toBeUndefined();
-    // And it stays healthy on every later sync.
-    const again = await syncNow({ repo: repoB, key, token: 't', transport: server.transport });
-    expect(again.pulled).toBe(0);
+    expect(await repoB.skippedOps()).toBe(1);
+    await expect(repoB.exportOps()).rejects.toThrow('sync is incomplete');
+
+    // Later polls do not hide the failure. Repairing the server and re-pulling clears it.
+    await syncNow({ repo: repoB, key, token: 't', transport: server.transport });
+    expect(await repoB.skippedOps()).toBe(1);
+    wire.ciphertext = intact;
+    await repoB.resetCursor(await accountTag('t'));
+    await syncNow({ repo: repoB, key, token: 't', transport: server.transport });
+    expect(await repoB.skippedOps()).toBe(0);
+    expect(await repoB.getNote(broken)).toBeDefined();
+    expect(await repoB.exportOps()).toHaveLength(2);
   });
 
   it('a client upgrade heals a skipped kind by itself: no re-pull button needed', async () => {
@@ -202,11 +211,13 @@ describe('guarantees', () => {
     await syncNow({ repo: older, key: x.key, token: x.token, transport: server.transport });
     expect((await older.getNote(note))?.body).toBe(body);
     expect(db.get('SELECT 1 FROM op WHERE kind = ?', ['note_delta'])).toBeUndefined();
+    expect(await older.skippedOps()).toBe(1);
 
     // The upgraded client on the same database: its first sync re-pulls from zero on its own.
     const upgraded = repoOf(db);
     await syncNow({ repo: upgraded, key: x.key, token: x.token, transport: server.transport });
     expect((await upgraded.getNote(note))?.body).toBe(`${body}tail`);
+    expect(await upgraded.skippedOps()).toBe(0);
     expect(server.calls.at(-1)).toMatchObject({ cursor: 0 });
 
     // And never again: the stamp now matches, later syncs continue from the cursor.

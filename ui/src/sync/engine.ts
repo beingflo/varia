@@ -16,6 +16,8 @@ export type SyncStatus = {
   cap: number;
   /** Changes over the wire limit: they stay pending and are shown, never dropped silently. */
   oversized: number;
+  /** Remote ops kept in quarantine: sync and export are incomplete until a repair applies them. */
+  skipped: number;
   error: string;
 };
 
@@ -38,7 +40,7 @@ export function createEngine(options: {
   const endpoint = () => `${typeof location === 'undefined' ? '' : location.origin}${base}`;
   const transport = options.transport ?? httpTransport(base);
   const [status, setStatus] = createSignal<SyncStatus>({
-    state: 'off', pending: 0, last: 0, usage: 0, cap: 0, oversized: 0, error: '',
+    state: 'off', pending: 0, last: 0, usage: 0, cap: 0, oversized: 0, skipped: 0, error: '',
   });
   const [enrolled, setEnrolled] = createSignal(false);
   /** The backend token, for the panel to show. The key is never held after signup. */
@@ -86,7 +88,7 @@ export function createEngine(options: {
           account = undefined;
           setAccountToken('');
           setEnrolled(false);
-          patch({ state: 'off', last: 0, pending: 0, oversized: 0, error: '' });
+          patch({ state: 'off', last: 0, pending: 0, oversized: 0, skipped: 0, error: '' });
           return; // this tab stops syncing the abandoned account
         } else {
           return;
@@ -99,6 +101,7 @@ export function createEngine(options: {
         await flushAll(true); // saved edits become ops before they are pushed, half-typed ones wait
         const result = await syncNow({ repo, key: account!.key, token: account!.token, transport });
         const pending = await pendingCount();
+        const skipped = await repo.skippedOps();
         patch({
           state: 'idle',
           last: Date.now(),
@@ -106,6 +109,7 @@ export function createEngine(options: {
           cap: result.cap,
           pending,
           oversized: result.oversized,
+          skipped,
           error: '',
         });
         // A backlog larger than one round drains by chaining runs; the rate limiter paces it.
@@ -216,7 +220,7 @@ export function createEngine(options: {
     account = undefined;
     setAccountToken('');
     setEnrolled(false);
-    patch({ state: 'off', last: 0, pending: 0, oversized: 0, error: '' });
+    patch({ state: 'off', last: 0, pending: 0, oversized: 0, skipped: 0, error: '' });
     stop();
   }
 

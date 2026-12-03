@@ -140,7 +140,7 @@ describe('note deltas across sync', () => {
     const restored = parseAccountFile(JSON.stringify(file));
     const fresh = testRepo('z');
     const result = await fresh.importAccount(restored);
-    expect(result.skipped).toBe(0);
+    expect(result.applied).toBe(restored.length);
     expect((await fresh.getNote(note))?.body).toBe(body);
     expect(await fresh.versions(note)).toHaveLength(7);
   });

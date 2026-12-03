@@ -282,7 +282,7 @@ describe('note_delta export/import', () => {
     const log = repo.exportOps(source);
     expect(log.some((op) => op.kind === 'note_delta')).toBe(true);
     const result = repo.importAccount(target, log);
-    expect(result.skipped).toBe(0);
+    expect(result.applied).toBe(log.length);
     expect(repo.getNote(target, note)!.body).toBe(body);
     expect(repo.versions(target, note)).toHaveLength(3);
   });

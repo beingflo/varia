@@ -123,6 +123,26 @@ describe('sync engine', () => {
     expect((await receiver.getNote(id))?.body).toBe('# moved\nacross devices');
   });
 
+  it('keeps sync visibly incomplete while a remote op is quarantined', async () => {
+    const { account } = await accountFor();
+    const store = memoryStore();
+    store.current = account;
+    const repo = testRepo('device-a');
+    const transport: Transport = async () => ({
+      ops: [{ id: 'bad', device: 'x', kind: 'note_snapshot', note_id: 'n', created: 1, ciphertext: 'AAAAAAAA', server_seq: 1 }],
+      cursor: 1,
+      head: 1,
+      more: false,
+      usage_bytes: 6,
+      cap_bytes: 500,
+    });
+    const engine = createEngine({ repo, store, transport });
+
+    await engine.run('test');
+    expect(engine.status()).toMatchObject({ state: 'idle', skipped: 1 });
+    expect(await repo.skippedOps()).toBe(1);
+  });
+
   it('reports a failure without losing the outbox', async () => {
     const { token, keyText } = await accountFor();
     const repo = testRepo('device-a');

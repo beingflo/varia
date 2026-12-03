@@ -10,7 +10,7 @@ import ImportAccount from './ImportAccount';
 const restores: (() => void)[] = [];
 afterEach(() => restores.splice(0).forEach((fn) => fn()));
 
-const empty = (): SyncStatus => ({ state: 'off', pending: 0, last: 0, usage: 0, cap: 0, oversized: 0, error: '' });
+const empty = (): SyncStatus => ({ state: 'off', pending: 0, last: 0, usage: 0, cap: 0, oversized: 0, skipped: 0, error: '' });
 
 const fakeEngine = (enrolled = false, token = '') =>
   ({ status: () => empty(), enrolled: () => enrolled, token: () => token }) as unknown as Engine;

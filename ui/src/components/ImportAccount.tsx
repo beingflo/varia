@@ -48,17 +48,13 @@ export default function ImportAccount() {
     try {
       let applied = 0;
       let merged = 0;
-      let skipped = 0;
       for (let at = 0; at < list.length; at += CHUNK) {
         const result = await repo.importAccount(list.slice(at, at + CHUNK));
         applied += result.applied;
         merged += result.merged;
-        skipped += result.skipped;
         setProgress(Math.min(at + CHUNK, list.length));
       }
-      const parts = [`${applied} applied`, `${merged} already present`];
-      if (skipped) parts.push(`${skipped} skipped`);
-      setDone(parts.join(' · '));
+      setDone(`${applied} applied · ${merged} already present`);
       // A restore changes every materialised table; reload so no open view or the sync dot stays stale.
       setTimeout(() => location.reload(), 1200);
     } catch (err) {

@@ -30,8 +30,9 @@ and a wall-clock `created` (display only).
   version that changes `in` moves the note (no interface writes one yet, but every reader follows it).
 - **One op per action.** Create, edit, check off, delete and restore each write one version. An item
   op is roughly the item text plus four ids.
-- **Unknown fields are ignored.** A kind a client does not know is skipped, not an error, and
-  deliberately not stored: the pull cursor still advances, so an old client keeps syncing.
+- **Unknown fields are ignored.** A kind a client does not know is not applied or admitted to the
+  authoritative op log: its raw wire op is quarantined and the pull cursor advances, so an old
+  client keeps syncing and an upgrade can repair it.
 
 `note_snapshot` carries a whole compressed body and `parent_version_id` points at the version it was
 written from. `note_delta` carries an edit against its parent's stored body instead of the whole
@@ -75,6 +76,7 @@ The log: every op this device wrote or pulled (doubles as the push outbox):
 
 ```
 op(id, device, kind, note_id, payload, lamport, created, pushed)  -- PK(id), pushed = queued
+skipped_op(account, id, wire)      -- raw remote op awaiting a successful repair, PK(account, id)
 meta(cursor, cursor_account, kinds) -- pull position, valid only for the account it was pulled
                                      -- under, and the client's op kinds (the repair trigger)
 sync_state(device, server_cursor, last_sync_at)
@@ -98,16 +100,18 @@ head is the unit of last-writer-wins.
 `op` is the account's log as this device knows it: a local change appends to it, a pulled op is
 stored in it too (`pushed = 1`, since the account already holds it) in the same transaction that
 applies it. There is no separate "applied" marker — an op that is in the log has been applied, and
-one that could not be applied is deliberately left out so a repair retries it. The log is what lets
-an account switch carry the *history* to a new account: `resetSync` sets `pushed = 0` for all of it
+one that could not be applied is deliberately left out so a repair retries it; its raw wire op stays
+in `skipped_op` until that repair succeeds. The log is what lets an account switch carry the *history*
+to a new account: `resetSync` sets `pushed = 0` for all of it and drops the old account's quarantine,
 and the next sync pushes the whole log (`003-sync.md`).
 
 Every change therefore writes the op and updates the materialised rows in one transaction. Nothing
 in the materialised tables is authoritative: it can be dropped and rebuilt from the log.
 
-**The schema is declared once, from scratch.** The project has no real users yet, so there are no
-migration steps: an incompatible shape change means wiping local storage. `migration1` and the
-steps that followed it no longer exist.
+**The schema migrates in place.** `PRAGMA user_version` is 2. Version 1 is the original shape;
+version 2 adds `skipped_op`. Each migration is transactional and preserves the op log. A database
+from a newer client is refused without modification. The op log remains authoritative, so future
+projection changes can rebuild materialised tables rather than rewrite note history.
 
 ### Tags
 

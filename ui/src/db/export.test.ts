@@ -17,7 +17,7 @@ describe('account export and import', () => {
 
     const b = testRepo('dev-b');
     const result = await b.importAccount(ops);
-    expect(result).toEqual({ applied: ops.length, merged: 0, skipped: 0 });
+    expect(result).toEqual({ applied: ops.length, merged: 0 });
 
     const titles = (await b.listNotes()).map((n) => n.title).sort();
     expect(titles).toEqual(['Lab', 'Work']);
@@ -35,15 +35,15 @@ describe('account export and import', () => {
     const b = testRepo('dev-b');
     await b.importAccount(ops);
     const again = await b.importAccount(ops);
-    expect(again).toEqual({ applied: 0, merged: ops.length, skipped: 0 });
+    expect(again).toEqual({ applied: 0, merged: ops.length });
     expect(await b.listNotes()).toHaveLength(1);
   });
 
-  it('skips a kind this client does not know, and counts it', async () => {
+  it('refuses a newer op kind instead of silently dropping it', async () => {
     const b = testRepo('dev-b');
     const future: Op = { id: 'f1', device: 'd', kind: 'future' as OpKind, note_id: 'n', lamport: 1, created: 1, payload: {} };
-    expect(await b.importAccount([future])).toEqual({ applied: 0, merged: 0, skipped: 1 });
-    expect(await b.listNotes()).toHaveLength(0);
+    await expect(b.importAccount([future])).rejects.toThrow('needs a newer Varia');
+    expect(await b.exportOps()).toHaveLength(0);
   });
 
   it('exports live top-level notes with their items, and leaves deleted ones out', async () => {

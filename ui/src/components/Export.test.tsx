@@ -9,7 +9,7 @@ import Export from './Export';
 
 vi.mock('../lib/download', () => ({ download: vi.fn() }));
 
-const empty = (): SyncStatus => ({ state: 'off', pending: 0, last: 0, usage: 0, cap: 0, oversized: 0, error: '' });
+const empty = (): SyncStatus => ({ state: 'off', pending: 0, last: 0, usage: 0, cap: 0, oversized: 0, skipped: 0, error: '' });
 
 const fakeEngine = (over: Partial<SyncStatus> = {}, enrolled = false) =>
   ({
@@ -51,6 +51,18 @@ describe('export tab', () => {
     const file = JSON.parse(data as string);
     expect(file.format).toBe('varia-account');
     expect(file.ops.length).toBeGreaterThan(0);
+  });
+
+  it('refuses an account export while remote ops are quarantined', async () => {
+    const repo = testRepo();
+    await repo.applyRemotePage([], 1, 'acct', [
+      { id: 'bad', device: 'd', kind: 'note_snapshot', note_id: 'n', created: 1, ciphertext: 'AAAA' },
+    ]);
+    open(repo, fakeEngine({ skipped: 1 }, true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'download account file' }));
+    expect(await screen.findByText(/sync is incomplete/)).toBeTruthy();
+    expect(download).not.toHaveBeenCalled();
   });
 
   it('warns that an unsynced account file is incomplete', async () => {

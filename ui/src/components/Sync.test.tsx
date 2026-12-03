@@ -23,6 +23,7 @@ function fakeEngine(overrides: Partial<Engine> = {}, initial: Partial<SyncStatus
     usage: 0,
     cap: 0,
     oversized: 0,
+    skipped: 0,
     error: '',
     ...initial,
   });

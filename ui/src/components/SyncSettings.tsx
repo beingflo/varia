@@ -160,6 +160,12 @@ export default function SyncSettings() {
       <Show when={usage()}>
         <p class="small">{usage()}</p>
       </Show>
+      <Show when={sync.status().skipped > 0}>
+        <p class="small warn">
+          {sync.status().skipped} remote op{sync.status().skipped === 1 ? '' : 's'} could not be applied. Sync and account
+          export are incomplete; re-pull the log after upgrading or repairing the account.
+        </p>
+      </Show>
       <Show when={sync.status().oversized > 0}>
         <p class="small">
           {sync.status().oversized} change{sync.status().oversized === 1 ? '' : 's'} too large to sync — split the note or item

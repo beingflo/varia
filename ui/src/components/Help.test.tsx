@@ -7,7 +7,7 @@ import type { Engine, SyncStatus } from '../sync/engine';
 import { renderWithRepo } from '../test-utils';
 import Help from './Help';
 
-const empty = (): SyncStatus => ({ state: 'off', pending: 0, last: 0, usage: 0, cap: 0, oversized: 0, error: '' });
+const empty = (): SyncStatus => ({ state: 'off', pending: 0, last: 0, usage: 0, cap: 0, oversized: 0, skipped: 0, error: '' });
 
 function fakeEngine(inital: Partial<SyncStatus> = {}) {
   const [status] = createSignal<SyncStatus>({ ...empty(), ...inital });

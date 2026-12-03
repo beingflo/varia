@@ -5,7 +5,7 @@ import { applyOps, deltaHash, writeDelta } from './delta';
 import { addTag, beats, removeTag, tagsOfLastLine, titleFromBody, withoutTagLine, type Stamp } from './ops';
 import type { DebugSearch, NoteFilter } from './api';
 import type {
-  Db, ExportNote, ImportedNote, Note, NoteSummary, Op, OpKind, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair,
+  Db, ExportNote, ImportedNote, Note, NoteSummary, Op, OpKind, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair, WireOp,
 } from './types';
 
 const stampOf = (op: { lamport: number; device: string }): Stamp => ({ l: op.lamport, d: op.device });
@@ -396,6 +396,7 @@ export function exportNotes(db: Db): ExportNote[] {
  * ahead of its parent — and it is what a restore replays; `lamport` does not order it.
  */
 export function exportOps(db: Db): Op[] {
+  if (skippedOps(db)) throw new Error('sync is incomplete: re-pull the log and resolve skipped ops before exporting');
   return db
     .all<{ id: string; device: string; kind: OpKind; note_id: string; payload: string; lamport: number; created: number }>(
       'SELECT id, device, kind, note_id, payload, lamport, created FROM op ORDER BY rowid',
@@ -406,34 +407,28 @@ export function exportOps(db: Db): Op[] {
 /**
  * Restores a log exported by `exportOps`. Idempotent: an op already in the log is merged, not
  * applied again. Imported ops are stored unpushed, so the whole restored history can be pushed into
- * a new account. A kind this client does not know, or an op that cannot apply, is skipped and
- * counted rather than allowed to stop the rest.
+ * a new account. A newer kind or an op that cannot apply aborts the batch rather than dropping it.
  */
 export function importAccount(
   db: Db,
   ops: Op[],
   kinds: readonly string[] = KINDS,
-): { applied: number; merged: number; skipped: number } {
+): { applied: number; merged: number } {
   return tx(db, () => {
+    const newer = ops.find((op) => !kinds.includes(op.kind));
+    if (newer) throw new Error(`operation ${newer.id} needs a newer Varia; nothing was imported from this batch`);
     let applied = 0;
     let merged = 0;
-    let skipped = 0;
     for (const op of ops) {
       if (db.get('SELECT 1 FROM op WHERE id = ?', [op.id])) {
         merged += 1;
-        continue;
-      }
-      if (!kinds.includes(op.kind)) {
-        skipped += 1;
         continue;
       }
       if (op.lamport > Number(meta(db, 'lamport') ?? '0')) setMetaValue(db, 'lamport', String(op.lamport));
       try {
         applyOp(db, op);
       } catch (err) {
-        console.warn('skipped an imported op that failed to apply', op.kind, op.note_id, err);
-        skipped += 1;
-        continue;
+        throw new Error(`operation ${op.id} could not be applied; the export is damaged or incomplete`, { cause: err });
       }
       db.run('INSERT INTO op(id, device, kind, note_id, payload, lamport, created, pushed) VALUES(?,?,?,?,?,?,?,0)', [
         op.id,
@@ -446,7 +441,7 @@ export function importAccount(
       ]);
       applied += 1;
     }
-    return { applied, merged, skipped };
+    return { applied, merged };
   });
 }
 
@@ -645,7 +640,7 @@ export function unpushed(db: Db, limit = 500): Op[] {
 // ---------------------------------------------------------------- debug reads
 
 /** Whitelisted, read-only: the debug overlay never gets arbitrary SQL. */
-const DEBUG_TABLES = ['note', 'version', 'tag', 'note_tag', 'op', 'sync_state', 'meta'] as const;
+const DEBUG_TABLES = ['note', 'version', 'tag', 'note_tag', 'op', 'skipped_op', 'sync_state', 'meta'] as const;
 
 const DEBUG_ORDER: Record<string, string> = {
   note: 'updated DESC',
@@ -739,6 +734,8 @@ export function syncCursor(db: Db, account: string, kinds?: readonly string[]): 
  */
 export function resetSync(db: Db): void {
   tx(db, () => {
+    // Quarantine belongs to the account being left; the applied local log is what moves accounts.
+    db.run('DELETE FROM skipped_op');
     db.run('UPDATE op SET pushed = 0');
     setMetaValue(db, 'cursor', '0');
     setMetaValue(db, 'cursor_account', '');
@@ -751,7 +748,7 @@ export function resetSync(db: Db): void {
  */
 export function purge(db: Db): void {
   tx(db, () => {
-    for (const table of ['version', 'note_tag', 'tag', 'op', 'sync_state', 'note']) {
+    for (const table of ['version', 'note_tag', 'tag', 'op', 'skipped_op', 'sync_state', 'note']) {
       db.run(`DELETE FROM ${table}`);
     }
     setMetaValue(db, 'cursor', '0');
@@ -776,14 +773,38 @@ export function applyRemotePage(
   cursor: number,
   account: string,
   kinds: readonly string[] = KINDS,
+  failed: WireOp[] = [],
+  received: WireOp[] = [],
 ): number {
   return tx(db, () => {
+    // A redelivery clears an earlier failure only when the op now decrypts and applies.
+    for (const wire of received) db.run('DELETE FROM skipped_op WHERE account = ? AND id = ?', [account, wire.id]);
+    const wires = new Map(received.map((wire) => [wire.id, wire]));
     let applied = 0;
-    for (const op of ops) if (applyRemoteOp(db, op, kinds)) applied += 1;
+    for (const op of ops) {
+      if (applyRemoteOp(db, op, kinds)) applied += 1;
+      else if (!db.get('SELECT 1 FROM op WHERE id = ?', [op.id]) && wires.has(op.id)) {
+        quarantine(db, account, wires.get(op.id)!);
+      }
+    }
+    for (const wire of failed) quarantine(db, account, wire);
     setMetaValue(db, 'cursor', String(Math.max(cursor, syncCursor(db, account))));
     setMetaValue(db, 'cursor_account', account);
     return applied;
   });
+}
+
+function quarantine(db: Db, account: string, wire: WireOp): void {
+  db.run('INSERT INTO skipped_op(account, id, wire) VALUES(?,?,?) ON CONFLICT(account,id) DO UPDATE SET wire = excluded.wire', [
+    account,
+    wire.id,
+    JSON.stringify(wire),
+  ]);
+}
+
+/** Persisted failures make “synced” and a full export conditional on no missing remote ops. */
+export function skippedOps(db: Db): number {
+  return db.get<{ n: number }>('SELECT count(*) AS n FROM skipped_op')?.n ?? 0;
 }
 
 export function markPushed(db: Db, ops: { id: string }[]): void {

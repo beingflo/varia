@@ -26,17 +26,14 @@ Two tabs share the database through the `opfs` VFS, so SQLite handles the lockin
 pings `BroadcastChannel` so other tabs re-read instead of showing stale notes — a notification, never
 a write path.
 
-## Known issue: writes landing on disk
+## Writes landing on disk
 
-The `opfs` VFS lands writes asynchronously, so a page that reloads or closes within tens of
-milliseconds of a write can lose that write, even though SQLite committed it and the row was already
-on screen. Measured on Firefox: a reload 0 ms after a save loses the write, 50 ms loses the last op,
-100 ms and beyond is safe. Chromium persists more eagerly and did not show it.
-
-Not the durability pragmas: `journal_mode=DELETE` and `synchronous=FULL` produce identical results,
-so it is the VFS write path, not commit syncing. What is not lost is anything the user did before
-that window, and commits are only made on blur, `⌘S` or leaving the view, so the exposure is the
-last edit rather than the last keystroke.
+The `opfs` VFS can acknowledge before its asynchronous writes settle. After every worker call that
+wrote, the worker closes and reopens the same database before answering the main thread. Closing is
+the VFS's durable barrier; the response that updates the editor, starts sync or enables export
+therefore cannot run ahead of the commit. Imports and pulled pages pay this once per transaction,
+not once per op. The browser suite reloads immediately after an acknowledged save in Chromium and
+Firefox, with no settle delay.
 
 ## Deep links
 
@@ -251,12 +248,14 @@ Two exports with different promises, on the same overlay's tabs.
 - **Account export** is the whole op log as a plaintext JSON envelope (`format`, `version`, `device`,
   `ops`), ordered by `rowid` — insertion order is the causal order, so a delta is never ahead of
   the body it extends. It reconstructs the account, because every materialized table is derived from the
-  log (`002-data-model.md`). It is plaintext (every note readable), which the tab says out loud. It
+  log (`002-data-model.md`). Export refuses while `skipped_op` is non-empty rather than silently
+  omitting remote history. It is plaintext (every note readable), which the tab says out loud. It
   carries no credentials: the key is never stored, so a restore still needs the token and key to sync.
 - **Import** merges by op id (idempotent), stores imported ops unpushed so a restored log can be
-  pushed into a new account, batches 2,000 ops per transaction, and skips unknown kinds with a
-  count. A restore reloads the page so no view or the sync dot stays stale. On a linked device it
-  asks first, since the restored log would be pushed to whatever account the device is linked to.
+  pushed into a new account, and batches 2,000 ops per transaction. An unknown kind or unapplicable
+  op aborts its batch instead of dropping data; upgrading and re-running is safe. A restore reloads
+  the page so no view or the sync dot stays stale. On a linked device it asks first, since the
+  restored log would be pushed to whatever account the device is linked to.
 - The fieldnotes one-off migration (`{notes:[…]}` JSON) lives on the import tab too; its old `⌘I`
   binding is gone. Import writes go through the op log like any other write, so sync carries them.
 

@@ -47,6 +47,25 @@ describe('database setup', () => {
     expect(repo.openDb(db)).toBe(repo.openDb(db));
     expect(repo.listNotes(db)).toEqual([]);
   });
+
+  it('migrates a populated v1 database without losing its op log', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'kept across migration');
+    const ops = repo.exportOps(db);
+    db.exec('DROP TABLE skipped_op; PRAGMA user_version = 1');
+
+    expect(repo.openDb(db)).toBe('dev-a');
+    expect(repo.getNote(db, id)?.body).toBe('kept across migration');
+    expect(repo.exportOps(db)).toEqual(ops);
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(2);
+  });
+
+  it('refuses a newer schema without modifying it', () => {
+    const db = fresh();
+    db.exec('PRAGMA user_version = 99');
+    expect(() => repo.openDb(db)).toThrow('newer than this Varia');
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(99);
+  });
 });
 
 describe('import', () => {

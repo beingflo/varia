@@ -30,6 +30,8 @@ async function writeNote(page: Page, text: string) {
   await page.keyboard.type(text);
   await press(page, 's');
   await expect.poll(() => bodyText(page), { timeout: 5000 }).toContain(text);
+  // A draft's URL changes only after saveBody (and its durability barrier) has returned.
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/note\//);
 }
 
 async function openSearch(page: Page) {
@@ -73,8 +75,7 @@ test('a note written offline survives a reload', async ({ page, context }) => {
   await context.setOffline(true);
 
   await writeNote(page, 'written offline');
-  // A save is asynchronous (design/004): let the op land before the reload, or the reload races it.
-  await page.waitForTimeout(300);
+  // No settle delay: the acknowledged save must already be durable.
   await page.reload();
   await ready(page);
   await openSearch(page);

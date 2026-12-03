@@ -13,6 +13,16 @@ export type ImportedNote = { createdAt: number; modifiedAt: number; body: string
 /** Every op writes one version of one note: a whole body, or a delta against its parent. */
 export type OpKind = 'note_snapshot' | 'note_delta';
 
+export type WireOp = {
+  id: string;
+  device: string;
+  kind: string;
+  note_id: string;
+  created: number;
+  /** JSON → gzip → AES-GCM, base64: opaque to the server and the quarantine. */
+  ciphertext: string;
+};
+
 export interface Op {
   device: string;
   /** Random per-op id: identity for dedupe, never a counter (guessing one must be infeasible). */

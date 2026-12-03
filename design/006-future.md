@@ -119,10 +119,3 @@ The rate limits and the 500 MB cap are first guesses; tune them against real syn
 
 A possible later addition to the note editor (the editor is behind one component, so it is a local
 change). CodeMirror was chosen partly with this in mind.
-
-## OPFS write durability
-
-The `opfs` VFS can lose the last write if the page reloads within tens of milliseconds of it. If it
-ever bites in practice, the fix is to flush at `pagehide` inside the worker — close and reopen the
-connection, or hold the unload for a settle delay. Not done: it costs a DB lifecycle change for a
-window no user hits on purpose, and it should be measured again against the real worker first.

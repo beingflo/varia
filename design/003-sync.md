@@ -107,9 +107,9 @@ and shows the enrolment code the one time it can exist, which is also why a lost
 account. `⌘/` opens help and sync settings: paste a code in the sync tab, or press Enter on the
 empty field to create an account and see the code for the first time.
 
-Unlinking is the one way out: it drops the token and the derived key from the device and rewinds the
-outbox — the whole stored log, pulled ops included — so the same local history can be pushed to a
-different account. The notes are never touched.
+Unlinking is the one way out: it drops the token and the derived key from the device, drops the old
+account's quarantine, and rewinds the outbox — the whole stored log, pulled ops included — so the
+same local history can be pushed to a different account. The notes are never touched.
 The old account's log stays on the server, unreadable without a key that device no longer holds.
 
 ## Implementation notes
@@ -124,11 +124,11 @@ The old account's log stays on the server, unreadable without a key that device 
   would skip both. Insert order is the pull order plus what this device appended, so it is already
   causal; a note's earliest meta is still ordered ahead of that note's other ops, which costs one
   index lookup and keeps a log written by an older client from pushing a child first.
-- **An op that cannot be opened — or cannot be applied — is skipped, not retried.** A wrong key, a
-  damaged payload, a snapshot whose note never arrived, or a note delta whose parent (or whose
-  result hash) does not check out would otherwise pin the cursor forever; `syncNow` counts the
-  unopenable ones in `skipped`, and an unapplicable one stays unseen so a repair retries it once it
-  can. A delta and its parent in one pulled page apply in order, inside the page's one transaction.
+- **An op that cannot be opened or applied is quarantined, not forgotten.** Its raw wire op goes
+  into `skipped_op`, while the cursor advances so one bad op cannot pin the account. The failure
+  count persists across polls and the UI says sync is incomplete; account export refuses to claim
+  completeness. Re-pulling clears each quarantine entry only when that op decrypts and applies.
+  A delta and its parent in one pulled page apply in order, inside the page's one transaction.
 - **A change that could never travel is refused at the write, and a legacy one never blocks.**
   Writes over ~4.5 MB of payload are rejected (text compresses to at least ~6 bits per character,
   so the ciphertext stays under the 4 MB wire limit), and an oversized op already in the log is
@@ -163,9 +163,9 @@ was such a disagreement. Three rules remove the class instead of patching instan
   writing while offline — gets the ops in between in the same response, or its new cursor would sit
   above ops it never received. That was a real loss: a child version arrived without its parent.
 - **Repair is explicit.** `re-pull the log` in the sync panel forgets the cursor for the account and
-  keeps every op and its pushed flag; the next sync walks the whole log again, storing what it does
-  not have and re-applying only what an earlier attempt could not. The way out of a database that
-  sat above a hole.
+  keeps every op, quarantine entry and pushed flag; the next sync walks the whole log again,
+  storing what it does not have and clearing quarantine only for ops it can now apply. The way out
+  of a database that sat above a hole.
 
 A content hash would only add detection of *reordering* by an operator who can already serve garbage;
 ordering does not affect the result, because conflicts are decided by lamport stamps inside the ops.

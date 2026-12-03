@@ -1,8 +1,7 @@
 import type { Db } from './types';
 
 // The client owns the schema: the server keeps only an encrypted log (design/002).
-// The schema is declared once from scratch. The project has no real users yet, so there are no
-// migration steps: an incompatible change means wiping local storage.
+// v0 is the pre-versioned shape. Every migration runs in a transaction and preserves the op log.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
@@ -89,6 +88,28 @@ CREATE TRIGGER IF NOT EXISTS note_fts_au AFTER UPDATE OF title, body ON note BEG
 END;
 `;
 
+const MIGRATIONS = [
+  (db: Db) => db.exec(SCHEMA),
+  (db: Db) => db.exec(`CREATE TABLE skipped_op(
+    account TEXT NOT NULL,
+    id TEXT NOT NULL,
+    wire TEXT NOT NULL,
+    PRIMARY KEY(account, id)
+  )`),
+];
+
 export function initSchema(db: Db): void {
-  db.exec(SCHEMA);
+  const version = db.get<{ user_version: number }>('PRAGMA user_version')!.user_version;
+  if (version > MIGRATIONS.length) throw new Error(`database schema ${version} is newer than this Varia`);
+  for (let at = version; at < MIGRATIONS.length; at++) {
+    db.exec('BEGIN');
+    try {
+      MIGRATIONS[at](db);
+      db.exec(`PRAGMA user_version = ${at + 1}`);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
 }

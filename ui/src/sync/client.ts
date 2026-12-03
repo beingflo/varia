@@ -2,19 +2,10 @@
 // outside, so this is testable without a network or a browser.
 import type { Repo } from '../db/api';
 import { accountTag } from './crypto';
-import type { Op } from '../db/types';
+import type { Op, WireOp } from '../db/types';
 import { openSealed, seal } from './crypto';
 
-export type WireOp = {
-  /** Random op id: the server's dedupe key, so a retried push is harmless. */
-  id: string;
-  device: string;
-  kind: string;
-  note_id: string;
-  created: number;
-  /** JSON → gzip → AES-GCM, base64: the server orders and stores this but cannot read it. */
-  ciphertext: string;
-};
+export type { WireOp } from '../db/types';
 
 export type SyncResponse = {
   ops: (WireOp & { server_seq: number })[];
@@ -124,13 +115,16 @@ export async function syncNow(options: { repo: Repo; key: CryptoKey; token: stri
     // view refresh per page instead of per op.
     const opened = await Promise.allSettled(response.ops.map((wire) => openSealed(key, wire.ciphertext)));
     const page: Op[] = [];
-    for (const result of opened) {
+    const failed: WireOp[] = [];
+    for (const [index, result] of opened.entries()) {
       if (result.status === 'fulfilled') page.push(result.value as Op);
-      // A wrong key or a damaged op would block the cursor forever; skip it and move on.
-      else state.skipped += 1;
+      else {
+        failed.push(response.ops[index]);
+        state.skipped += 1;
+      }
     }
-    // One worker call: the page and the cursor it stands for land in the same transaction.
-    state.pulled += await repo.applyRemotePage(page, response.cursor, account);
+    // Quarantine failures without pinning the cursor; a repair redelivers and clears them.
+    state.pulled += await repo.applyRemotePage(page, response.cursor, account, failed, response.ops);
     state.cursor = Math.max(state.cursor, response.cursor);
     state.usage = response.usage_bytes;
     state.cap = response.cap_bytes;

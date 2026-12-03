@@ -59,6 +59,8 @@ pub struct Store {
     conn: Mutex<Connection>,
 }
 
+const OP_COLUMNS: &[&str] = &["owner", "server_seq", "op_id", "device", "kind", "note_id", "created", "ciphertext"];
+
 impl Store {
     pub fn open(path: &str) -> rusqlite::Result<Self> {
         let conn = Connection::open(path)?;
@@ -69,38 +71,47 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
 
-    fn init(conn: Connection) -> rusqlite::Result<Self> {
-        // `CREATE TABLE IF NOT EXISTS` is not a migration: a database written by an older build
-        // keeps its old columns, and every query naming a new one then fails per request instead of
-        // at startup. There is nothing to bring forward — the schema has no live data worth keeping
-        // — so a shape this build does not recognise refuses to serve and says so.
+    fn init(mut conn: Connection) -> rusqlite::Result<Self> {
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
-             PRAGMA busy_timeout = 5000;
-             CREATE TABLE IF NOT EXISTS user(
-                 id TEXT PRIMARY KEY,
-                 token_hash TEXT NOT NULL UNIQUE,
-                 created INTEGER NOT NULL
-             );
-             CREATE TABLE IF NOT EXISTS op(
-                 owner TEXT NOT NULL,
-                 server_seq INTEGER NOT NULL,
-                 op_id TEXT NOT NULL,
-                 device TEXT NOT NULL,
-                 kind TEXT NOT NULL,
-                 note_id TEXT NOT NULL,
-                 created INTEGER NOT NULL,
-                 ciphertext BLOB NOT NULL,
-                 PRIMARY KEY (owner, server_seq),
-                 UNIQUE (owner, op_id)
-             );",
+             PRAGMA busy_timeout = 5000;",
         )?;
-        require_columns(
-            &conn,
-            "op",
-            &["owner", "server_seq", "op_id", "device", "kind", "note_id", "created", "ciphertext"],
-        )?;
+        let version: u32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if version > 1 {
+            return Err(rusqlite::Error::InvalidParameterName(format!(
+                "database schema {version} is newer than this build; restore a backup before downgrading",
+            )));
+        }
+        if version == 0 {
+            // v0 is the pre-versioned shape. CREATE IF NOT EXISTS also initialises a fresh volume.
+            let tx = conn.transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS user(
+                     id TEXT PRIMARY KEY,
+                     token_hash TEXT NOT NULL UNIQUE,
+                     created INTEGER NOT NULL
+                 );
+                 CREATE TABLE IF NOT EXISTS op(
+                     owner TEXT NOT NULL,
+                     server_seq INTEGER NOT NULL,
+                     op_id TEXT NOT NULL,
+                     device TEXT NOT NULL,
+                     kind TEXT NOT NULL,
+                     note_id TEXT NOT NULL,
+                     created INTEGER NOT NULL,
+                     ciphertext BLOB NOT NULL,
+                     PRIMARY KEY (owner, server_seq),
+                     UNIQUE (owner, op_id)
+                 );",
+            )?;
+            require_columns(&tx, "user", &["id", "token_hash", "created"])?;
+            require_columns(&tx, "op", OP_COLUMNS)?;
+            tx.execute("PRAGMA user_version = 1", [])?;
+            tx.commit()?;
+        }
+        require_columns(&conn, "user", &["id", "token_hash", "created"])?;
+        require_columns(&conn, "op", OP_COLUMNS)?;
         Ok(Self { conn: Mutex::new(conn) })
     }
 
@@ -289,8 +300,7 @@ fn require_columns(conn: &Connection, table: &str, required: &[&str]) -> rusqlit
         return Ok(());
     }
     Err(rusqlite::Error::InvalidParameterName(format!(
-        "table {table} is missing {missing:?} — this database was written by another build; \
-         delete it (the log is rebuildable from any device) and start a new one",
+        "table {table} is missing {missing:?}; restore a backup and run a build that can migrate this schema",
     )))
 }
 
@@ -328,7 +338,46 @@ mod tests {
             Err(err) => err.to_string(),
         };
         assert!(err.contains("op_id"), "{err}");
-        assert!(err.contains("another build"), "{err}");
+        assert!(err.contains("migrate this schema"), "{err}");
+    }
+
+    #[test]
+    fn a_populated_pre_versioned_log_is_migrated_without_losing_ops() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE user(id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL);
+             CREATE TABLE op(
+                 owner TEXT NOT NULL, server_seq INTEGER NOT NULL, op_id TEXT NOT NULL,
+                 device TEXT NOT NULL, kind TEXT NOT NULL, note_id TEXT NOT NULL,
+                 created INTEGER NOT NULL, ciphertext BLOB NOT NULL,
+                 PRIMARY KEY (owner, server_seq), UNIQUE (owner, op_id)
+             );
+             INSERT INTO user VALUES ('owner', 'hash', 1);
+             INSERT INTO op VALUES ('owner', 1, 'op', 'device', 'note_snapshot', 'note', 1, x'0102');",
+        )
+        .unwrap();
+
+        let store = Store::init(conn).unwrap();
+        assert_eq!(store.head("owner").unwrap(), 1);
+        assert_eq!(store.pull("owner", 0, 10).unwrap()[0].ciphertext, vec![1, 2]);
+        let version: u32 = store
+            .conn
+            .lock()
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 1);
+    }
+
+    #[test]
+    fn a_newer_schema_is_refused_without_changing_its_version() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute("PRAGMA user_version = 2", []).unwrap();
+        let err = match Store::init(conn) {
+            Ok(_) => panic!("a newer schema must not be served"),
+            Err(err) => err.to_string(),
+        };
+        assert!(err.contains("newer than this build"));
     }
 
     #[test]

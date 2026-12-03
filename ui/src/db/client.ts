@@ -53,7 +53,7 @@ export function createClient(worker: Worker, channel = new BroadcastChannel('var
   for (const method of [
     'deviceId', 'listNotes', 'countNotes', 'searchNotes', 'getNote', 'createNote', 'saveBody', 'importNotes', 'exportNotes', 'exportOps', 'importAccount', 'restoreNote', 'versions', 'versionPair',
     'heads', 'items', 'itemTree', 'itemTrees', 'addItem', 'toggleItem', 'setItemText', 'removeItem',
-    'tags', 'tagsOf', 'unpushed', 'markPushed', 'applyRemote', 'syncCursor', 'resetCursor', 'applyRemotePage', 'resetSync',
+    'tags', 'tagsOf', 'unpushed', 'markPushed', 'applyRemote', 'syncCursor', 'resetCursor', 'applyRemotePage', 'skippedOps', 'resetSync',
     'purge',
     'debugTables', 'debugRows', 'debugSearch',
   ] as (keyof Handlers)[]) {

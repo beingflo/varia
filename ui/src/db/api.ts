@@ -1,6 +1,6 @@
 // The one surface views are allowed to touch: no SQL, no connection, just calls.
 import type {
-  Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair,
+  Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair, WireOp,
 } from './types';
 
 /** `sort: 'created'` is a journal's chronology; the default stays "what did I touch last". */
@@ -38,7 +38,7 @@ export interface Handlers {
   importNotes(notes: ImportedNote[]): number;
   exportNotes(): ExportNote[];
   exportOps(): Op[];
-  importAccount(ops: Op[]): { applied: number; merged: number; skipped: number };
+  importAccount(ops: Op[]): { applied: number; merged: number };
   /** Remove the tombstone tag from a deleted note (its own, or a container's). */
   restoreNote(noteId: string): void;
   versions(noteId: string): VersionMeta[];
@@ -61,7 +61,8 @@ export interface Handlers {
   applyRemote(ops: Op[]): number;
   syncCursor(account: string): number;
   resetCursor(account: string): void;
-  applyRemotePage(ops: Op[], cursor: number, account: string): number;
+  applyRemotePage(ops: Op[], cursor: number, account: string, failed?: WireOp[], received?: WireOp[]): number;
+  skippedOps(): number;
   resetSync(): void;
   /** Delete every note and its history on this device. */
   purge(): void;

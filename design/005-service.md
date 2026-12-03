@@ -29,12 +29,11 @@ highest `server_seq`, so a client can notice that the log is shorter than what i
 unique key makes retries idempotent. The note schema lives in the client, which is what keeps the
 server cheap to operate.
 
-**It does not migrate, it refuses.** `CREATE TABLE IF NOT EXISTS` is not a migration: a database
-written by an older build keeps its old columns, and every query naming a new one then fails per
-request. There is nothing worth carrying across — the log is rebuildable from any device — so a
-shape this build does not recognise fails the **start**, naming the missing column, instead of
-500-ing every sync forever. Resetting a deployment is deleting the volume (see Operations). A push
-the table refuses is also not counted as accepted: the client would mark it pushed and lose it.
+**Schema changes migrate in place.** `PRAGMA user_version` is 1; version 0 is the pre-versioned
+shape, migrated transactionally with `CREATE TABLE IF NOT EXISTS` and column checks. Existing users
+and ciphertext are preserved, and a newer or unrecognisable shape fails startup without a delete-or-
+reset path. Each future schema change adds the next transactional migration. A push the table
+refuses is not counted as accepted: the client would mark it pushed and lose it.
 
 `rusqlite` with the `bundled` feature (it needs no FTS5: search is client-side). WAL, short
 statement timeouts, one connection behind a mutex for reads and writes — pulls are small enough

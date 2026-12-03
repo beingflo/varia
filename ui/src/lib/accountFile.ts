@@ -23,7 +23,7 @@ export function buildAccountFile(ops: Op[], device: string, now = Date.now()): A
   };
 }
 
-/** Strict on the envelope, tolerant of op kinds: an unknown kind is skipped at import, not here. */
+/** Strict on the envelope; the repo rejects kinds it cannot restore without dropping data. */
 export function parseAccountFile(text: string): Op[] {
   let data: unknown;
   try {

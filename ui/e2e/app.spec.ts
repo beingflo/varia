@@ -33,6 +33,15 @@ const bodyText = (page: Page) =>
 const expectBody = (page: Page, value: string) =>
   expect.poll(() => bodyText(page), { timeout: 5000 }).toBe(value);
 
+/** A second tab reads the committed row (immediately or after the write broadcast), never the optimistic one. */
+async function expectCommittedItem(page: Page, text: string) {
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await ready(other);
+  await expect(other.getByLabel(text, { exact: true })).toBeVisible();
+  await other.close();
+}
+
 test('is cross-origin isolated, as the sqlite opfs VFS requires', async ({ page }) => {
   await page.goto('/');
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
@@ -54,8 +63,7 @@ test('keeps the open note in the url across a reload', async ({ page }) => {
   // The id exists once the first write landed, so the url follows a moment later.
   await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/note\/[\w-]+$/);
 
-  // The opfs VFS lands writes asynchronously: a reload too soon after the last write can lose it.
-  await page.waitForTimeout(1000);
+  await expectCommittedItem(page, 'survives a reload');
   await page.reload();
   await ready(page);
   await expectBody(page, 'linked note');
@@ -68,7 +76,7 @@ test('a ?q= bookmark opens the palette prefilled, focused and filtered', async (
   // One note to match, written and left on disk before the reload.
   await editor(page).fill('coalesce the retries');
   await press(page, 's');
-  await page.waitForTimeout(1000); // the opfs VFS lands writes asynchronously
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/note\//);
 
   await page.goto('/?q=coalesce');
   await ready(page);
@@ -488,8 +496,8 @@ test('cmd+s in an item row is its Enter: commit and carry on', async ({ page }) 
   await expect(page.getByLabel('eggs', { exact: true })).toBeVisible();
   await expect(page.getByLabel('new item')).toHaveValue('');
 
-  // They are real saves: the rows survive a reload.
-  await page.waitForTimeout(300);
+  // The optimistic row is not a save acknowledgment: observe the committed row in another tab.
+  await expectCommittedItem(page, 'eggs');
   await page.reload();
   await ready(page);
   await expect(page.getByLabel('buy oat milk', { exact: true })).toBeVisible();
