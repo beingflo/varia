@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, type JSX } from 'solid-js';
+import { createSignal, For, onCleanup, type JSX } from 'solid-js';
 import { runCommand, type Command } from '../lib/commands';
 
 /** One stroke set so the rail reads as a single family: 24px grid, round caps, same weight. */
@@ -81,25 +81,6 @@ export default function MobileBar(props: { kind: BarKind; deleted?: string; onUn
   let timer: number | undefined;
   onCleanup(() => clearTimeout(timer));
 
-  let nav: HTMLElement | undefined;
-  onMount(() => {
-    const viewport = window.visualViewport;
-    if (!viewport || !nav) return;
-    // iOS lays a fixed element out against the layout viewport while the keyboard scrolls the
-    // visual one, so it drifts off-screen. Shift it by the visual offset; that offset is zero for
-    // every ordinary scroll, so this is a no-op wherever fixed already behaves.
-    const pin = () => {
-      if (nav) nav.style.transform = `translateY(${viewport.offsetTop}px)`;
-    };
-    pin();
-    viewport.addEventListener('resize', pin);
-    viewport.addEventListener('scroll', pin);
-    onCleanup(() => {
-      viewport.removeEventListener('resize', pin);
-      viewport.removeEventListener('scroll', pin);
-    });
-  });
-
   const press = (action: Action) => {
     if (action.command === 'save') {
       setSaved(true);
@@ -110,7 +91,7 @@ export default function MobileBar(props: { kind: BarKind; deleted?: string; onUn
   };
 
   return (
-    <nav class="mobile-bar" aria-label="actions" ref={(el) => (nav = el)}>
+    <nav class="mobile-bar" aria-label="actions">
       <For each={ACTIONS[props.kind]}>
         {(action) => {
           // The delete slot doubles as the undo for a few seconds after a delete.

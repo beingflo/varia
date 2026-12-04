@@ -146,19 +146,23 @@ in the editor, so the footer reads as a footer. No chip row on the note or in th
 ### Touch screens
 
 A coarse pointer or a window under 700px has no keyboard, so the commands become a rail of icon
-buttons on the right edge, pinned near the top so the keyboard never covers it: a note shows search, new note, add item,
-save, delete and settings; a stream shows search, new entry, save and settings. Save commits the
+buttons on the right edge, pinned near the top so the keyboard never covers it: a note shows search,
+new note, add item, save, delete and settings; a stream shows search, new entry, save and settings. Save commits the
 field in hand like Enter — a typed add row is written, a focused row hands off to the next empty
 row — and syncs, answering with a brief pulse. Delete swaps to a crossed-out bin on a red disc for
 four seconds, which undoes it; after that the trash is back. Touch is a reduced surface — there is
 no versions, show-done or random button; those stay on the keyboard.
 `viewport-fit=cover` and `env(safe-area-inset-*)` keep the rail clear of the edge and the sync dot
-clear of the home indicator. Content stays full width and the rail floats over its right edge; the
-page keeps only the notch's room on top. Overlays get a visible close, an item row's checkbox is a
-real checkbox, and the history tree stacks above the preview instead of sitting beside it. The rail
-only dispatches the ordinary commands. The one touch-specific rule: opening an existing note does
-not take the caret, so a phone starts on the text instead of the keyboard; tapping the editor,
-opening search, and creating a note still focus.
+clear of the home indicator. The body never scrolls: a fixed shell holds the rail and each view is
+its own scroller (`overscroll-behavior: contain`), because a scrolling document is what makes iOS
+drag fixed chrome off-screen with the keyboard and bounce it on overscroll. An installed app also
+locks zoom — iOS ignores `user-scalable=no`, so its pinch gestures are cancelled — while a browser
+tab keeps pinch-zoom for accessibility. Content stays full width
+and the rail floats over its right edge; the page keeps only the notch's room on top. Overlays get a
+visible close, an item row's checkbox is a real checkbox, and the history tree stacks above the
+preview instead of sitting beside it. The rail only dispatches the ordinary commands. The one
+touch-specific rule: opening an existing note does not take the caret, so a phone starts on the text
+instead of the keyboard; tapping the editor, opening search, and creating a note still focus.
 
 ### Items
 

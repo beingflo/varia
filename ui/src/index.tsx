@@ -16,6 +16,20 @@ const firstRun = claimFirstRun();
 // Best effort only: this does not protect against WebKit's 7-day deletion rule (design/001 D6).
 void navigator.storage?.persist?.();
 
+// An installed app has no browser chrome to zoom back out of, so lock zoom there. iOS ignores
+// `user-scalable=no` (accessibility), so cancel its proprietary pinch gestures by hand; a browser
+// tab keeps pinch-zoom. `maximum-scale` is for Android, which does honour the meta.
+const standalone =
+  (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+if (standalone) {
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend'])
+    document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+  document
+    .querySelector('meta[name="viewport"]')
+    ?.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no');
+}
+
 // One global readiness marker, so tests and loading states do not have to guess per view. A
 // database that never answers is shown, not left as a blank page: offline, the reason matters.
 function reportDbFailure(reason: string): void {
