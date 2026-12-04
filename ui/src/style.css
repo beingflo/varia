@@ -336,18 +336,18 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* Touch screens and narrow windows: the same commands as buttons, the way out of an overlay
    as a button, and room at the bottom so the bar covers no text. */
 @media (pointer: coarse), (max-width: 700px) {
-  /* The document scrolls normally, elastic bounce and all; the rail is fixed and the visualViewport
-     pin keeps it put while the keyboard moves the visual viewport. */
+  /* The document scrolls normally, elastic bounce and all; the rail rides a sticky host (below). */
   /* The top matches the search overlay's, so opening search lands on the editor's first line.
      The rail floats over full-width content, so no right gutter is reserved for it. */
   .page { padding-top: calc(1.5rem + env(safe-area-inset-top)); }
   .overlay { padding-top: calc(1.5rem + env(safe-area-inset-top)); }
   .overlay.history { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
   .tag-page { padding-top: calc(2rem + env(safe-area-inset-top)); }
-  /* The thumb rail: one floating stack over the content, pinned near the top so the keyboard
-     never covers it (a bottom-anchored one sits under the keys while typing). */
+  /* The thumb rail: a sticky zero-height host pins the stack to the scrollport (a `fixed` rail
+     rides the iOS rubber-band off-screen), and the rail itself is absolute inside it. */
+  .rail-host { position: sticky; top: 0; height: 0; z-index: 40; }
   .mobile-bar {
-    position: fixed; right: max(0.6rem, env(safe-area-inset-right)); top: calc(0.6rem + max(11px, env(safe-area-inset-top)));
+    position: absolute; right: max(0.6rem, env(safe-area-inset-right)); top: calc(0.6rem + max(11px, env(safe-area-inset-top)));
     z-index: 40; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.3rem;
     background: color-mix(in srgb, var(--bg) 50%, transparent); border: 1px solid var(--line); border-radius: 1.6rem;
     box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.1);
@@ -379,7 +379,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
     bottom: max(0.85rem, env(safe-area-inset-bottom));
   }
   .overlay-close {
-    display: block; position: absolute; top: calc(0.7rem + env(safe-area-inset-top));
+    display: block; position: absolute; top: calc(1.5rem + env(safe-area-inset-top));
     right: max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right));
     z-index: 2; padding: 0.3rem 0; font-size: 0.75rem; line-height: 1.3; color: var(--ink);
     text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;

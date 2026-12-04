@@ -153,10 +153,11 @@ row — and syncs, answering with a brief pulse. Delete swaps to a crossed-out b
 four seconds, which undoes it; after that the trash is back. Touch is a reduced surface — there is
 no versions, show-done or random button; those stay on the keyboard.
 `viewport-fit=cover` and `env(safe-area-inset-*)` keep the rail clear of the edge and the sync dot
-clear of the home indicator. The document scrolls normally under a fixed rail, elastic bounce and
-all, and a `visualViewport` listener offsets the rail while the keyboard moves the visual viewport
-(an inner scroller was tried and fought the keyboard). Content stays full width and the rail floats
-over its right edge; the page keeps only the notch's room on top. Overlays get a
+clear of the home indicator. The document scrolls normally, elastic bounce and all; the rail sits in
+a sticky zero-height host, so it rides the scrollport — a `fixed` rail rode the iOS rubber-band and
+the keyboard instead, and needed a JavaScript offset to correct. (An inner scroller was tried and
+fought the keyboard.) Content stays full width and the rail floats over its right edge; the page
+keeps only the notch's room on top. Overlays get a
 visible close, an item row's checkbox is a real checkbox, and the history tree stacks above the
 preview instead of sitting beside it. The rail only dispatches the ordinary commands. The one
 touch-specific rule: opening an existing note does not take the caret, so a phone starts on the text

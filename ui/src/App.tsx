@@ -227,7 +227,9 @@ export default function App(props: { firstRun?: boolean }) {
 
   return (
     <SyncProvider engine={engine}>
-      <MobileBar kind={open().kind} deleted={deleted()} onUndoDelete={() => runCommand("undo-delete")} />
+      <div class="rail-host">
+        <MobileBar kind={open().kind} deleted={deleted()} onUndoDelete={() => runCommand("undo-delete")} />
+      </div>
       <Switch>
         <Match when={open().kind === "tag"}>
           <TagView
