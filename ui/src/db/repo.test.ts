@@ -57,7 +57,18 @@ describe('database setup', () => {
     expect(repo.openDb(db)).toBe('dev-a');
     expect(repo.getNote(db, id)?.body).toBe('kept across migration');
     expect(repo.exportOps(db)).toEqual(ops);
-    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(2);
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(3);
+  });
+
+  it('adds the display indexes when migrating a v2 database', () => {
+    const db = fresh();
+    db.exec('DROP INDEX note_visible_created; DROP INDEX note_visible_updated; PRAGMA user_version = 2');
+
+    repo.openDb(db);
+
+    const indexes = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index'").map((i) => i.name);
+    expect(indexes).toContain('note_visible_created');
+    expect(indexes).toContain('note_visible_updated');
   });
 
   it('refuses a newer schema without modifying it', () => {

@@ -300,6 +300,9 @@ It is built to be unable to hurt the app:
   the browser tests.
 - The views are tested with `@solidjs/testing-library` against that repo, not a mock, so a test that
   clicks "restore" reads the same rows the app would.
+- Scale has its own coverage (`db/scale.test.ts`, the palette and tag-stream component tests, and
+  `e2e/scale.spec.ts`), because the startup bug only showed with a couple thousand notes: the search,
+  the paging and the leader takeover are all exercised against a seeded database of thousands.
 - Flow-level behaviour (persistence across reload, two tabs, the item lifecycle) runs in Playwright
   against a real server, because OPFS, Web Locks and BroadcastChannel only exist there.
   The app sets `data-db="ready"` on `<html>` once the database answered; browser tests wait on that

@@ -96,6 +96,11 @@ const MIGRATIONS = [
     wire TEXT NOT NULL,
     PRIMARY KEY(account, id)
   )`),
+  // The visible rows in display order: a stream or list stops after its limit instead of sorting
+  // every note and materialising each row's item counts first.
+  (db: Db) => db.exec(`
+    CREATE INDEX IF NOT EXISTS note_visible_created ON note(deleted, done, created);
+    CREATE INDEX IF NOT EXISTS note_visible_updated ON note(deleted, done, updated)`),
 ];
 
 export function initSchema(db: Db): void {

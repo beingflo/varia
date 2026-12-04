@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Repo } from '../db/api';
 import { testRepo } from '../db/inProcess';
 import { renderWithRepo } from '../test-utils';
 import NoteList from './NoteList';
@@ -151,5 +152,49 @@ describe('Note list overlay', () => {
     fireEvent.input(screen.getByLabelText('search notes'), { target: { value: '#wo' } });
     expect(await screen.findByText('#work')).toBeTruthy();
     await waitFor(() => expect(screen.queryByText('a real note')).toBeNull());
+  });
+});
+
+describe('palette with thousands of notes', () => {
+  const COUNT = 2000;
+  let repo: Repo;
+
+  beforeAll(async () => {
+    repo = testRepo();
+    await repo.importNotes(
+      Array.from({ length: COUNT }, (_, i) => ({
+        createdAt: Date.UTC(2020, 0, 1) + i * 1000,
+        modifiedAt: Date.UTC(2020, 0, 1) + i * 1000,
+        body: i === 1234 ? '# a needle\n\nzebra crossing' : `# note ${i}\n\nbody number ${i}`,
+      })),
+    );
+  }, 60_000);
+
+  it('draws one page and offers the rest, instead of every row', async () => {
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
+
+    expect(await screen.findByText(`note ${COUNT - 1}`)).toBeTruthy();
+    expect(document.querySelectorAll('ul.notes li')).toHaveLength(50);
+    expect(screen.getByText(`${COUNT - 50} more`)).toBeTruthy();
+  });
+
+  it('loads the next page when more is clicked', async () => {
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
+
+    await screen.findByText(`note ${COUNT - 1}`);
+    fireEvent.click(screen.getByText(`${COUNT - 50} more`));
+
+    await waitFor(() => expect(document.querySelectorAll('ul.notes li')).toHaveLength(100));
+    expect(screen.getByText(`${COUNT - 100} more`)).toBeTruthy();
+  });
+
+  it('finds the one needle among thousands and drops the rest', async () => {
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
+
+    await screen.findByText(`note ${COUNT - 1}`);
+    fireEvent.input(screen.getByLabelText('search notes'), { target: { value: 'zebra' } });
+
+    expect(await screen.findByText('a needle')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(`note ${COUNT - 1}`)).toBeNull());
   });
 });

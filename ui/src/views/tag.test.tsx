@@ -221,6 +221,24 @@ describe('tag stream', () => {
     expect(await screen.findByText(/and then some/)).toBeTruthy();
   });
 
+  it('shows one page of a thousand entries without waiting on the whole stream', async () => {
+    const repo = testRepo();
+    await repo.importNotes(
+      Array.from({ length: 1000 }, (_, i) => ({
+        createdAt: Date.UTC(2020, 0, 1) + i * 1000,
+        modifiedAt: Date.UTC(2020, 0, 1) + i * 1000,
+        body: `entry ${i}\n\n#work`,
+      })),
+    );
+    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+
+    expect(await screen.findByText('entry 999')).toBeTruthy(); // newest first
+    expect(screen.getByText('1000 entries')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'load older' })).toBeTruthy();
+    // Only a page is in the DOM, not a thousand cards.
+    expect(document.querySelectorAll('.tag-entry')).toHaveLength(50);
+  }, 30_000);
+
   it('pages with "load older" instead of rendering the whole history', async () => {
     clock();
     const repo = testRepo();
