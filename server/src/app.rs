@@ -18,7 +18,6 @@ use serde_json::json;
 use tokio::time::MissedTickBehavior;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::services::{ServeDir, ServeFile};
-use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::limits::Limiter;
 use crate::store::{NewOp, Store};
@@ -75,19 +74,8 @@ pub fn router(state: Arc<AppState>, ui_dir: Option<PathBuf>, sink: Option<Sink>)
         let index = dir.join("index.html");
         app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
     }
-    let isolation = [
-        ("cross-origin-opener-policy", "same-origin"),
-        ("cross-origin-embedder-policy", "require-corp"),
-        ("cross-origin-resource-policy", "same-origin"),
-    ];
     let limit = state.cfg.max_request_bytes;
     let mut app = app.with_state(state).layer(DefaultBodyLimit::max(limit));
-    for (name, value) in isolation {
-        app = app.layer(SetResponseHeaderLayer::overriding(
-            header::HeaderName::from_static(name),
-            HeaderValue::from_static(value),
-        ));
-    }
     let mut app = app.layer(middleware::from_fn(cache_static));
     // Outermost, so a panicking API handler is caught while its event is still in
     // scope. `wide::middleware` itself no-ops outside `/api/`, so the SPA and its

@@ -25,7 +25,7 @@ function reportDbFailure(reason: string): void {
   if (!boot || boot.querySelector('.boot-error')) return;
   const line = document.createElement('p');
   line.className = 'boot-error';
-  line.textContent = `${reason} · cross-origin isolated: ${crossOriginIsolated} · online: ${navigator.onLine}`;
+  line.textContent = `${reason} · online: ${navigator.onLine}`;
   boot.append(line);
 }
 

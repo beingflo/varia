@@ -21,10 +21,13 @@ const HEADED = `(substr(ltrim(n.body, ' ' || char(9,10,13)), 1, 1) = '#')`;
 // ---------------------------------------------------------------- database setup
 
 export function openDb(db: Db, device?: string): string {
-  initSchema(db);
+  // Order matters: a database left in WAL mode by a killed connection cannot be opened in rollback
+  // mode over sahpool, so the mode is set before the first read of the schema.
+  // One connection now, so exclusive locking lets the wasm build use WAL without shared memory.
+  db.exec('PRAGMA locking_mode = EXCLUSIVE');
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
-  db.exec('PRAGMA busy_timeout = 5000');
+  initSchema(db);
   const existing = meta(db, 'device');
   if (existing) return existing;
   const id = device ?? crypto.randomUUID();

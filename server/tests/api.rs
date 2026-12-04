@@ -320,7 +320,7 @@ async fn validates_the_envelope_before_storing_anything() {
 }
 
 #[tokio::test]
-async fn serves_the_ui_with_the_isolation_headers_and_an_spa_fallback() {
+async fn serves_the_ui_with_an_spa_fallback() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("index.html"), "<!doctype html><title>varia</title>").unwrap();
     let state = Arc::new(AppState::new(Store::open_in_memory().unwrap(), Config::default()));
@@ -330,8 +330,5 @@ async fn serves_the_ui_with_the_isolation_headers_and_an_spa_fallback() {
         let request = Request::get(path).body(Body::empty()).unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK, "{path}");
-        assert_eq!(response.headers()["cross-origin-opener-policy"], "same-origin");
-        assert_eq!(response.headers()["cross-origin-embedder-policy"], "require-corp");
-        assert_eq!(response.headers()["cross-origin-resource-policy"], "same-origin");
     }
 }

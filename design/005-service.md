@@ -58,14 +58,6 @@ that a pool would only matter once sync requests queue behind each other.
   accounts — disk is the only ceiling, since the cap is per account. Loopback plus Caddy is the
   supported posture; the container pins it.
 
-## Headers
-
-The app shell must be served with `Cross-Origin-Opener-Policy: same-origin`,
-`Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: same-origin` for the
-`opfs` VFS. Set them via Caddy or `tower-http`, and keep the wasm/js chunks same-origin so
-`require-corp` stays satisfiable. CORP is not optional: WebKit refuses to start the worker the OPFS
-VFS spawns without it, while Chrome happens to allow it. `/api/*` responses need none of this.
-
 ## Observability
 
 Every `/api/*` call emits one wide event, a JSON object pushed to Acta; the SPA and its assets are
@@ -112,14 +104,14 @@ into the unit, since quadlet substitutes nothing.
 `mise run deploy` builds the image, ships it over SSH (`podman save | zstd | ssh | podman load`),
 installs the unit, restarts it, then checks three things: the
 container is running, `127.0.0.1:$VARIA_PORT/healthz` answers, and `https://$VARIA_DOMAIN/` carries
-all three isolation headers. A container that exits on startup leaves the unit inactive without an
+the shell and its assets. A container that exits on startup leaves the unit inactive without an
 error, which is why the running check comes first.
 
 Unlike the service this repo borrows its deploy from, the op log is encrypted client-side, so the only
 secret is the S3 credential and the archive's age key: they live in the committed ciphertext
 `.deploy.secrets.enc` (sops) and are installed as podman secrets by `mise run deploy:secrets`. Caddy
-needs no header configuration — the binary sets COOP/COEP/CORP on every response — only a reverse
-proxy to the loopback port, in the `eos-core` checkout:
+needs no header configuration — the binary sets the shell's cache headers — only a reverse proxy to
+the loopback port, in the `eos-core` checkout:
 
 ```
 varia.page {

@@ -27,9 +27,9 @@ Local use requires no account, no network and no server.
 
 ### Operation
 
-A single Rust binary serves both the API and the bundled frontend on one origin, so COOP/COEP
-headers, the service worker and the sync endpoint all line up. State is one SQLite file on a
-volume. Deployment mirrors `../acta`: container, Quadlet unit, Caddy terminating TLS in front.
+A single Rust binary serves both the API and the bundled frontend on one origin, so the service
+worker and the sync endpoint line up. State is one SQLite file on a volume. Deployment mirrors
+`../acta`: container, Quadlet unit, Caddy terminating TLS in front.
 
 ### Layout
 
@@ -49,8 +49,9 @@ names a container. The source is shown with syntax highlighting rather than rend
 view. No `journal` type.
 D3 History is an append-only op log, kept forever; snapshots only when the body changed; concurrent
 text edits stay as sibling branches.
-D4 Client is SQLite (WASM) over OPFS in a dedicated worker, using the `opfs` VFS so SQLite's own
-locking makes multi-tab safe. Requires COOP/COEP and Safari 17+.
+D4 Client is SQLite (WASM) over the `opfs-sahpool` VFS in a dedicated worker. Sahpool takes
+exclusive access handles, so one worker per origin holds the connection and serves the other tabs;
+no cross-origin isolation is needed. Safari 17+.
 D5 Server is axum + SQLite: an encrypted op log with auth, no note schema, no migrations of your
 data model.
 D6 Local storage is best-effort — iOS deletes script-writable storage for unused origins after ~7

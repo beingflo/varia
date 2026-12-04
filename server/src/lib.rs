@@ -1,4 +1,4 @@
-// The service is one binary: the API, and the built UI from the same origin so COOP/COEP and the
+// The service is one binary: the API, and the built UI from the same origin so the shell and the
 // sync endpoint line up.
 mod app;
 mod backup;

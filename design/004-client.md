@@ -12,28 +12,30 @@ ui/src/editor/    CodeMirror wrapper (see below)
 ui/src/components/  history, sync status
 ```
 
-The worker owns the only SQLite connection. Views never send SQL: they call functions in
-`db/repo.ts` (`createNote`, `saveBody`, `addItem`, `toggleItem`, `history`, `search`), which post a
-request to the worker and resolve with plain data. One boundary, easy to test, no query strings
-scattered through components.
+One worker per tab talks to its tab; the worker holding a Web Lock owns the database and serves the
+others over `BroadcastChannel('varia-db')`. `opfs-sahpool` takes exclusive file handles, so there can
+only be one connection per origin — the leader's — and a closing tab hands the lock, and the
+connection, to the next waiting worker. Views never send SQL: they call functions in `db/repo.ts`
+(`createNote`, `saveBody`, `addItem`, `toggleItem`, `history`, `search`), which post a request to the
+worker and resolve with plain data. One boundary, easy to test, no query strings scattered through
+components.
 
 ## State
 
 Solid stores hold the current note list, the open note and the sync status. Anything derivable from
 the database is not kept in memory beyond the open view; a change re-reads the affected rows.
 
-Two tabs share the database through the `opfs` VFS, so SQLite handles the locking. A tab that writes
-pings `BroadcastChannel` so other tabs re-read instead of showing stale notes — a notification, never
-a write path.
+A tab that writes pings `BroadcastChannel('varia')` so other tabs re-read instead of showing stale
+notes — a notification, never a write path. Followers get it too, since the write and its ping both
+originate in the writing tab.
 
 ## Writes landing on disk
 
-The `opfs` VFS can acknowledge before its asynchronous writes settle. After every worker call that
-wrote, the worker closes and reopens the same database before answering the main thread. Closing is
-the VFS's durable barrier; the response that updates the editor, starts sync or enables export
-therefore cannot run ahead of the commit. Imports and pulled pages pay this once per transaction,
-not once per op. The browser suite reloads immediately after an acknowledged save in Chromium and
-Firefox, with no settle delay.
+`opfs-sahpool` writes through access handles it opens once and `xSync` flushes them, with no async
+proxy between SQLite and the file. A committed write is therefore on disk when the worker replies,
+so a reload immediately after an acknowledged save is safe. `journal_mode=WAL` under exclusive
+locking (the only one connection allows) keeps the commit cheap. The browser suite reloads with no
+settle delay in Chromium and Firefox.
 
 ## Deep links
 
@@ -263,11 +265,9 @@ Two exports with different promises, on the same overlay's tabs.
 
 `vite-plugin-pwa` precaches the app shell, including the sqlite wasm and worker chunks; there is no
 runtime caching of API responses because sync is application logic, not an HTTP concern. Hashed
-bundles are served `immutable`, so the worker and wasm also sit in the HTTP cache. A
-`manifestTransforms` entry also caches the OPFS async-proxy worker under its `?vfs=opfs` url: the
-VFS spawns it with that query and refuses to start without it, and the plain precache entry is the
-clean url, which would serve a response that strips the arg. A database that does not open renders
-the reason (error plus `crossOriginIsolated`) instead of a blank shell.
+bundles are served `immutable`, so the worker and wasm also sit in the HTTP cache. The `opfs` VFS's
+async-proxy worker is gone with the move to sahpool, so no cross-origin isolation or `?vfs=opfs`
+precache entry is needed. A database that does not open renders the reason instead of a blank shell.
 
 - Installed iOS PWA is the primary mobile target; the shell must work offline from the first launch
   after install.
@@ -301,7 +301,7 @@ It is built to be unable to hurt the app:
 - The views are tested with `@solidjs/testing-library` against that repo, not a mock, so a test that
   clicks "restore" reads the same rows the app would.
 - Flow-level behaviour (persistence across reload, two tabs, the item lifecycle) runs in Playwright
-  against a real server, because cross-origin isolation, OPFS and BroadcastChannel only exist there.
+  against a real server, because OPFS, Web Locks and BroadcastChannel only exist there.
   The app sets `data-db="ready"` on `<html>` once the database answered; browser tests wait on that
   instead of on view-specific markup. Offline has its own suite (`e2e/offline.spec.ts`): it installs
   the service worker, cuts the network, and asserts the shell, search, url opens and offline writes

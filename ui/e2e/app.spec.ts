@@ -42,12 +42,6 @@ async function expectCommittedItem(page: Page, text: string) {
   await other.close();
 }
 
-test('is cross-origin isolated, as the sqlite opfs VFS requires', async ({ page }) => {
-  await page.goto('/');
-  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
-  await ready(page);
-});
-
 test('keeps the open note in the url across a reload', async ({ page }) => {
   await page.goto('/');
   await ready(page);
@@ -120,7 +114,7 @@ test('exports a markdown zip and a restorable account file from the settings tab
   await ready(page);
   await editor(page).fill('# Exported note\n\nthe body');
   await press(page, 's');
-  await page.waitForTimeout(1000); // the opfs VFS lands writes asynchronously
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/note\//); // saved before export reads
 
   await page.keyboard.press(`${MOD}+/`);
   await page.getByRole('tab', { name: 'export' }).click();
@@ -1039,6 +1033,33 @@ test('a second tab sees writes without a reload', async ({ page, context }) => {
   await press(page, 's');
 
   await expect(second.getByText('from tab one, edited')).toBeVisible({ timeout: 10_000 });
+});
+
+test('another tab takes over the database after the leader closes', async ({ page, context }) => {
+  // The first tab owns the database lock; the second forwards its calls to it.
+  await page.goto('/');
+  await ready(page);
+  await editor(page).fill('written through the leader');
+  await press(page, 's');
+
+  const second = await context.newPage();
+  await second.goto('/');
+  await ready(second);
+  await openList(second);
+  await expect(second.locator('section.overlay').getByText('written through the leader')).toBeVisible();
+  await second.keyboard.press('Escape');
+
+  await page.close();
+
+  // A fresh read only resolves once the second tab has reclaimed the handles and serves itself.
+  await openList(second);
+  await expect(second.locator('section.overlay').getByText('written through the leader')).toBeVisible({ timeout: 15_000 });
+  await second.keyboard.press('Escape');
+
+  await editor(second).fill('written after takeover');
+  await press(second, 's');
+  await openList(second);
+  await expect(second.locator('section.overlay').getByText('written after takeover')).toBeVisible({ timeout: 15_000 });
 });
 
 test('debug overlay reads the database and leaves the app untouched', async ({ page }) => {

@@ -1,13 +1,7 @@
 // Main-thread proxy. Every write notifies this tab's own listeners and pings the other tabs, so
 // views (and the sync trigger) never depend on a BroadcastChannel echo that never arrives.
 import type { Handlers, Repo } from './api';
-
-// Data writes only: sync bookkeeping (`markPushed`, `applyRemotePage`) must not look like a local edit,
-// or every sync would schedule the next one.
-const WRITES = new Set<keyof Handlers>([
-  'createNote', 'saveBody', 'importNotes', 'restoreNote', 'addItem', 'toggleItem', 'setItemText',
-  'removeItem', 'applyRemote', 'importAccount',
-]);
+import { WRITES } from './writes';
 
 export function createClient(worker: Worker, channel = new BroadcastChannel('varia')): Repo & { onChange(fn: () => void): void } {
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
