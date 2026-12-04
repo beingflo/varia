@@ -72,6 +72,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 }
 @media (prefers-reduced-motion: reduce) {
   .sync-dot.syncing { animation: none; opacity: 0.7; }
+  .mobile-bar button.pulsing { animation: none; }
 }
 
 /* The editor is on top and the item rows below it, one page. */
@@ -344,6 +345,16 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   }
   .mobile-bar svg { width: 1.2rem; height: 1.2rem; }
   .mobile-bar button:active { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+  /* Undo replaces delete for a few seconds: the crossed-out bin on a dusty red disc, so it never
+     reads as the same destructive button. */
+  .mobile-bar button.undo {
+    background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger);
+  }
+  .mobile-bar button.pulsing { animation: rail-pulse 480ms ease-out; }
+  @keyframes rail-pulse {
+    0% { background: color-mix(in srgb, var(--ink) 16%, transparent); transform: scale(1.14); }
+    100% { background: transparent; transform: scale(1); }
+  }
   .draft-dismiss {
     display: block; position: absolute; top: 0; right: 0; z-index: 1; padding: 0.25rem 0.5rem;
     color: var(--muted); font-size: 1.05rem; line-height: 1;

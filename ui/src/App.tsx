@@ -12,7 +12,7 @@ import Help from "./components/Help";
 import MobileBar from "./components/MobileBar";
 import SyncDot from "./components/SyncDot";
 import { useRepo } from "./db/context";
-import { focusEditor, onCommand } from "./lib/commands";
+import { focusEditor, onCommand, runCommand } from "./lib/commands";
 import { flushAll } from "./lib/flush";
 import { armViewReady } from "./lib/ready";
 import { createEngine } from "./sync/engine";
@@ -53,6 +53,9 @@ export default function App(props: { firstRun?: boolean }) {
   const quickQuery = quickParam || null;
   const engine = createEngine({ repo, store: idbAccount });
   const [open, setOpen] = createSignal<Open>({ kind: "note" });
+  // The note the rail's delete just tombstoned, kept for a short undo by the trash button.
+  const [deleted, setDeleted] = createSignal<string>();
+  let undoTimer: number | undefined;
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [helpTab, setHelpTab] = createSignal<"help" | "sync">("help");
   const [linked, setLinked] = createSignal(
@@ -196,12 +199,24 @@ export default function App(props: { firstRun?: boolean }) {
         await flushAll();
         const current = open();
         if (!current.id) return;
+        setDeleted(current.id);
+        clearTimeout(undoTimer);
+        undoTimer = window.setTimeout(() => setDeleted(undefined), 4000);
         await repo.removeItem(current.id);
         setListOpen(false);
         setOpen({ kind: "note" });
       }),
+      onCommand("undo-delete", async () => {
+        const id = deleted();
+        if (!id) return;
+        clearTimeout(undoTimer);
+        setDeleted(undefined);
+        await repo.restoreNote(id);
+        setOpen({ kind: "note", id });
+      }),
     ];
     onCleanup(() => off.forEach((unregister) => unregister()));
+    onCleanup(() => clearTimeout(undoTimer));
   });
 
   const openTag = async (tag: string) => {
@@ -212,7 +227,7 @@ export default function App(props: { firstRun?: boolean }) {
 
   return (
     <SyncProvider engine={engine}>
-      <MobileBar kind={open().kind} />
+      <MobileBar kind={open().kind} deleted={deleted()} onUndoDelete={() => runCommand("undo-delete")} />
       <Switch>
         <Match when={open().kind === "tag"}>
           <TagView

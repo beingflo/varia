@@ -255,7 +255,7 @@ export default function NoteView(props: {
     focusAdd();
   };
 
-  /** Drop the edit only once the reload carries it, so the row never falls back to the old body. */
+  /** Drop the edit once the row body itself carries the committed text, so it never falls back. */
   const dropEdit = (id: string, value: string) =>
     setEdits((current) => {
       if (current.get(id) !== value) return current; // a keystroke typed during the write stays
@@ -264,12 +264,38 @@ export default function NoteView(props: {
       return next;
     });
 
+  /** Reflect a committed row in place instead of reloading the whole tree: the reload is the slow
+   *  round trip on a phone, and it re-renders every row (which can drop the caret there). */
+  const applyRowText = (id: string, value: string) => {
+    if (!value.trim()) {
+      // An emptied first line deletes the item: drop it, still without a reload.
+      const keep = (rows: Item[]) => rows.filter((row) => row.id !== id);
+      batch(() => {
+        setItems(keep);
+        setNested(keep);
+        setLocal(keep);
+      });
+      return;
+    }
+    const patch = (rows: Item[]) =>
+      rows.map((row) => {
+        if (row.id !== id) return row;
+        const lines = row.body.split('\n');
+        lines[0] = value;
+        return { ...row, body: lines.join('\n'), title: value };
+      });
+    batch(() => {
+      setItems(patch);
+      setNested(patch);
+      setLocal(patch);
+    });
+  };
+
   const commitItem = async (id: string) => {
     const value = edits().get(id);
     if (value === undefined) return;
     await repo.setItemText(id, value);
-    const current = noteId();
-    if (current) await reloadItems(current);
+    applyRowText(id, value);
     dropEdit(id, value);
   };
 

@@ -37,4 +37,13 @@ describe('Mobile bar', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     off();
   });
+
+  it('replaces delete with an undo button while a delete is pending', () => {
+    const undo = vi.fn();
+    render(() => <MobileBar kind="note" deleted="note-1" onUndoDelete={undo} />);
+
+    expect(screen.queryByLabelText('delete note')).toBeNull();
+    fireEvent.click(screen.getByLabelText('undo delete'));
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
 });

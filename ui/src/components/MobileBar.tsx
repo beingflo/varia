@@ -1,4 +1,4 @@
-import { For, type JSX } from 'solid-js';
+import { createSignal, For, onCleanup, type JSX } from 'solid-js';
 import { runCommand, type Command } from '../lib/commands';
 
 /** One stroke set so the rail reads as a single family: 24px grid, round caps, same weight. */
@@ -26,6 +26,13 @@ const ICON = {
     </>,
   ),
   trash: icon(<path d="M4 7h16M10 7V5h4v2M6 7l1 13h10l1-13" />),
+  // The same bin, crossed out: the undo state is visually a different action, not a relabelled one.
+  trashOff: icon(
+    <>
+      <path d="M4 7h16M10 7V5h4v2M6 7l1 13h10l1-13" />
+      <path d="M4 4l16 16" />
+    </>,
+  ),
   save: icon(
     <>
       <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
@@ -68,22 +75,41 @@ const ACTIONS: Record<BarKind, Action[]> = {
 export type BarKind = 'note' | 'tag';
 
 /** Hidden by CSS on a screen with a keyboard. */
-export default function MobileBar(props: { kind: BarKind }) {
+export default function MobileBar(props: { kind: BarKind; deleted?: string; onUndoDelete?: () => void }) {
+  // A brief pulse on the save button: on a phone a tap has no other acknowledgement.
+  const [saved, setSaved] = createSignal(false);
+  let timer: number | undefined;
+  onCleanup(() => clearTimeout(timer));
+
+  const press = (action: Action) => {
+    if (action.command === 'save') {
+      setSaved(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setSaved(false), 500);
+    }
+    runCommand(action.command);
+  };
+
   return (
     <nav class="mobile-bar" aria-label="actions">
       <For each={ACTIONS[props.kind]}>
-        {(action) => (
-          <button
-            type="button"
-            aria-label={action.label}
-            title={action.label}
-            // Keep the caret where it is: a command reads what is focused (save commits that row).
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand(action.command)}
-          >
-            {action.icon}
-          </button>
-        )}
+        {(action) => {
+          // The delete slot doubles as the undo for a few seconds after a delete.
+          const undo = () => action.command === 'delete' && !!props.deleted;
+          return (
+            <button
+              type="button"
+              classList={{ undo: undo(), pulsing: action.command === 'save' && saved() }}
+              aria-label={undo() ? 'undo delete' : action.label}
+              title={undo() ? 'undo delete' : action.label}
+              // Keep the caret where it is: a command reads what is focused (save commits that row).
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => (undo() ? props.onUndoDelete?.() : press(action))}
+            >
+              {undo() ? ICON.trashOff : action.icon}
+            </button>
+          );
+        }}
       </For>
     </nav>
   );

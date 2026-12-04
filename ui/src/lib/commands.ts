@@ -8,6 +8,7 @@ export type Command =
   | 'add-item'
   | 'new-entry'
   | 'delete'
+  | 'undo-delete'
   | 'save'
   | 'history'
   | 'toggle-done'

@@ -258,6 +258,22 @@ describe('App', () => {
     expect(screen.getByLabelText('note body')).toHaveProperty('value', '');
   });
 
+  it('undoes a delete, bringing the note back', async () => {
+    const repo = testRepo();
+    renderWithRepo(() => <App />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'doomed' } });
+    fireEvent.blur(screen.getByLabelText('note body'));
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+
+    mod('delete');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(0));
+
+    runCommand('undo-delete');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'doomed'));
+  });
+
   it('flushes an unsaved draft before switching to the list', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);

@@ -273,15 +273,15 @@ describe('item section', () => {
     await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));
   });
 
-  it('keeps the new text until the reload carries it, so it never flashes old', async () => {
+  it('keeps the edited text on the row while the write is in flight', async () => {
     const { repo, id } = await withItems();
     await repo.addItem(id, 'milk');
-    // A slow read makes the gap between writing the row and reloading it observable.
+    // A slow write makes the gap between blur and the row's local patch observable.
     const slow = {
       ...repo,
-      itemTree: async (containerId: string, showDone?: boolean) => {
+      setItemText: async (itemId: string, text: string) => {
         await new Promise((r) => setTimeout(r, 30));
-        return repo.itemTree(containerId, showDone);
+        return repo.setItemText(itemId, text);
       },
     };
     renderWithRepo(() => <NoteView id={id} />, slow);
@@ -289,7 +289,7 @@ describe('item section', () => {
 
     fireEvent.input(row, { target: { value: 'milk 2' } });
     fireEvent.blur(row);
-    // Mid-write-to-reload the row still shows what was typed, not the body it is replacing.
+    // Mid-write the row still shows what was typed, not the old body.
     await new Promise((r) => setTimeout(r, 10));
     expect(row).toHaveProperty('value', 'milk 2');
     await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));

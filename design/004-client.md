@@ -149,8 +149,9 @@ A coarse pointer or a window under 700px has no keyboard, so the commands become
 buttons on the right edge, low enough to reach one-handed: a note shows search, new note, add item,
 save, delete and settings; a stream shows search, new entry, save and settings. Save commits the
 field in hand — blurring a row commits it, a typed add row is written first — puts the keyboard
-away and syncs. Touch is a reduced surface — there is no versions, show-done or random button; those
-stay on the keyboard.
+away and syncs, and answers with a brief pulse. Delete swaps to a crossed-out bin on a red disc for
+four seconds, which undoes it; after that the trash is back. Touch is a reduced surface — there is
+no versions, show-done or random button; those stay on the keyboard.
 `viewport-fit=cover` and `env(safe-area-inset-*)` keep the rail clear of the edge and the sync dot
 clear of the home indicator. Content stays full width and the rail floats over its right edge; the
 page keeps only the notch's room on top. Overlays get a visible close, an item row's checkbox is a
