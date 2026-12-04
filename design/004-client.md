@@ -144,8 +144,8 @@ in the editor, so the footer reads as a footer. No chip row on the note or in th
 ### Touch screens
 
 A coarse pointer or a window under 700px has no keyboard, so the same commands are buttons in a bar
-across the top (never the bottom: that is the iPhone's curve and pull-up gesture): notes, new note,
-add item, done, versions, sync.
+across the top (never the bottom: that is the iPhone's curve and pull-up gesture): a note shows
+notes, new note, add item, settings; a stream shows notes, new entry, save, settings.
 `viewport-fit=cover` and `env(safe-area-inset-*)` keep the bar and the close buttons clear of the
 status bar, the sync dot clear of the home indicator. Overlays get a visible close, an item row's checkbox is a real checkbox, and the history tree stacks
 above the preview instead of sitting beside it. The bar only dispatches the ordinary commands, so no
@@ -169,8 +169,8 @@ multi-line item.
   always precedes the item's. Enter creates the item and leaves a fresh empty row; an empty add row
   writes nothing. Opening a note that already has items lands in the add row; a note without items
   opens in the editor.
-- **The section shows only when the note has items.** Show-done is the `⌘⇧A` / `⌥⌘A` command (a
-  `done` button on a touch screen), not a stored "section on" state.
+- **The section shows only when the note has items.** Show-done is the `⌘⇧A` / `⌥⌘A` command, not a
+  stored "section on" state.
 - The checkbox toggles `#done`; the delete button adds `#deleted`; both are one item version. A
   subtle button, and `⌘/Ctrl+Enter`, open the item as a full note, which shows a path back to its
   container; a `⌘/Ctrl`-click on the row opens that note in a new tab instead.

@@ -7,8 +7,6 @@ const ACTIONS: Record<BarKind, { command: Command; label: string }[]> = {
     { command: 'list', label: 'notes' },
     { command: 'new-note', label: 'new note' },
     { command: 'add-item', label: 'add item' },
-    { command: 'toggle-done', label: 'done' },
-    { command: 'history', label: 'versions' },
     { command: 'settings', label: 'settings' },
   ],
   // A stream is for reading and for writing one entry: a keyboard has ⌘J and ⌘S, a finger needs both.

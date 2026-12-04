@@ -87,8 +87,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 .item-more { flex: none; color: var(--muted); font-size: 0.8rem; }
 /* The open and delete buttons are quiet until the row is used. */
 .item-open, .item-remove { flex: none; color: var(--muted); opacity: 0; }
-/* Scoped to the row, not the whole <li>: a hovered grandchild must not light up its ancestors. */
-.item-row:hover .item-open, .item-row:hover .item-remove,
+/* Scoped to the row, not the whole <li>: a hovered grandchild must not light up its ancestors.
+   A finger has no hover, and iOS spends the first tap applying one before it clicks. */
+@media (hover: hover) {
+  .item-row:hover .item-open, .item-row:hover .item-remove { opacity: 1; }
+}
 .item-row:focus-within .item-open, .item-row:focus-within .item-remove { opacity: 1; }
 .item-add { display: flex; align-items: center; gap: 0.45rem; padding: 0.12rem 0; }
 .add { flex: 1; min-width: 0; padding: 0; margin: 0; }
