@@ -39,6 +39,16 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (display-mode: standalone) {
   html, body { touch-action: manipulation; }
 }
+/* iOS 26/27 paints a system blur over the top edge of an installed PWA — a pass over the page that
+   `backdrop-filter` cannot turn off — unless a painted fixed box sits at the very top, which iOS
+   samples for a solid status bar instead. The app's own background extends into the notch so the
+   strip is invisible. */
+@media (display-mode: standalone) {
+  body::before {
+    content: ''; position: fixed; inset: 0 0 auto 0; z-index: 60;
+    height: max(11px, env(safe-area-inset-top)); background: var(--bg); pointer-events: none;
+  }
+}
 input::placeholder, textarea::placeholder { color: var(--muted); }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
 
@@ -344,7 +354,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   /* The thumb rail: one floating stack over the content, pinned near the top so the keyboard
      never covers it (a bottom-anchored one sits under the keys while typing). */
   .mobile-bar {
-    position: fixed; right: max(0.6rem, env(safe-area-inset-right)); top: calc(0.6rem + env(safe-area-inset-top));
+    position: fixed; right: max(0.6rem, env(safe-area-inset-right)); top: calc(0.6rem + max(11px, env(safe-area-inset-top)));
     z-index: 40; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.3rem;
     background: color-mix(in srgb, var(--bg) 50%, transparent); border: 1px solid var(--line); border-radius: 1.6rem;
     box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.1);
