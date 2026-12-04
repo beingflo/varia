@@ -310,6 +310,25 @@ describe('item section', () => {
     await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));
   });
 
+  it('the rail save commits the focused row and blurs on a touch screen', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    try {
+      const { repo, id } = await withItems();
+      await repo.addItem(id, 'milk');
+      renderWithRepo(() => <NoteView id={id} />, repo);
+      const row = await screen.findByDisplayValue('milk');
+
+      row.focus();
+      fireEvent.input(row, { target: { value: 'milk 2' } });
+      runCommand('save');
+
+      await waitFor(() => expect(document.activeElement).toBe(document.body));
+      await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('writes nothing for an empty add row', async () => {
     const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);

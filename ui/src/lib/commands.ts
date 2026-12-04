@@ -25,14 +25,16 @@ export function onCommand(command: Command, fn: () => void): () => void {
   };
 }
 
-/** Views listen for this to take the caret back after an overlay closes. */
-export function focusEditor(): void {
-  window.dispatchEvent(new Event('varia:focus'));
+/** Take the caret back after an overlay closes. `force` bypasses the touch reading-first rule:
+ *  creating a note is a write, so it claims the caret even on a phone. */
+export function focusEditor(force = false): void {
+  window.dispatchEvent(new CustomEvent('varia:focus', { detail: force }));
 }
 
-export function onEditorFocus(fn: () => void): () => void {
-  window.addEventListener('varia:focus', fn);
-  return () => window.removeEventListener('varia:focus', fn);
+export function onEditorFocus(fn: (force: boolean) => void): () => void {
+  const handler = (event: Event) => fn(event instanceof CustomEvent && event.detail === true);
+  window.addEventListener('varia:focus', handler);
+  return () => window.removeEventListener('varia:focus', handler);
 }
 
 export function runCommand(command: Command): void {

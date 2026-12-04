@@ -246,8 +246,10 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* The text starts where the entries' text starts, so the button reads as the next row, not a control. */
 .tag-more { align-self: flex-start; padding: 0.3rem 0; font-size: 0.8rem; color: var(--muted); }
 .tag-more:hover { text-decoration: underline; text-underline-offset: 3px; }
-.tag-draft { display: flex; min-height: 4rem; }
+.tag-draft { position: relative; display: flex; min-height: 4rem; }
 .tag-draft .bare-note { flex: 1; }
+/* Desktop dismisses an empty draft with Escape; the tap control is for a phone. */
+.draft-dismiss { display: none; }
 /* A draft is an entry being typed, not a page: the page's 12rem of empty editor would push the
    stream it belongs to off the screen. */
 .tag-draft .editor { min-height: 4rem; max-width: none; margin-inline: 0; }
@@ -323,19 +325,13 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* Touch screens and narrow windows: the same commands as buttons, the way out of an overlay
    as a button, and room at the bottom so the bar covers no text. */
 @media (pointer: coarse), (max-width: 700px) {
-  /* The rail floats over the right gutter, so the page keeps only the rail's width on the right.
-     The top matches the search overlay's, so opening search lands on the editor's first line. */
-  .page {
-    padding-top: calc(1.5rem + env(safe-area-inset-top));
-    padding-right: calc(3.75rem + env(safe-area-inset-right));
-  }
+  /* The top matches the search overlay's, so opening search lands on the editor's first line.
+     The rail floats over full-width content, so no right gutter is reserved for it. */
+  .page { padding-top: calc(1.5rem + env(safe-area-inset-top)); }
   .overlay { padding-top: calc(1.5rem + env(safe-area-inset-top)); }
   .overlay.history { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
-  .tag-page {
-    padding-top: calc(2rem + env(safe-area-inset-top));
-    padding-right: calc(3.75rem + env(safe-area-inset-right));
-  }
-  /* The thumb rail: one floating stack in the right gutter, low enough to reach one-handed. */
+  .tag-page { padding-top: calc(2rem + env(safe-area-inset-top)); }
+  /* The thumb rail: one floating stack over the content, low enough to reach one-handed. */
   .mobile-bar {
     position: fixed; right: max(0.6rem, env(safe-area-inset-right)); bottom: calc(2.25rem + env(safe-area-inset-bottom));
     z-index: 40; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.3rem;
@@ -348,7 +344,16 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   }
   .mobile-bar svg { width: 1.2rem; height: 1.2rem; }
   .mobile-bar button:active { background: color-mix(in srgb, var(--fg) 8%, transparent); }
-  .sync-dot { right: max(1.5rem, env(safe-area-inset-right)); bottom: max(0.85rem, env(safe-area-inset-bottom)); }
+  .draft-dismiss {
+    display: block; position: absolute; top: 0; right: 0; z-index: 1; padding: 0.25rem 0.5rem;
+    color: var(--muted); font-size: 1.05rem; line-height: 1;
+  }
+  /* Centred under the rail: the rail's right offset plus half its width, then half the dot. */
+  .sync-dot {
+    right: calc(max(0.6rem, env(safe-area-inset-right)) + 1.55rem + 1px);
+    transform: translateX(50%);
+    bottom: max(0.85rem, env(safe-area-inset-bottom));
+  }
   .overlay-close {
     display: block; position: absolute; top: calc(0.7rem + env(safe-area-inset-top));
     right: max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right));

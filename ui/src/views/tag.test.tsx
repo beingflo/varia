@@ -221,6 +221,59 @@ describe('tag stream', () => {
     expect(await screen.findByText(/and then some/)).toBeTruthy();
   });
 
+  it('Escape drops a still-empty new entry but never one being written', async () => {
+    clock();
+    const { repo } = await seed();
+    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    await screen.findByText(/retry loop/);
+
+    runCommand('new-entry');
+    await screen.findByLabelText('note body');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByLabelText('note body')).toBeNull());
+
+    // A draft with text stays: Escape cannot discard writing.
+    runCommand('new-entry');
+    const editor = (await screen.findByLabelText('note body')) as HTMLTextAreaElement;
+    fireEvent.input(editor, { target: { value: 'half a thought' } });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByLabelText('note body')).toBeTruthy();
+  });
+
+  it('the tap discard control shows only while the draft is empty', async () => {
+    clock();
+    const { repo } = await seed();
+    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    await screen.findByText(/retry loop/);
+
+    runCommand('new-entry');
+    fireEvent.click(await screen.findByLabelText('discard draft'));
+    await waitFor(() => expect(screen.queryByLabelText('note body')).toBeNull());
+
+    runCommand('new-entry');
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'x' } });
+    expect(screen.queryByLabelText('discard draft')).toBeNull();
+  });
+
+  it('⌘Enter saves the new entry like ⌘S', async () => {
+    clock();
+    const { repo } = await seed();
+    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    await screen.findByText(/retry loop/);
+
+    runCommand('new-entry');
+    const editor = (await screen.findByLabelText('note body')) as HTMLTextAreaElement;
+    fireEvent.input(editor, { target: { value: 'saved by keyboard' } });
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
+
+    await waitFor(async () => {
+      const entries = await repo.listNotes({ tag: 'work', sort: 'created' });
+      expect(entries[0].body).toBe('saved by keyboard\n\n#work');
+    });
+    await waitFor(() => expect(screen.queryByLabelText('note body')).toBeNull());
+  });
+
   it('shows one page of a thousand entries without waiting on the whole stream', async () => {
     const repo = testRepo();
     await repo.importNotes(

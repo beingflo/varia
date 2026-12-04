@@ -156,9 +156,11 @@ export default function App(props: { firstRun?: boolean }) {
           focusEditor();
           return;
         }
-        await flushAll();
         setQuick(""); // a normal open never prefills: the bookmark query belongs to the first one
+        // Open first, flush after: the field focuses inside the tap, so a phone gets the keyboard;
+        // the list refetches on the write's own change ping.
         setListOpen(true);
+        await flushAll();
       }),
       onCommand("random", async () => {
         // The note being left is saved first, like any other move: random is a read, not a leap.
@@ -173,8 +175,9 @@ export default function App(props: { firstRun?: boolean }) {
         const pending = flushAll();
         setListOpen(false);
         setOpen({ kind: "note" });
+        // Inside the tap: a new note is a write, so it claims the caret (and keyboard) on a phone.
+        focusEditor(true);
         await pending;
-        focusEditor();
       }),
       onCommand("sync", () => void engine.run("manual")),
       onCommand("help", () => {

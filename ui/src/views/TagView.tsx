@@ -1,8 +1,8 @@
-import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { batch, createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { useRepo } from '../db/context';
 import type { Item, NoteSummary } from '../db/api';
 import { tagsOfLastLine, withoutTagLine } from '../db/ops';
-import { onCommand } from '../lib/commands';
+import { onCommand, runCommand } from '../lib/commands';
 import { stamp } from '../lib/time';
 import NoteView from './NoteView';
 
@@ -55,13 +55,23 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
 
   const tagsForDraft = () => [props.tag];
 
-  // Only ⌘S ends an entry: a background flush (a sync, the tab going away) saves it silently and
-  // leaves you writing. `runCommand('save')` calls this after the flush, so the note exists.
-  const endDraft = () => {
-    if (!draft()) return;
+  const dismissDraft = () => {
     setDraft(false);
     setDraftId(undefined);
-    void refetch();
+  };
+
+  // Only ⌘S/the rail's save ends an entry: a background flush (a sync, the tab going away) saves it
+  // silently and leaves you writing. `runCommand('save')` calls this after the flush, so the note
+  // exists; the stream's save also syncs, like the note's. The draft stays until the list actually
+  // carries the new entry, then both swap in one frame — otherwise the old top note flashes first.
+  const endDraft = async () => {
+    if (draft()) {
+      // Always refetch: the entry may already be in the list but with its pre-save body, and the
+      // draft must not leave until the list shows what was just written.
+      if (draftId()) await refetch();
+      batch(dismissDraft);
+    }
+    runCommand('sync');
   };
 
   onMount(() => {
@@ -137,6 +147,7 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
             embedded
             autoFocus
             tags={tagsForDraft()}
+            onDismiss={dismissDraft}
             onCreated={(id) => {
               setDraftId(id);
               void refetch();

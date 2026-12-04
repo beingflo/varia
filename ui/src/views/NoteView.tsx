@@ -2,7 +2,7 @@ import { batch, createEffect, createMemo, createSignal, For, onCleanup, onMount,
 import History from '../components/History';
 import Editor, { type EditorApi } from '../editor/Editor';
 import { useRepo } from '../db/context';
-import { onCommand, onEditorFocus } from '../lib/commands';
+import { onCommand, onEditorFocus, runCommand } from '../lib/commands';
 import { tagLine, withoutTagLine } from '../db/ops';
 import { registerFlush } from '../lib/flush';
 import { signalViewReady } from '../lib/ready';
@@ -28,6 +28,8 @@ export default function NoteView(props: {
   focusItemId?: string;
   /** Open another note (an item, or a container from the path back). */
   onOpen?(id: string): void;
+  /** Embedded drafts only: drop the (empty) draft from its stream. */
+  onDismiss?(): void;
 }) {
   const repo = useRepo();
   const [noteId, setNoteId] = createSignal(props.id);
@@ -309,6 +311,35 @@ export default function NoteView(props: {
     if (current) await reloadItems(current);
   };
 
+  /** The rail's save on a phone: commit the field in hand — blurring a row commits it, and a typed
+   *  add row is written first — then put the keyboard away and sync. (Enter keeps the add row.) */
+  const saveNow = () => {
+    const el = document.activeElement as HTMLElement | null;
+    if (el === addInput && addText().trim()) {
+      void submitAdd(); // the typed row becomes the item and a fresh empty row takes its place
+      addInput?.blur();
+    } else {
+      el?.blur(); // a row commits on blur; the editor just closes
+    }
+    runCommand('sync');
+  };
+
+  onMount(() => {
+    if (!props.embedded) return;
+    const onKey = (event: KeyboardEvent) => {
+      // Escape drops a still-empty draft; ⌘/Ctrl+Enter saves it like ⌘S. Anything typed keeps the
+      // draft (Escape does nothing), so a keypress can never discard writing.
+      if (event.key === 'Escape' && !event.metaKey && !event.ctrlKey && !event.altKey && !body().trim()) {
+        props.onDismiss?.();
+      } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        runCommand('save');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    onCleanup(() => window.removeEventListener('keydown', onKey));
+  });
+
   onMount(() => {
     takeFocus();
     const offRemote = repo.onChange?.(() => void refreshFromRemote());
@@ -318,9 +349,12 @@ export default function NoteView(props: {
       ...(props.embedded
         ? []
         : [
-            onEditorFocus(focusNote),
+            onEditorFocus((force) => focusNote(force)),
             onCommand('history', () => void openHistory()),
             onCommand('add-item', () => void activateItems()),
+            onCommand('save', () => {
+              if (!wantsFocus()) saveNow();
+            }),
             onCommand('toggle-done', () => setShowDone((on) => !on)),
           ]),
     ];
@@ -341,8 +375,8 @@ export default function NoteView(props: {
   const itemsVisible = () => !props.embedded && (reveal() || items().length > 0);
   // The note's default caret: the add row when it has items, the editor otherwise. An embedded
   // draft takes no caret of its own.
-  const focusNote = () => {
-    if (!wantsFocus()) return;
+  const focusNote = (force = false) => {
+    if (!force && !wantsFocus()) return;
     if (itemsVisible()) focusAdd();
     else focusEnd();
   };
@@ -469,6 +503,12 @@ export default function NoteView(props: {
 
   const editorBox = (
     <>
+      <Show when={props.embedded && props.onDismiss && !body().trim()}>
+        <button type="button" class="draft-dismiss" aria-label="discard draft" onClick={() => props.onDismiss?.()}>
+          ×
+        </button>
+      </Show>
+
       <Editor
         docKey={noteId() ?? 'draft'}
         ariaLabel="note body"

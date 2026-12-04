@@ -81,9 +81,11 @@ holds (`3 entries`), small. The view has no button.
 Writing an entry: `⌘J` (on a phone, the bar's `new entry` then `save`) opens one editable draft at the
 top. The note on disk is the draft's text plus a tag line with the stream's tag, written on
 every save of that draft's session; the **document never holds that line**, so the caret cannot land
-after it and a `⌘↓` before typing cannot quietly cost the entry its tag. Only `⌘S` ends the draft, and
-only after the flush, so the entry is on disk before it turns read-only; a background flush (sync,
-tab hidden) saves silently and leaves you writing. Nothing typed, nothing created. Once the entry
+after it and a `⌘↓` before typing cannot quietly cost the entry its tag. Only `⌘S` (or `⌘↵`) ends the
+draft, and only after the flush, so the entry is on disk before it turns read-only; a background
+flush (sync, tab hidden) saves silently and leaves you writing. A still-empty draft is dropped
+without writing — Escape on a keyboard, a small `×` on a phone — but once anything is typed, Escape
+does nothing. Nothing typed, nothing created. Once the entry
 exists, editing it is ordinary note editing — the tag line is in the body then, and keeping it last
 is the writer's business: no editor fence, no normalising on save.
 
@@ -145,15 +147,17 @@ in the editor, so the footer reads as a footer. No chip row on the note or in th
 
 A coarse pointer or a window under 700px has no keyboard, so the commands become a rail of icon
 buttons on the right edge, low enough to reach one-handed: a note shows search, new note, add item,
-delete and settings; a stream shows search, new entry, save and settings. Touch is a reduced surface
-— there is no versions, show-done or random button; those stay on the keyboard.
+save, delete and settings; a stream shows search, new entry, save and settings. Save commits the
+field in hand — blurring a row commits it, a typed add row is written first — puts the keyboard
+away and syncs. Touch is a reduced surface — there is no versions, show-done or random button; those
+stay on the keyboard.
 `viewport-fit=cover` and `env(safe-area-inset-*)` keep the rail clear of the edge and the sync dot
-clear of the home indicator; the page reserves the rail's gutter on the right and the notch's room on
-top, so no text sits under either. Overlays get a visible close, an item row's checkbox is a real
-checkbox, and the history tree stacks above the preview instead of sitting beside it. The rail only
-dispatches the ordinary commands. The one touch-specific rule: opening a note does not take the
-caret, so a phone starts on the text instead of the keyboard; tapping the editor, or a command that
-needs a field, still focuses it.
+clear of the home indicator. Content stays full width and the rail floats over its right edge; the
+page keeps only the notch's room on top. Overlays get a visible close, an item row's checkbox is a
+real checkbox, and the history tree stacks above the preview instead of sitting beside it. The rail
+only dispatches the ordinary commands. The one touch-specific rule: opening an existing note does
+not take the caret, so a phone starts on the text instead of the keyboard; tapping the editor,
+opening search, and creating a note still focus.
 
 ### Items
 

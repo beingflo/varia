@@ -26,6 +26,13 @@ const ICON = {
     </>,
   ),
   trash: icon(<path d="M4 7h16M10 7V5h4v2M6 7l1 13h10l1-13" />),
+  save: icon(
+    <>
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
+      <path d="M7 21v-8h10v8" />
+      <path d="M7 3v5h8V3" />
+    </>,
+  ),
   settings: icon(
     <>
       <path d="M5 9h14M5 15h14" />
@@ -33,7 +40,6 @@ const ICON = {
       <circle cx="15" cy="15" r="2" />
     </>,
   ),
-  check: icon(<path d="M5 13l4 4L19 7" />),
 } as const;
 
 type Action = { command: Command; icon: JSX.Element; label: string };
@@ -47,13 +53,14 @@ const ACTIONS: Record<BarKind, Action[]> = {
     { command: 'list', icon: ICON.list, label: 'search' },
     { command: 'new-note', icon: ICON.plus, label: 'new note' },
     { command: 'add-item', icon: ICON.todo, label: 'add item' },
+    { command: 'save', icon: ICON.save, label: 'save' },
     { command: 'delete', icon: ICON.trash, label: 'delete note' },
     { command: 'settings', icon: ICON.settings, label: 'settings' },
   ],
   tag: [
     { command: 'list', icon: ICON.list, label: 'search' },
     { command: 'new-entry', icon: ICON.plus, label: 'new entry' },
-    { command: 'save', icon: ICON.check, label: 'save' },
+    { command: 'save', icon: ICON.save, label: 'save' },
     { command: 'settings', icon: ICON.settings, label: 'settings' },
   ],
 };
@@ -66,7 +73,14 @@ export default function MobileBar(props: { kind: BarKind }) {
     <nav class="mobile-bar" aria-label="actions">
       <For each={ACTIONS[props.kind]}>
         {(action) => (
-          <button type="button" aria-label={action.label} title={action.label} onClick={() => runCommand(action.command)}>
+          <button
+            type="button"
+            aria-label={action.label}
+            title={action.label}
+            // Keep the caret where it is: a command reads what is focused (save commits that row).
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand(action.command)}
+          >
             {action.icon}
           </button>
         )}
