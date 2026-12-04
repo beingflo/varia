@@ -332,11 +332,12 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   .overlay { padding-top: calc(1.5rem + env(safe-area-inset-top)); }
   .overlay.history { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
   .tag-page { padding-top: calc(2rem + env(safe-area-inset-top)); }
-  /* The thumb rail: one floating stack over the content, low enough to reach one-handed. */
+  /* The thumb rail: one floating stack over the content, pinned near the top so the keyboard
+     never covers it (a bottom-anchored one sits under the keys while typing). */
   .mobile-bar {
-    position: fixed; right: max(0.6rem, env(safe-area-inset-right)); bottom: calc(2.25rem + env(safe-area-inset-bottom));
+    position: fixed; right: max(0.6rem, env(safe-area-inset-right)); top: calc(0.6rem + env(safe-area-inset-top));
     z-index: 40; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.3rem;
-    background: var(--bg); border: 1px solid var(--line); border-radius: 1.6rem;
+    background: color-mix(in srgb, var(--bg) 50%, transparent); border: 1px solid var(--line); border-radius: 1.6rem;
     box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.1);
   }
   .mobile-bar button {

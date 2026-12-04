@@ -339,13 +339,18 @@ export default function NoteView(props: {
 
   /** The rail's save on a phone: commit the field in hand — blurring a row commits it, and a typed
    *  add row is written first — then put the keyboard away and sync. (Enter keeps the add row.) */
+  /** The rail's save on a phone: commit the field in hand, then sync. A typed add row is written
+   *  like Enter and the next empty row takes focus; a focused row hands off to it the same way. */
   const saveNow = () => {
     const el = document.activeElement as HTMLElement | null;
-    if (el === addInput && addText().trim()) {
-      void submitAdd(); // the typed row becomes the item and a fresh empty row takes its place
-      addInput?.blur();
+    if (addText().trim()) {
+      // Pending text is an item whether or not the field still has focus (the keyboard may have
+      // been dismissed): write it, and the fresh empty row is the confirmation.
+      void submitAdd();
+    } else if (el?.dataset.item) {
+      focusAdd(); // the row commits as the add row takes focus
     } else {
-      el?.blur(); // a row commits on blur; the editor just closes
+      el?.blur(); // the editor just closes
     }
     runCommand('sync');
   };
