@@ -9,7 +9,7 @@ describe('Mobile bar', () => {
     const off = onCommand('list', list);
     render(() => <MobileBar kind="note" />);
 
-    fireEvent.click(screen.getByText('notes'));
+    fireEvent.click(screen.getByLabelText('search'));
 
     expect(list).toHaveBeenCalledTimes(1);
     off();
@@ -20,7 +20,7 @@ describe('Mobile bar', () => {
     const off = onCommand('add-item', add);
     render(() => <MobileBar kind="note" />);
 
-    fireEvent.click(screen.getByText('add item'));
+    fireEvent.click(screen.getByLabelText('add item'));
 
     expect(add).toHaveBeenCalledTimes(1);
     off();
@@ -32,7 +32,7 @@ describe('Mobile bar', () => {
     const off = onCommand('save', save);
     render(() => <MobileBar kind="tag" />);
 
-    fireEvent.click(screen.getByText('save'));
+    fireEvent.click(screen.getByLabelText('save'));
 
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     off();

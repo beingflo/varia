@@ -143,13 +143,15 @@ in the editor, so the footer reads as a footer. No chip row on the note or in th
 
 ### Touch screens
 
-A coarse pointer or a window under 700px has no keyboard, so the same commands are buttons in a bar
-across the top (never the bottom: that is the iPhone's curve and pull-up gesture): a note shows
-notes, new note, add item, settings; a stream shows notes, new entry, save, settings.
-`viewport-fit=cover` and `env(safe-area-inset-*)` keep the bar and the close buttons clear of the
-status bar, the sync dot clear of the home indicator. Overlays get a visible close, an item row's checkbox is a real checkbox, and the history tree stacks
-above the preview instead of sitting beside it. The bar only dispatches the ordinary commands, so no
-behaviour differs between the two.
+A coarse pointer or a window under 700px has no keyboard, so the commands become a rail of icon
+buttons on the right edge, low enough to reach one-handed: a note shows search, new note, add item,
+delete and settings; a stream shows search, new entry, save and settings. Touch is a reduced surface
+— there is no versions, show-done or random button; those stay on the keyboard.
+`viewport-fit=cover` and `env(safe-area-inset-*)` keep the rail clear of the edge and the sync dot
+clear of the home indicator; the page reserves the rail's gutter on the right and the notch's room on
+top, so no text sits under either. Overlays get a visible close, an item row's checkbox is a real
+checkbox, and the history tree stacks above the preview instead of sitting beside it. The rail only
+dispatches the ordinary commands, so no behaviour differs between the two.
 
 ### Items
 

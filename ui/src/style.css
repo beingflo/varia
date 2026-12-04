@@ -323,34 +323,32 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* Touch screens and narrow windows: the same commands as buttons, the way out of an overlay
    as a button, and room at the bottom so the bar covers no text. */
 @media (pointer: coarse), (max-width: 700px) {
-  /* At the top: the bottom of an iPhone is the curve and the pull-up gesture. */
-  .page { padding-top: calc(4.5rem + env(safe-area-inset-top)); }
+  /* The rail floats over the right gutter, so the page keeps only the notch's room on top and the
+     rail's width on the right: the editor never sits against the phone's edge. */
+  .page {
+    padding-top: calc(2rem + env(safe-area-inset-top));
+    padding-right: calc(3.75rem + env(safe-area-inset-right));
+  }
   .overlay { padding-top: calc(1.5rem + env(safe-area-inset-top)); }
   .overlay.history { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
-  .tag-page { padding-top: calc(4.5rem + env(safe-area-inset-top)); }
+  .tag-page {
+    padding-top: calc(2rem + env(safe-area-inset-top));
+    padding-right: calc(3.75rem + env(safe-area-inset-right));
+  }
+  /* The thumb rail: one floating stack in the right gutter, low enough to reach one-handed. */
   .mobile-bar {
-    /* Sticky, not fixed: iOS samples a sticky painted box at the top for the status-bar colour
-       (the launch blur), which a fixed one does not reliably give. The negative bottom margin
-       cancels the box's own height, so each view keeps the padding it was given for a fixed bar
-       and its 100dvh still starts at the top. */
-    --bar-h: calc(2.625rem + env(safe-area-inset-top));
-    position: sticky; top: 0; z-index: 30; display: flex; justify-content: space-between; gap: 0.4rem;
-    margin-bottom: calc(-1 * var(--bar-h));
-    font-size: 0.8rem; background: var(--bg);
-    /* Same inline padding as `.page`, so the first button starts where the editor's text does and
-       the last ends at the column's right edge. */
-    padding: calc(0.7rem + env(safe-area-inset-top)) max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right)) 0.35rem
-      max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-left));
+    position: fixed; right: max(0.6rem, env(safe-area-inset-right)); bottom: calc(2.25rem + env(safe-area-inset-bottom));
+    z-index: 40; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.3rem;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 1.6rem;
+    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.1);
   }
-  /* Buttons are their labels' width and the row is justified, so the gaps between them are equal —
-     a fixed-width cell with a centred label leaves the first one indented and the spacing uneven.
-     Ink dark enough to read in daylight, underlined: with no border and no hover left, the
-     underline is what says these are buttons. */
   .mobile-bar button {
-    flex: none; padding: 0.3rem 0; color: var(--ink); font-size: 0.75rem; line-height: 1.3;
-    text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+    width: 2.5rem; height: 2.5rem; display: flex; align-items: center; justify-content: center;
+    color: var(--ink); border-radius: 50%;
   }
-  .sync-dot { right: max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right)); bottom: max(0.85rem, env(safe-area-inset-bottom)); }
+  .mobile-bar svg { width: 1.2rem; height: 1.2rem; }
+  .mobile-bar button:active { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+  .sync-dot { right: max(1.5rem, env(safe-area-inset-right)); bottom: max(0.85rem, env(safe-area-inset-bottom)); }
   .overlay-close {
     display: block; position: absolute; top: calc(0.7rem + env(safe-area-inset-top));
     right: max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right));
