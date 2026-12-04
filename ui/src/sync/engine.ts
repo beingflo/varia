@@ -78,24 +78,28 @@ export function createEngine(options: {
     }
     running = true;
     current = (async () => {
-      // Another tab may have linked, unlinked or switched the account since the last trigger:
-      // the keystore is the truth, not the copy in memory.
+      // Another tab may have linked, unlinked or switched the account since the last trigger: the
+      // keystore is the truth, not the copy in memory. But reading it opens IndexedDB (~1s on iOS),
+      // and a local write cannot have changed the account, so the write-triggered runs skip it and
+      // the timers/foreground/start still reconcile.
+      const afterWrite = reason === 'after a write' || reason === 'queued' || reason === 'retry';
       try {
-        const loaded = await store.load();
-        if (loaded) {
-          account = loaded;
-        } else if (account) {
-          account = undefined;
-          setAccountToken('');
-          setEnrolled(false);
-          patch({ state: 'off', last: 0, pending: 0, oversized: 0, skipped: 0, error: '' });
-          return; // this tab stops syncing the abandoned account
-        } else {
-          return;
+        if (!afterWrite || !account) {
+          const loaded = await store.load();
+          if (loaded) {
+            account = loaded;
+          } else if (account) {
+            account = undefined;
+            setAccountToken('');
+            setEnrolled(false);
+            patch({ state: 'off', last: 0, pending: 0, oversized: 0, skipped: 0, error: '' });
+            return; // this tab stops syncing the abandoned account
+          }
         }
       } catch {
-        if (!account) return; // a storage hiccup: keep the account this session already trusts
+        // A storage hiccup: keep the account this session already trusts.
       }
+      if (!account) return;
       patch({ state: 'syncing' });
       try {
         await flushAll(true); // saved edits become ops before they are pushed, half-typed ones wait

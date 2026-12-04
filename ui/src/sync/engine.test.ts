@@ -85,6 +85,26 @@ describe('sync engine', () => {
     expect(service.stored).toHaveLength(2);
   });
 
+  it('does not re-read the keystore when a write triggers a sync', async () => {
+    const service = fakeService();
+    const { account, token, keyText } = await accountFor();
+    const repo = testRepo('device-a');
+    const store = memoryStore();
+    store.current = account;
+    const realLoad = store.load.bind(store);
+    let loads = 0;
+    store.load = async () => {
+      loads += 1;
+      return realLoad();
+    };
+    const engine = createEngine({ repo, store, transport: service.transport });
+    await engine.enrol(token, keyText);
+
+    const before = loads;
+    await engine.run('after a write'); // the write path must not touch IndexedDB
+    expect(loads).toBe(before);
+  });
+
   it('pushes its whole history on enrolment, even after a lost keystore', async () => {
     const service = fakeService();
     const { token, keyText } = await accountFor();
