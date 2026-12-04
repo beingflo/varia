@@ -3,10 +3,12 @@
 import type { Handlers, Repo } from './api';
 import { WRITES } from './writes';
 
-export function createClient(worker: Worker, channel = new BroadcastChannel('varia')): Repo & { onChange(fn: () => void): void } {
+export function createClient(worker: Worker, channel = new BroadcastChannel('varia')): Repo & { onChange(fn: () => void): void; onLocalWrite(fn: () => void): void } {
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   let nextId = 1;
   const listeners = new Set<() => void>();
+  /** This tab's own writes only: what schedules a sync, never the ops a sync just applied. */
+  const writeListeners = new Set<() => void>();
 
   // A dead worker must be visible, not a page that silently shows an empty database.
   let fatal: Error | null = null;
@@ -37,6 +39,11 @@ export function createClient(worker: Worker, channel = new BroadcastChannel('var
       if (WRITES.has(method) && result !== false) {
         // BroadcastChannel does not deliver to the sender, so the local listeners are called here.
         listeners.forEach((fn) => fn());
+        writeListeners.forEach((fn) => fn());
+        channel.postMessage(method);
+      } else if (method === 'applyRemotePage' && typeof result === 'number' && result > 0) {
+        // A pulled page changed the data, but it is not a local write: views refresh, sync does not.
+        listeners.forEach((fn) => fn());
         channel.postMessage(method);
       }
       return result;
@@ -61,6 +68,10 @@ export function createClient(worker: Worker, channel = new BroadcastChannel('var
     onChange(fn: () => void) {
       listeners.add(fn);
       return () => listeners.delete(fn);
+    },
+    onLocalWrite(fn: () => void) {
+      writeListeners.add(fn);
+      return () => writeListeners.delete(fn);
     },
   });
 }

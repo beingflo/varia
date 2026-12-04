@@ -255,9 +255,9 @@ export function createEngine(options: {
       document.addEventListener('visibilitychange', onVisibility);
       listeners.push(() => document.removeEventListener('visibilitychange', onVisibility));
     }
-    // Writes from this tab and from other tabs. A write during a run is remembered as one follow-up,
-    // never as a request per op.
-    const off = repo.onChange?.(() => {
+    // This tab's own writes: a write during a run is remembered as one follow-up, never as a
+    // request per op. Pulled ops notify views through `onChange` instead, so they never re-trigger.
+    const off = repo.onLocalWrite?.(() => {
       if (running) queued = true;
       else void run('after a write');
     });

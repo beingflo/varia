@@ -101,6 +101,10 @@ notifications: on iOS a socket dies with the tab anyway.
 Every trigger is best-effort. Failure is silent and retried with backoff; the UI carries the state
 ("synced", "3 changes pending", "never synced").
 
+The two change signals are separate: `onLocalWrite` (a write this tab made) is what schedules the
+next push, `onChange` (any change, a pulled page included) is what tells views to re-read. Remote
+applies notify the second only, so a pull can never schedule the next sync by itself.
+
 The account (token plus the non-extractable AES key) lives in IndexedDB, the only place a CryptoKey
 can be stored without exporting it. The root key is never written anywhere: signup imports it once
 and shows the enrolment code the one time it can exist, which is also why a lost code is a lost

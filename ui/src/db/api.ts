@@ -75,8 +75,10 @@ export interface Handlers {
 
 /** What views call: the same calls, asynchronous, across the worker boundary. */
 export type Repo = { [K in keyof Handlers]: (...args: Parameters<Handlers[K]>) => Promise<ReturnType<Handlers[K]>> } & {
-  /** Notify when another tab wrote; absent for the in-process test repo. */
+  /** Notify when the database changed at all: a local write or ops applied from a sync. */
   onChange?(fn: () => void): () => void;
+  /** Notify only when this tab wrote: what the sync trigger follows. Absent for the in-process test repo. */
+  onLocalWrite?(fn: () => void): () => void;
   /** Set when the worker died; views should show it instead of an empty database. */
   readonly error?: Error | null;
 };

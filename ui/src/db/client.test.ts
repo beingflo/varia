@@ -5,9 +5,12 @@ import { createClient } from './client';
 function fakes() {
   const worker = {
     sent: [] as string[],
+    /** What `applyRemotePage` reports: 0 for an empty page, the applied count otherwise. */
+    applyResult: 0,
     postMessage: (message: { id: number; method: string }) => {
       worker.sent.push(message.method);
-      setTimeout(() => worker.onmessage?.({ data: { id: message.id, result: 'ok' } } as MessageEvent), 0);
+      const result = message.method === 'applyRemotePage' ? worker.applyResult : 'ok';
+      setTimeout(() => worker.onmessage?.({ data: { id: message.id, result } } as MessageEvent), 0);
     },
     onerror: null,
     onmessage: null as ((event: MessageEvent) => void) | null,
@@ -63,14 +66,34 @@ describe('worker client', () => {
     const repo = createClient(worker as unknown as Worker, channel as unknown as BroadcastChannel);
     const seen = vi.fn();
     repo.onChange(seen);
+    const wrote = vi.fn();
+    repo.onLocalWrite(wrote);
 
     await repo.markPushed([{ id: 'op-1' }]);
+    await repo.applyRemotePage([], 7, 'tag'); // an empty page is not a change
+    await settle();
+
+    expect(seen).not.toHaveBeenCalled();
+    expect(wrote).not.toHaveBeenCalled();
+    expect(channel.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('refreshes views on a pulled page without treating it as a local write', async () => {
+    const { worker, channel } = fakes();
+    worker.applyResult = 2;
+    const repo = createClient(worker as unknown as Worker, channel as unknown as BroadcastChannel);
+    const seen = vi.fn();
+    repo.onChange(seen);
+    const wrote = vi.fn();
+    repo.onLocalWrite(wrote);
+
     await repo.applyRemotePage([], 7, 'tag');
     await settle();
 
-    // Otherwise every sync would schedule the next one.
-    expect(seen).not.toHaveBeenCalled();
-    expect(channel.postMessage).not.toHaveBeenCalled();
+    // Views refresh and other tabs are told; the sync trigger is not, so it cannot loop.
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(wrote).not.toHaveBeenCalled();
+    expect(channel.postMessage).toHaveBeenCalledWith('applyRemotePage');
   });
 
   it('notifies on writes from other tabs, and never on reads', async () => {

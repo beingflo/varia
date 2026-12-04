@@ -139,6 +139,25 @@ export default function NoteView(props: {
     });
   };
 
+  // A sync pulled a newer version of the open note: show it, unless this view has unsaved work
+  // that must win. The generation bump makes an initial load still in flight stand down.
+  const refreshFromRemote = async () => {
+    const id = noteId();
+    if (!id || id === ownNote) return;
+    if (body() !== saved() || edits().size > 0) return;
+    const mine = ++generation;
+    const mark = editsCount;
+    const note = await repo.getNote(id);
+    if (mine !== generation) return;
+    batch(() => {
+      setSaved(note?.body ?? '');
+      setContainer(note?.container ?? null);
+      setDeleted(note?.deleted === 1);
+    });
+    if (editsCount === mark) setBody(note?.body ?? '');
+    await reloadItems(id);
+  };
+
   const scrollToItem = (id: string) => {
     requestAnimationFrame(() => {
       const input = inputs.get(id);
@@ -292,8 +311,10 @@ export default function NoteView(props: {
 
   onMount(() => {
     takeFocus();
+    const offRemote = repo.onChange?.(() => void refreshFromRemote());
     const off = [
       registerFlush(flush),
+      () => offRemote?.(),
       ...(props.embedded
         ? []
         : [
