@@ -35,10 +35,6 @@ input, textarea, button {
 button { cursor: pointer; }
 /* Taps draw nothing of their own: no grey overlay on iOS, no flash on Android Chrome. */
 html { -webkit-tap-highlight-color: transparent; }
-/* In the installed app, double-tap must not zoom either (the JS cancels pinch). */
-@media (display-mode: standalone) {
-  html, body { touch-action: manipulation; }
-}
 /* iOS 26/27 paints a system blur over the top edge of an installed PWA — a pass over the page that
    `backdrop-filter` cannot turn off — unless a painted fixed box sits at the very top, which iOS
    samples for a solid status bar instead. The app's own background extends into the notch so the
@@ -340,9 +336,8 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* Touch screens and narrow windows: the same commands as buttons, the way out of an overlay
    as a button, and room at the bottom so the bar covers no text. */
 @media (pointer: coarse), (max-width: 700px) {
-  /* No shell/overflow tricks: the document scrolls normally. Only the bounce is stopped, so the
-     elastic overscroll cannot drag the fixed rail off the top. */
-  html, body { overscroll-behavior: none; }
+  /* The document scrolls normally, elastic bounce and all; the rail is fixed and the visualViewport
+     pin keeps it put while the keyboard moves the visual viewport. */
   /* The top matches the search overlay's, so opening search lands on the editor's first line.
      The rail floats over full-width content, so no right gutter is reserved for it. */
   .page { padding-top: calc(1.5rem + env(safe-area-inset-top)); }
