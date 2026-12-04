@@ -340,11 +340,9 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* Touch screens and narrow windows: the same commands as buttons, the way out of an overlay
    as a button, and room at the bottom so the bar covers no text. */
 @media (pointer: coarse), (max-width: 700px) {
-  /* A fixed app shell: the body never scrolls, only the view. A scrollable document is what makes
-     iOS drift fixed chrome with the keyboard and bounce it on overscroll; an inner scroller keeps
-     the rail outside both. */
-  html, body, #root { height: 100%; overflow: hidden; overscroll-behavior: none; }
-  .page, .tag-page { height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  /* No shell/overflow tricks: the document scrolls normally. Only the bounce is stopped, so the
+     elastic overscroll cannot drag the fixed rail off the top. */
+  html, body { overscroll-behavior: none; }
   /* The top matches the search overlay's, so opening search lands on the editor's first line.
      The rail floats over full-width content, so no right gutter is reserved for it. */
   .page { padding-top: calc(1.5rem + env(safe-area-inset-top)); }

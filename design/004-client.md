@@ -153,12 +153,12 @@ row — and syncs, answering with a brief pulse. Delete swaps to a crossed-out b
 four seconds, which undoes it; after that the trash is back. Touch is a reduced surface — there is
 no versions, show-done or random button; those stay on the keyboard.
 `viewport-fit=cover` and `env(safe-area-inset-*)` keep the rail clear of the edge and the sync dot
-clear of the home indicator. The body never scrolls: a fixed shell holds the rail and each view is
-its own scroller (`overscroll-behavior: contain`), because a scrolling document is what makes iOS
-drag fixed chrome off-screen with the keyboard and bounce it on overscroll. An installed app also
-locks zoom — iOS ignores `user-scalable=no`, so its pinch gestures are cancelled — while a browser
-tab keeps pinch-zoom for accessibility. Content stays full width
-and the rail floats over its right edge; the page keeps only the notch's room on top. Overlays get a
+clear of the home indicator. The document scrolls normally under a fixed rail; the bounce is off
+(`overscroll-behavior: none`) so it cannot drag the rail, and a `visualViewport` listener offsets it
+while the keyboard moves the visual viewport (an inner scroller was tried and fought the keyboard).
+An installed app also locks zoom — iOS ignores `user-scalable=no`, so its pinch gestures are
+cancelled — while a browser tab keeps pinch-zoom for accessibility. Content stays full width and the
+rail floats over its right edge; the page keeps only the notch's room on top. Overlays get a
 visible close, an item row's checkbox is a real checkbox, and the history tree stacks above the
 preview instead of sitting beside it. The rail only dispatches the ordinary commands. The one
 touch-specific rule: opening an existing note does not take the caret, so a phone starts on the text
