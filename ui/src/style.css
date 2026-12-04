@@ -95,7 +95,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 .item-row:focus-within .item-open, .item-row:focus-within .item-remove { opacity: 1; }
 .item-add { display: flex; align-items: center; gap: 0.45rem; padding: 0.12rem 0; }
 .add { flex: 1; min-width: 0; padding: 0; margin: 0; }
-.container-path, .note-deleted { margin: 0.5rem 0 0; }
+.container-path { margin: 0.5rem 0 0; }
 /* The parent marker is the page's footer: it takes the column's width (the wrapper has the normal
    font, so its `ch` measure matches the editor) and sits at the page bottom, not under the list. */
 .page > .page-footer { width: 100%; max-width: var(--measure); margin: auto auto 0; }
@@ -323,10 +323,10 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* Touch screens and narrow windows: the same commands as buttons, the way out of an overlay
    as a button, and room at the bottom so the bar covers no text. */
 @media (pointer: coarse), (max-width: 700px) {
-  /* The rail floats over the right gutter, so the page keeps only the notch's room on top and the
-     rail's width on the right: the editor never sits against the phone's edge. */
+  /* The rail floats over the right gutter, so the page keeps only the rail's width on the right.
+     The top matches the search overlay's, so opening search lands on the editor's first line. */
   .page {
-    padding-top: calc(2rem + env(safe-area-inset-top));
+    padding-top: calc(1.5rem + env(safe-area-inset-top));
     padding-right: calc(3.75rem + env(safe-area-inset-right));
   }
   .overlay { padding-top: calc(1.5rem + env(safe-area-inset-top)); }

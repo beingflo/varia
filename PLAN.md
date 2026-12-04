@@ -48,8 +48,8 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] remove dashboards
 - [x] observability in acta
 - [x] check notes migration
-- [ ] test sync thoroughly
-- [ ] test multi tab behaviour
+- [x] test sync thoroughly
+- [x] test multi tab behaviour
 
 ## Phase 4: Advanced, unordered
 

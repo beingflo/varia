@@ -35,7 +35,6 @@ export default function NoteView(props: {
   const [saved, setSaved] = createSignal('');
   const [container, setContainer] = createSignal<string | null>(null);
   const [containerTitle, setContainerTitle] = createSignal('');
-  const [deleted, setDeleted] = createSignal(false);
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [items, setItems] = createSignal<Item[]>([]);
   // The items of this note's items: the second level, shown inline under each parent (design/004).
@@ -75,8 +74,13 @@ export default function NoteView(props: {
     // `end` plus the CSS scroll margin lands the row with room under it, not at the edge.
     requestAnimationFrame(() => addInput?.scrollIntoView?.({ block: 'end' }));
   };
+  // A phone opens a note to read: grabbing focus would raise the keyboard over the text. The
+  // editor still focuses the moment it is tapped, and an explicit add-item still focuses its row.
+  // jsdom has no matchMedia, so tests keep the desktop behaviour.
+  const wantsFocus = () =>
+    !props.embedded && (typeof window.matchMedia !== 'function' || !window.matchMedia('(pointer: coarse), (max-width: 700px)').matches);
   const takeFocus = () => {
-    if (!props.embedded) focusEnd();
+    if (wantsFocus()) focusEnd();
   };
 
   const reloadItems = async (id: string) => {
@@ -108,7 +112,6 @@ export default function NoteView(props: {
         setSaved('');
         setContainer(null);
         setContainerTitle('');
-        setDeleted(false);
       });
       requestAnimationFrame(() => {
         takeFocus();
@@ -121,7 +124,6 @@ export default function NoteView(props: {
     batch(() => {
       setSaved(note?.body ?? '');
       setContainer(note?.container ?? null);
-      setDeleted(note?.deleted === 1);
     });
     if (editsCount === mark) setBody(note?.body ?? '');
     if (note?.container) {
@@ -152,7 +154,6 @@ export default function NoteView(props: {
     batch(() => {
       setSaved(note?.body ?? '');
       setContainer(note?.container ?? null);
-      setDeleted(note?.deleted === 1);
     });
     if (editsCount === mark) setBody(note?.body ?? '');
     await reloadItems(id);
@@ -232,13 +233,20 @@ export default function NoteView(props: {
     setHistoryOpen(!historyOpen());
   };
 
-  /** Commit the note body, then show and focus the add row. A blank note gets a hint instead. */
+  /** Show and focus the add row. A blank note gets a hint instead; the container's text is
+   *  committed first, but behind the focus, so a tap still claims the keyboard on iOS. */
   const activateItems = async () => {
     if (props.embedded) return;
-    await flush();
     if (!noteId()) {
-      setHint(true);
-      return;
+      // No container yet: the flush creates it. The keyboard cannot be claimed outside a tap, so
+      // this path waits; the common one below does not.
+      await flush();
+      if (!noteId()) {
+        setHint(true);
+        return;
+      }
+    } else {
+      void flush();
     }
     setHint(false);
     setReveal(true);
@@ -277,16 +285,15 @@ export default function NoteView(props: {
     };
     setLocal((prev) => [...prev, optimistic]);
     setAddText('');
-    focusAdd();
+    focusAdd(); // inside the key event, so iOS keeps the keyboard for the next item
     try {
+      // The write's own change broadcast reloads the note; `allItems` drops the optimistic row
+      // once the real one lands. No read of our own to wait on before the next item.
       await repo.addItem(id, text, itemId);
-      await reloadItems(id);
     } catch (err) {
       console.error('add item failed', err);
-      setAddText((current) => current || text); // leave the row off, give the text back
-    } finally {
       setLocal((prev) => prev.filter((row) => row.id !== itemId));
-      focusAdd(); // the reload may have shifted the row: keep it framed
+      setAddText((current) => current || text); // leave the row off, give the text back
     }
   };
 
@@ -300,13 +307,6 @@ export default function NoteView(props: {
     await repo.removeItem(id);
     const current = noteId();
     if (current) await reloadItems(current);
-  };
-
-  const restore = async () => {
-    const id = noteId();
-    if (!id) return;
-    await repo.restoreNote(id);
-    await load(id);
   };
 
   onMount(() => {
@@ -342,7 +342,7 @@ export default function NoteView(props: {
   // The note's default caret: the add row when it has items, the editor otherwise. An embedded
   // draft takes no caret of its own.
   const focusNote = () => {
-    if (props.embedded) return;
+    if (!wantsFocus()) return;
     if (itemsVisible()) focusAdd();
     else focusEnd();
   };
@@ -473,7 +473,7 @@ export default function NoteView(props: {
         docKey={noteId() ?? 'draft'}
         ariaLabel="note body"
         placeholder={props.embedded ? '' : 'write'}
-        autoFocus={props.autoFocus ?? !props.embedded}
+        autoFocus={props.autoFocus ?? wantsFocus()}
         value={body()}
         onInput={(text) => {
           editsCount += 1;
@@ -491,15 +491,6 @@ export default function NoteView(props: {
       />
 
       <div class="note-body-column" classList={{ 'has-items': itemsVisible() }}>
-      <Show when={deleted()}>
-        <p class="note-deleted">
-          deleted{' '}
-          <button type="button" class="link" onClick={() => void restore()}>
-            restore
-          </button>
-        </p>
-      </Show>
-
       <Show when={itemsVisible()}>
         <ul class="items">
           <For each={visibleItems()}>

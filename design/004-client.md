@@ -151,7 +151,9 @@ delete and settings; a stream shows search, new entry, save and settings. Touch 
 clear of the home indicator; the page reserves the rail's gutter on the right and the notch's room on
 top, so no text sits under either. Overlays get a visible close, an item row's checkbox is a real
 checkbox, and the history tree stacks above the preview instead of sitting beside it. The rail only
-dispatches the ordinary commands, so no behaviour differs between the two.
+dispatches the ordinary commands. The one touch-specific rule: opening a note does not take the
+caret, so a phone starts on the text instead of the keyboard; tapping the editor, or a command that
+needs a field, still focuses it.
 
 ### Items
 
