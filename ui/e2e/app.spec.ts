@@ -63,6 +63,20 @@ test('keeps the open note in the url across a reload', async ({ page }) => {
   await expectBody(page, 'linked note');
   await expect(page.getByLabel('survives a reload', { exact: true })).toBeVisible();
 });
+test('cmd+option+r opens a random live note', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await editor(page).fill('# a memory\n\nthe only note');
+  await press(page, 's');
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/note\//);
+
+  // Away from it, on an empty draft: the command must bring the only note back.
+  await press(page, 'e');
+  await expectBody(page, '');
+  await page.keyboard.press(`${MOD}+Alt+r`);
+  await expect.poll(() => bodyText(page), { timeout: 5000 }).toContain('the only note');
+});
+
 test('a ?q= bookmark opens the palette prefilled, focused and filtered', async ({ page }) => {
   await page.goto('/');
   await ready(page);

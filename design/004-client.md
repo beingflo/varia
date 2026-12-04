@@ -319,6 +319,6 @@ It is built to be unable to hurt the app:
 ## UI rules
 
 One column, no chrome, no dashboards. Keyboard-first: `Cmd/Ctrl-K` search, `Cmd/Ctrl-N` new note,
-`Esc` back to the list. A tag is a line at the end of a body, drawn muted. Everything tappable is
+`⌥⌘R` a random live note, `Esc` back to the list. A tag is a line at the end of a body, drawn muted. Everything tappable is
 keyboard-reachable, checkboxes are real checkboxes with labels, and motion respects
 `prefers-reduced-motion`.

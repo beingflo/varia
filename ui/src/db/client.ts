@@ -45,7 +45,7 @@ export function createClient(worker: Worker, channel = new BroadcastChannel('var
 
   const repo = {} as Record<string, (...args: unknown[]) => Promise<unknown>>;
   for (const method of [
-    'deviceId', 'listNotes', 'countNotes', 'searchNotes', 'getNote', 'createNote', 'saveBody', 'importNotes', 'exportNotes', 'exportOps', 'importAccount', 'restoreNote', 'versions', 'versionPair',
+    'deviceId', 'listNotes', 'countNotes', 'randomNote', 'searchNotes', 'getNote', 'createNote', 'saveBody', 'importNotes', 'exportNotes', 'exportOps', 'importAccount', 'restoreNote', 'versions', 'versionPair',
     'heads', 'items', 'itemTree', 'itemTrees', 'addItem', 'toggleItem', 'setItemText', 'removeItem',
     'tags', 'tagsOf', 'unpushed', 'markPushed', 'applyRemote', 'syncCursor', 'resetCursor', 'applyRemotePage', 'skippedOps', 'resetSync',
     'purge',

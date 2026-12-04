@@ -537,6 +537,15 @@ export function countNotes(db: Db, filter: NoteFilter = {}): number {
   return db.get<{ n: number }>(`SELECT count(*) AS n FROM note n WHERE ${clause}`, params)?.n ?? 0;
 }
 
+/** One random live top-level note, or none on an empty database. Uniform over the same set the
+ *  list shows, so an item is never picked and a done or deleted note is never surfaced.
+ *  shortcut: ORDER BY RANDOM() scans the note table, fine for thousands; a count + offset pick
+ *  if it ever gets large. */
+export function randomNote(db: Db): string | undefined {
+  const { clause } = noteWhere({});
+  return db.get<{ id: string }>(`SELECT n.id FROM note n WHERE ${clause} ORDER BY RANDOM() LIMIT 1`)?.id;
+}
+
 /**
  * An item list: a container's live notes, ordered by creation (first version, lamport then device,
  * id last), never a manual position. `showDone` includes items carrying done.

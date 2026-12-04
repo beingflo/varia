@@ -8,6 +8,7 @@ export function createHandlers(db: Db, kinds: readonly string[] = repo.KINDS): H
     deviceId: () => repo.deviceId(db),
     listNotes: (filter) => repo.listNotes(db, filter),
     countNotes: (filter) => repo.countNotes(db, filter),
+    randomNote: () => repo.randomNote(db),
     searchNotes: (filter) => repo.searchNotes(db, filter),
     getNote: (id) => repo.getNote(db, id),
     createNote: (body, container) => repo.createNote(db, body, container),

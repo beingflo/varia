@@ -161,6 +161,25 @@ describe('notes', () => {
     expect(repo.getNote(db, id)!.body).toBe('newer');
     expect(repo.versions(db, id)).toHaveLength(3);
   });
+
+  it('finds no note to show on an empty database', () => {
+    expect(repo.randomNote(fresh())).toBeUndefined();
+  });
+
+  it('picks a random live top-level note, never an item, a done or a deleted one', () => {
+    const db = fresh();
+    const alpha = repo.createNote(db, 'alpha');
+    const beta = repo.createNote(db, 'beta');
+    repo.addItem(db, alpha, 'child');
+    const gone = repo.createNote(db, 'gone');
+    repo.saveBody(db, gone, 'gone\n\n#deleted');
+    const done = repo.createNote(db, 'archived');
+    repo.saveBody(db, done, 'archived\n\n#done');
+
+    const seen = new Set<string>();
+    for (let i = 0; i < 200; i += 1) seen.add(repo.randomNote(db)!);
+    expect([...seen].sort()).toEqual([alpha, beta].sort());
+  });
 });
 
 describe('tags and reserved state', () => {

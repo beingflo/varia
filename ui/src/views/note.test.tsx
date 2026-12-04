@@ -183,6 +183,22 @@ describe('Note view', () => {
     await waitFor(() => expect(document.querySelector('.version-body')?.textContent).toBe('version 29'));
     expect(seen).toHaveLength(2);
   });
+
+  it('opens a long history without fetching the timeline of bodies', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('zero');
+    const N = 200;
+    for (let n = 1; n <= N; n += 1) await repo.saveBody(id, `version ${n}`);
+    const versionPair = vi.fn(repo.versionPair.bind(repo));
+    repo.versionPair = versionPair;
+    renderWithRepo(() => <NoteView id={id} />, repo);
+
+    runCommand('history');
+    await waitFor(() => expect(document.querySelectorAll('.vrow')).toHaveLength(N + 1));
+    // The newest version is selected: its body and its parent's, in one read.
+    await waitFor(() => expect(document.querySelector('.version-body')?.textContent).toBe(`version ${N}`));
+    expect(versionPair).toHaveBeenCalledTimes(1);
+  }, 60_000);
 });
 
 describe('item section', () => {

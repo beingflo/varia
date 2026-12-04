@@ -72,6 +72,18 @@ describe('App', () => {
     expect(await repo.listNotes()).toHaveLength(0);
   });
 
+  it('opens a random note on the command', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'the only note');
+    renderWithRepo(() => <App />, repo);
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
+
+    mod('random');
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'the only note'));
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+  });
+
   it('writes the welcome note on a first run', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App firstRun />, repo);

@@ -63,4 +63,21 @@ describe('versionTree', () => {
     expect(tree.edges).toEqual([]);
     expect(tree.rows[0].live).toBe(true); // a lone head is the current one
   });
+
+  it('lays out a long history without going quadratic', () => {
+    const N = 5000;
+    const versions: VersionMeta[] = [];
+    for (let i = 0; i < N; i++) versions.push(version(`v${i}`, i === 0 ? null : `v${i - 1}`, i + 1));
+
+    const started = performance.now();
+    const tree = versionTree(versions);
+    const elapsed = performance.now() - started;
+
+    expect(tree.rows).toHaveLength(N);
+    expect(tree.lanes).toBe(1); // a straight history stays in one lane
+    expect(tree.heads).toBe(1);
+    expect(tree.rows.every((row) => row.live)).toBe(true);
+    // Linear here (tens of ms); the bound only has to catch a quadratic regression.
+    expect(elapsed, `versionTree took ${elapsed.toFixed(0)}ms`).toBeLessThan(2000);
+  });
 });

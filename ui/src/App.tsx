@@ -160,6 +160,13 @@ export default function App(props: { firstRun?: boolean }) {
         setQuick(""); // a normal open never prefills: the bookmark query belongs to the first one
         setListOpen(true);
       }),
+      onCommand("random", async () => {
+        // The note being left is saved first, like any other move: random is a read, not a leap.
+        await flushAll();
+        setListOpen(false);
+        const id = await repo.randomNote();
+        if (id) setOpen({ kind: "note", id });
+      }),
       onCommand("new-note", async () => {
         // Reset immediately, save the previous note in the background: the flush took its
         // snapshot synchronously, so typing into the new draft cannot be swallowed.

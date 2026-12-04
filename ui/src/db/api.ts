@@ -30,6 +30,8 @@ export interface Handlers {
   deviceId(): string;
   listNotes(filter?: NoteFilter): NoteSummary[];
   countNotes(filter?: NoteFilter): number;
+  /** One random live top-level note, or none on an empty database. */
+  randomNote(): string | undefined;
   searchNotes(filter?: NoteFilter): SearchPage;
   getNote(id: string): Note | undefined;
   /** A new note: writes its first version and returns its id. */

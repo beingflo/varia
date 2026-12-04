@@ -3,6 +3,7 @@ import { flushAll } from './flush';
 
 export type Command =
   | 'list'
+  | 'random'
   | 'new-note'
   | 'add-item'
   | 'new-entry'
@@ -126,6 +127,8 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
       { key: 'h', mods: ['mod', 'shift'] },
     ],
   },
+  // ⌘R stays the browser's reload; like versions, the command lives on the ⌥⌘ form only.
+  { command: 'random', label: 'random note', chords: [{ key: 'r', mods: ['mod', 'alt'] }] },
   { command: 'sync', label: 'sync now', chords: [{ key: 's', mods: ['mod', 'shift'] }] },
   {
     command: 'help',
@@ -161,9 +164,12 @@ export function commandFor(event: KeyboardEvent): Command | undefined {
   // Either modifier: the platform is not sniffable (and browsers differ). The list overlay
   // captures Ctrl+J/K itself, so plain Ctrl+K never reaches this.
   if (!(event.metaKey || event.ctrlKey)) return undefined;
-  const key = event.key.toLowerCase();
   // Shift wins over alt, as it always has: no binding uses both together.
-  if (event.shiftKey) return SHIFT[key];
-  if (event.altKey) return ALT[key];
-  return PLAIN[key];
+  const table = event.shiftKey ? SHIFT : event.altKey ? ALT : PLAIN;
+  const key = event.key.toLowerCase();
+  if (table[key]) return table[key];
+  // macOS reports ⌥R as '®' (and AltGr transforms letters too); `event.code` names the physical
+  // key, so the modified character still matches. Only consulted when the character did not.
+  const code = event.code.startsWith('Key') ? event.code.slice(3).toLowerCase() : event.code === 'Slash' ? '/' : '';
+  return code ? table[code] : undefined;
 }
