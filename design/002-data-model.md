@@ -110,14 +110,16 @@ and the next sync pushes the whole log (`003-sync.md`).
 Every change therefore writes the op and updates the materialised rows in one transaction. Nothing
 in the materialised tables is authoritative: it can be dropped and rebuilt from the log.
 
-**The schema migrates in place.** `PRAGMA user_version` is 4. Version 1 is the original shape;
+**The schema migrates in place.** `PRAGMA user_version` is 5. Version 1 is the original shape;
 version 2 adds `skipped_op`; version 3 adds the `note(deleted, done, created|updated)` indexes that
 keep a stream or list from sorting every note (and materialising each row's counts) before its
 limit; version 4 adds `note.rank_updated`, backfills it from the already-materialised rows, and swaps
-the `updated` display index for a `rank_updated` one. Each migration is transactional and preserves
-the op log. A database from a newer client is refused without modification. The op log remains
-authoritative, so future projection changes can rebuild materialised tables rather than rewrite note
-history.
+the `updated` display index for a `rank_updated` one; version 5 adds the
+`note(container, deleted, updated)` child index, which the parent lookup and the v4 backfill both
+need to seek instead of scanning every live note, and drops the plain `container` index it subsumes.
+Each migration is transactional and preserves the op log. A database from a newer client is
+refused without modification. The op log remains authoritative, so future projection changes can
+rebuild materialised tables rather than rewrite note history.
 
 ### Tags
 

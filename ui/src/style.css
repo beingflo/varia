@@ -179,13 +179,19 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .notes { list-style: none; margin: 0; padding: 0; }
 /* The matched text inside a title: a faint tint, enough to spot, not a highlighter. */
 .notes mark { background: color-mix(in srgb, var(--fg) 9%, transparent); color: inherit; border-radius: 2px; }
+/* A note that has items: a small `≡` right after the title, centered on the row rather than sitting
+   on the text baseline. */
+.notes li a .has-items { flex: none; align-self: center; color: var(--fg); font-size: 0.8rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* The "N more" line under a search section: text that loads the next page of it. */
 .more:hover { text-decoration: underline; text-underline-offset: 3px; }
 .notes li a { position: relative; display: flex; align-items: baseline; gap: 0.5rem; padding: 0.12rem 0; line-height: 1.5; text-decoration: none; }
 /* The dot hangs in the gutter, so titles stay aligned with the search field. */
 .notes li a .dot { position: absolute; left: -1.1rem; color: var(--fg); }
 .notes li.on a .title-text { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.title-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The day sits at the far right; the title and the items mark stay together at its left. */
+.notes li a .date { margin-left: auto; flex: none; }
 .notes li a span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* History: a git-style version tree (design/002). Selection is inert; the bar acts on it. */

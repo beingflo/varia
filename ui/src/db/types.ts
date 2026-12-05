@@ -77,6 +77,8 @@ export interface SearchHit {
   updated: number;
   /** The sort key the row was ranked by: `updated`, or its newest live child's. */
   rank_updated: number;
+  /** 1 when the note has a live child (an item), so the row can mark it. */
+  has_children: number;
 }
 
 /** A page of hits and how many matched in all, so a capped list can say what it left out. */

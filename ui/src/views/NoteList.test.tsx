@@ -131,6 +131,26 @@ describe('Note list overlay', () => {
     expect(new Set(spy.mock.calls.map(([filter]) => filter?.q))).toEqual(new Set(['mil']));
   });
 
+  it('marks a note that has items', async () => {
+    const { repo } = await seed();
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
+
+    await screen.findByText('Work');
+    const marked = [...document.querySelectorAll('.notes li')].filter((li) => li.querySelector('.has-items'));
+    expect(marked).toHaveLength(1);
+    expect(marked[0].textContent).toContain('Work');
+  });
+
+  it('keeps the current dot while showing the items glyph on the open note', async () => {
+    const { repo, list } = await seed();
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} currentId={list} />, repo);
+
+    await screen.findByText('Work');
+    const row = [...document.querySelectorAll('.notes li')].find((li) => li.textContent?.includes('Work'))!;
+    expect(row.querySelector('.dot')?.textContent).toBe('•');
+    expect(row.querySelector('.has-items')?.textContent).toBe('≡');
+  });
+
   it('moves the cursor with ctrl+j and ctrl+k', async () => {
     const { repo } = await seed();
     const onOpen = vi.fn();

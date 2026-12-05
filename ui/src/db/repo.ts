@@ -549,7 +549,8 @@ export function searchNotes(db: Db, filter: NoteFilter = {}): SearchPage {
   return {
     hits: db.all<SearchHit>(
       `SELECT n.id, n.container, (SELECT c.title FROM note c WHERE c.id = n.container) AS container_title,
-              n.title, n.updated, n.rank_updated
+              n.title, n.updated, n.rank_updated,
+              EXISTS(SELECT 1 FROM note i WHERE i.container = n.id AND i.deleted = 0) AS has_children
          FROM ${from} WHERE ${where} ORDER BY ${boost}n.rank_updated DESC, n.id DESC${filter.limit ? ' LIMIT ?' : ''}`,
       filter.limit ? [...params, ...order, filter.limit] : [...params, ...order],
     ),

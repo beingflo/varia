@@ -59,7 +59,7 @@ describe('database setup', () => {
     expect(repo.openDb(db)).toBe('dev-a');
     expect(repo.getNote(db, id)?.body).toBe('kept across migration');
     expect(repo.exportOps(db)).toEqual(ops);
-    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(4);
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(5);
   });
 
   it('adds the display indexes and backfills rank_updated when migrating a v2 database', () => {
@@ -83,8 +83,19 @@ describe('database setup', () => {
     const indexes = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index'").map((i) => i.name);
     expect(indexes).toContain('note_visible_created');
     expect(indexes).toContain('note_visible_rank');
+    expect(indexes).toContain('note_container_deleted_updated');
     expect(indexes).not.toContain('note_visible_updated');
+    expect(indexes).not.toContain('note_container');
     expect(repo.listNotes(db).map((n) => n.title)).toEqual(['older', 'newer', 'oldest']);
+  });
+
+  it('seeks the child index for a parent lookup instead of scanning every note', () => {
+    const db = fresh();
+    const plan = db
+      .all<{ detail: string }>('EXPLAIN QUERY PLAN SELECT max(updated) FROM note WHERE container = ? AND deleted = 0')
+      .map((r) => r.detail)
+      .join(' ');
+    expect(plan).toContain('note_container_deleted_updated');
   });
 
   it('refuses a newer schema without modifying it', () => {
@@ -563,6 +574,21 @@ describe('search', () => {
 
     repo.removeItem(db, child);
     expect(repo.listNotes(db).map((n) => n.title)).toEqual(['newer', 'older']);
+  });
+
+  it('flags a hit that has a live child, and clears it when the child is removed', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Groceries');
+    repo.createNote(db, 'plain');
+    const child = repo.addItem(db, list, 'milk');
+    const flag = (title: string) =>
+      repo.searchNotes(db, { section: 'top' }).hits.find((h) => h.title === title)!.has_children;
+
+    expect(flag('Groceries')).toBe(1);
+    expect(flag('plain')).toBe(0);
+
+    repo.removeItem(db, child);
+    expect(flag('Groceries')).toBe(0);
   });
 
   it('ranks a title match above a newer body-only match', () => {

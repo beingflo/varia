@@ -96,6 +96,8 @@ and a plain log line are the same row kind here — nothing groups or labels the
 an item opens its container, with the item scrolled into view.
 A row shows the day it was last updated, not the time of day — the derived rank, so a note lifted by
 its newest child shows that child's day, while the note's own timestamp is untouched.
+A row with a live item carries a small `≡` in the left gutter, next to the current-note dot, so a
+list is visible as one before its items are searched; the two marks can show at once.
 A query ranks any row whose title (its first non-empty line) holds the text above one that matches
 only in the body — a plain substring on the title, not an FTS token, so the two can disagree at the
 fringes; each group keeps the newest-first order, and the matched text in a title is tinted so the
