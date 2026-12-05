@@ -183,20 +183,22 @@ function writeBodyVersion(db: Db, op: Op, body: string, depth: number): void {
   const container = typeof stated === 'string' && stated ? stated : null;
 
   const row = db.get<Note>('SELECT * FROM note WHERE id = ?', [op.note_id]);
+  const oldContainer = row?.container ?? null;
+  const placed = safeContainer(db, op.note_id, container);
   let head = false;
   if (!row) {
     // A version is what creates the note: the note row must exist before the version FK points at it.
     db.run(
       `INSERT INTO note(id, container, title, body, done, deleted, created, created_lamport, created_device, updated, lamport, device)
        VALUES(?,?,?,?,0,0,?,?,?,?,?,?)`,
-      [op.note_id, safeContainer(db, op.note_id, container), titleFromBody(body), body, typeof op.payload.created === 'number' ? op.payload.created : op.created, op.lamport, op.device, op.created, op.lamport, op.device],
+      [op.note_id, placed, titleFromBody(body), body, typeof op.payload.created === 'number' ? op.payload.created : op.created, op.lamport, op.device, op.created, op.lamport, op.device],
     );
     head = true;
   } else if (beats(stampOf(op), { l: row.lamport, d: row.device })) {
     db.run('UPDATE note SET body = ?, title = ?, container = ?, updated = ?, lamport = ?, device = ? WHERE id = ?', [
       body,
       titleFromBody(body),
-      safeContainer(db, op.note_id, container),
+      placed,
       op.created,
       op.lamport,
       op.device,
@@ -209,7 +211,14 @@ function writeBodyVersion(db: Db, op: Op, body: string, depth: number): void {
     'INSERT OR IGNORE INTO version(id, note_id, parent_id, body, container, depth, lamport, device, created) VALUES(?,?,?,?,?,?,?,?,?)',
     [version_id, op.note_id, parent_version_id, body, container, depth, op.lamport, op.device, op.created],
   );
-  if (head) writeTags(db, op.note_id, body);
+  if (head) {
+    writeTags(db, op.note_id, body);
+    // The rank key is derived, never an op: the note by its own write, its container by the child,
+    // and the container it left behind by a move.
+    rankNote(db, op.note_id);
+    rankNote(db, placed ?? '');
+    if (oldContainer && oldContainer !== placed) rankNote(db, oldContainer);
+  }
 }
 
 /**
@@ -268,6 +277,17 @@ function recomputeState(db: Db, noteId: string, seen: Set<string>): void {
   for (const child of db.all<{ id: string }>('SELECT id FROM note WHERE container = ?', [noteId])) {
     recomputeState(db, child.id, seen);
   }
+}
+
+/** Latest `updated` among a note's live direct children, 0 when it has none. */
+function liveChildMax(db: Db, id: string): number {
+  return db.get<{ m: number | null }>('SELECT max(updated) AS m FROM note WHERE container = ? AND deleted = 0', [id])?.m ?? 0;
+}
+
+/** Recompute a note's rank key: its own `updated`, or its newest live child's when that is later. */
+function rankNote(db: Db, id: string): void {
+  if (!id) return;
+  db.run('UPDATE note SET rank_updated = max(updated, ?) WHERE id = ?', [liveChildMax(db, id), id]);
 }
 
 // ---------------------------------------------------------------- local writes
@@ -529,8 +549,8 @@ export function searchNotes(db: Db, filter: NoteFilter = {}): SearchPage {
   return {
     hits: db.all<SearchHit>(
       `SELECT n.id, n.container, (SELECT c.title FROM note c WHERE c.id = n.container) AS container_title,
-              n.title, n.updated
-         FROM ${from} WHERE ${where} ORDER BY ${boost}n.updated DESC, n.id DESC${filter.limit ? ' LIMIT ?' : ''}`,
+              n.title, n.updated, n.rank_updated
+         FROM ${from} WHERE ${where} ORDER BY ${boost}n.rank_updated DESC, n.id DESC${filter.limit ? ' LIMIT ?' : ''}`,
       filter.limit ? [...params, ...order, filter.limit] : [...params, ...order],
     ),
     total: db.get<{ n: number }>(`SELECT count(*) AS n FROM ${from} WHERE ${where}`, params)?.n ?? 0,
@@ -550,7 +570,7 @@ export function listNotes(db: Db, filter: NoteFilter = {}): NoteSummary[] {
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0) AS child_count,
        ${ownTag} AS own_tag
      FROM note n WHERE ${clause} ${
-       filter.sort === 'created' ? 'ORDER BY n.created DESC, n.id DESC' : 'ORDER BY n.updated DESC, n.id DESC'
+       filter.sort === 'created' ? 'ORDER BY n.created DESC, n.id DESC' : 'ORDER BY n.rank_updated DESC, n.id DESC'
      }${filter.limit ? ' LIMIT ?' : ''}`,
     filter.limit ? [...ownParams, ...params, filter.limit] : [...ownParams, ...params],
   );
@@ -716,7 +736,7 @@ export function debugRows(db: Db, table: string, offset = 0, limit = 100): Debug
 export function debugSearch(db: Db, filter: NoteFilter = {}): DebugSearch {
   const count = (sql: string) => db.get<{ n: number }>(sql)?.n ?? 0;
   const { from, where, params, terms } = searchQuery(filter);
-  const sql = `SELECT n.id, n.title, n.updated FROM ${from} WHERE ${where} ORDER BY n.updated DESC, n.id DESC`;
+  const sql = `SELECT n.id, n.title, n.updated FROM ${from} WHERE ${where} ORDER BY n.rank_updated DESC, n.id DESC`;
   if (!terms.length) {
     return {
       notes: count('SELECT count(*) AS n FROM note'),

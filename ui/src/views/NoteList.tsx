@@ -217,7 +217,7 @@ export default function NoteList(props: {
           {note.container_title ? `${note.container_title} › ` : ''}
           {note.title ? highlight(note.title) : '(untitled)'}
         </span>
-        <span class="muted small">{day(note.updated)}</span>
+        <span class="muted small">{day(note.rank_updated)}</span>
       </a>
     </li>
   );

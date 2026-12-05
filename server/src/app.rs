@@ -75,7 +75,7 @@ pub fn router(state: Arc<AppState>, ui_dir: Option<PathBuf>, sink: Option<Sink>)
         app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
     }
     let limit = state.cfg.max_request_bytes;
-    let mut app = app.with_state(state).layer(DefaultBodyLimit::max(limit));
+    let app = app.with_state(state).layer(DefaultBodyLimit::max(limit));
     let mut app = app.layer(middleware::from_fn(cache_static));
     // Outermost, so a panicking API handler is caught while its event is still in
     // scope. `wide::middleware` itself no-ops outside `/api/`, so the SPA and its

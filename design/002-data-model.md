@@ -86,7 +86,7 @@ Materialised (rebuilt by replaying this device's log plus the account's):
 
 ```
 note(id, container, title, body, done, deleted, created, created_lamport, created_device,
-     updated, lamport, device)
+     updated, lamport, device, rank_updated)
 version(id, note_id, parent_id, body, container, depth, lamport, device, created)
 tag(name), note_tag(note_id, name)
 ```
@@ -94,8 +94,10 @@ tag(name), note_tag(note_id, name)
 `note.container` is the head's `in`; `version.container` keeps each version's, so a head's `in` and a
 move are readable from the tree. `note.lamport`/`device` are the head stamp. `done` and `deleted` are
 the effective reserved state (own tag or inherited), derived, never written by an op. `created_*` is
-the first version's stamp, which is how items are ordered. There are no per-field stamps: the whole
-head is the unit of last-writer-wins.
+the first version's stamp, which is how items are ordered. `rank_updated` is the list's sort key:
+the note's own `updated`, or its newest live direct child's when that is later, so a parent ranks by
+a child without the child moving the parent's own timestamp — also derived, never written by an op.
+There are no per-field stamps: the whole head is the unit of last-writer-wins.
 
 `op` is the account's log as this device knows it: a local change appends to it, a pulled op is
 stored in it too (`pushed = 1`, since the account already holds it) in the same transaction that
@@ -108,12 +110,14 @@ and the next sync pushes the whole log (`003-sync.md`).
 Every change therefore writes the op and updates the materialised rows in one transaction. Nothing
 in the materialised tables is authoritative: it can be dropped and rebuilt from the log.
 
-**The schema migrates in place.** `PRAGMA user_version` is 3. Version 1 is the original shape;
+**The schema migrates in place.** `PRAGMA user_version` is 4. Version 1 is the original shape;
 version 2 adds `skipped_op`; version 3 adds the `note(deleted, done, created|updated)` indexes that
 keep a stream or list from sorting every note (and materialising each row's counts) before its
-limit. Each migration is transactional and preserves the op log. A database from a newer client is
-refused without modification. The op log remains authoritative, so future projection changes can
-rebuild materialised tables rather than rewrite note history.
+limit; version 4 adds `note.rank_updated`, backfills it from the already-materialised rows, and swaps
+the `updated` display index for a `rank_updated` one. Each migration is transactional and preserves
+the op log. A database from a newer client is refused without modification. The op log remains
+authoritative, so future projection changes can rebuild materialised tables rather than rewrite note
+history.
 
 ### Tags
 

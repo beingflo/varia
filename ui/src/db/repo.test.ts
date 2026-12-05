@@ -52,23 +52,39 @@ describe('database setup', () => {
     const db = fresh();
     const id = repo.createNote(db, 'kept across migration');
     const ops = repo.exportOps(db);
-    db.exec('DROP TABLE skipped_op; PRAGMA user_version = 1');
+    db.exec(
+      'DROP TABLE skipped_op; DROP INDEX IF EXISTS note_visible_rank; ALTER TABLE note DROP COLUMN rank_updated; PRAGMA user_version = 1',
+    );
 
     expect(repo.openDb(db)).toBe('dev-a');
     expect(repo.getNote(db, id)?.body).toBe('kept across migration');
     expect(repo.exportOps(db)).toEqual(ops);
-    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(3);
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(4);
   });
 
-  it('adds the display indexes when migrating a v2 database', () => {
+  it('adds the display indexes and backfills rank_updated when migrating a v2 database', () => {
     const db = fresh();
-    db.exec('DROP INDEX note_visible_created; DROP INDEX note_visible_updated; PRAGMA user_version = 2');
+    repo.importNotes(db, [
+      { createdAt: 1000, modifiedAt: 1000, body: 'older' },
+      { createdAt: 5000, modifiedAt: 5000, body: 'newer' },
+      { createdAt: 100, modifiedAt: 100, body: 'oldest' },
+    ]);
+    const title = (name: string) => repo.listNotes(db).find((n) => n.title === name)!.id;
+    // `older`'s child is far newer than every top-level note, so the backfill must rank it first;
+    // `oldest`'s child is deleted, so it must not lift it at all.
+    repo.addItem(db, title('older'), 'child');
+    repo.removeItem(db, repo.addItem(db, title('oldest'), 'gone'));
+    db.exec(
+      'DROP INDEX note_visible_created; DROP INDEX note_visible_rank; ALTER TABLE note DROP COLUMN rank_updated; PRAGMA user_version = 2',
+    );
 
     repo.openDb(db);
 
     const indexes = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index'").map((i) => i.name);
     expect(indexes).toContain('note_visible_created');
-    expect(indexes).toContain('note_visible_updated');
+    expect(indexes).toContain('note_visible_rank');
+    expect(indexes).not.toContain('note_visible_updated');
+    expect(repo.listNotes(db).map((n) => n.title)).toEqual(['older', 'newer', 'oldest']);
   });
 
   it('refuses a newer schema without modifying it', () => {
@@ -530,6 +546,25 @@ describe('search', () => {
     expect(page.total).toBe(3);
   });
 
+  it('ranks a parent by its newest live child, and drops it again when the child is removed', () => {
+    const db = fresh();
+    repo.importNotes(db, [
+      { createdAt: 1000, modifiedAt: 1000, body: 'older' },
+      { createdAt: 5000, modifiedAt: 5000, body: 'newer' },
+    ]);
+    const older = repo.listNotes(db).find((n) => n.title === 'older')!.id;
+
+    const child = repo.addItem(db, older, 'child');
+    expect(repo.listNotes(db).map((n) => n.title)).toEqual(['older', 'newer']);
+    const [top] = repo.searchNotes(db, { section: 'top' }).hits;
+    expect(top.title).toBe('older');
+    // The row shows the derived date, so it is later than the note's own timestamp.
+    expect(top.rank_updated).toBeGreaterThan(top.updated);
+
+    repo.removeItem(db, child);
+    expect(repo.listNotes(db).map((n) => n.title)).toEqual(['newer', 'older']);
+  });
+
   it('ranks a title match above a newer body-only match', () => {
     const db = fresh();
     repo.importNotes(db, [
@@ -543,6 +578,80 @@ describe('search', () => {
       'coalesce heading',
       'other',
     ]);
+  });
+});
+
+describe('rank by newest child', () => {
+  /** The derived sort key, read raw so the invariant is asserted, not just the ordering it produces. */
+  const rank = (db: Db, id: string) =>
+    db.get<{ rank_updated: number }>('SELECT rank_updated FROM note WHERE id = ?', [id])!.rank_updated;
+  /** `snapshot` dates a version `base + lamport`, so each case has a known number. */
+  const at = (lamport: number) => 1_700_000_000_000 + lamport;
+
+  it('ranks a parent by its newest live child, never by a grandchild', () => {
+    const db = fresh();
+    snapshot(db, 'P', 'parent', 1);
+    snapshot(db, 'C', 'child', 10, { in: 'P' });
+    snapshot(db, 'G', 'grandchild', 100, { in: 'C' });
+
+    expect(rank(db, 'C')).toBe(at(100)); // its own newest child
+    expect(rank(db, 'P')).toBe(at(10)); // only the direct child; the grandchild never reaches up
+  });
+
+  it('takes the maximum over several children, then falls back as they are deleted', () => {
+    const db = fresh();
+    snapshot(db, 'P', 'parent', 1);
+    snapshot(db, 'A', 'one', 10, { in: 'P' });
+    snapshot(db, 'B', 'two', 20, { in: 'P' });
+    expect(rank(db, 'P')).toBe(at(20));
+
+    snapshot(db, 'B', 'two\n\n#deleted', 30, { in: 'P' });
+    expect(rank(db, 'P')).toBe(at(10));
+    snapshot(db, 'A', 'one\n\n#deleted', 40, { in: 'P' });
+    expect(rank(db, 'P')).toBe(at(1)); // no live child left, back to its own date
+  });
+
+  it('restores a deleted child back into its parent rank', () => {
+    const db = fresh();
+    snapshot(db, 'P', 'parent', 1);
+    snapshot(db, 'C', 'child\n\n#deleted', 10, { in: 'P' });
+    expect(rank(db, 'P')).toBe(at(1));
+
+    snapshot(db, 'C', 'child', 20, { in: 'P' });
+    expect(rank(db, 'P')).toBe(at(20));
+  });
+
+  it('counts a checked-off child: done is activity, not deletion', () => {
+    const db = fresh();
+    snapshot(db, 'P', 'parent', 1);
+    snapshot(db, 'C', 'child\n\n#done', 10, { in: 'P' });
+    expect(rank(db, 'P')).toBe(at(10));
+  });
+
+  it('leaves the rank alone when a superseded version loses', () => {
+    const db = fresh();
+    snapshot(db, 'P', 'parent', 1);
+    snapshot(db, 'C', 'child', 10, { in: 'P' });
+    snapshot(db, 'C', 'stale', 5, { in: 'P' }); // older stamp: not the head, so no rank move
+    expect(rank(db, 'C')).toBe(at(10));
+    expect(rank(db, 'P')).toBe(at(10));
+  });
+
+  it('ranks a parent whose child arrived first, and moves the rank with the child', () => {
+    const db = fresh();
+    // The child lands before its container exists, as a pull can deliver it.
+    snapshot(db, 'C', 'child', 10, { in: 'P' });
+    snapshot(db, 'P', 'parent', 1);
+    expect(rank(db, 'P')).toBe(at(10));
+
+    snapshot(db, 'Q', 'other', 2);
+    snapshot(db, 'C', 'child', 20, { in: 'Q' });
+    expect(rank(db, 'P')).toBe(at(1)); // left the old container
+    expect(rank(db, 'Q')).toBe(at(20)); // and lifted the new one
+
+    snapshot(db, 'C', 'child', 30); // no `in`: back to top-level
+    expect(rank(db, 'Q')).toBe(at(2)); // the last container is recomputed down too
+    expect(rank(db, 'C')).toBe(at(30)); // a leaf just carries its own date
   });
 });
 

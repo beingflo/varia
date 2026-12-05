@@ -75,6 +75,8 @@ export interface SearchHit {
   container_title: string | null;
   title: string;
   updated: number;
+  /** The sort key the row was ranked by: `updated`, or its newest live child's. */
+  rank_updated: number;
 }
 
 /** A page of hits and how many matched in all, so a capped list can say what it left out. */

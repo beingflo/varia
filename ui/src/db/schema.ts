@@ -101,6 +101,15 @@ const MIGRATIONS = [
   (db: Db) => db.exec(`
     CREATE INDEX IF NOT EXISTS note_visible_created ON note(deleted, done, created);
     CREATE INDEX IF NOT EXISTS note_visible_updated ON note(deleted, done, updated)`),
+  // `rank_updated` is the note's own `updated`, or its newest live child's when that is later, so a
+  // list ranks a parent by a child without the child's write moving the parent's own timestamp. It
+  // is derived state like done/deleted, backfilled here from the already-materialised rows.
+  (db: Db) => db.exec(`
+    ALTER TABLE note ADD COLUMN rank_updated INTEGER NOT NULL DEFAULT 0;
+    UPDATE note SET rank_updated = max(updated, COALESCE(
+      (SELECT max(c.updated) FROM note c WHERE c.container = note.id AND c.deleted = 0), 0));
+    CREATE INDEX IF NOT EXISTS note_visible_rank ON note(deleted, done, rank_updated);
+    DROP INDEX IF EXISTS note_visible_updated`),
 ];
 
 export function initSchema(db: Db): void {
