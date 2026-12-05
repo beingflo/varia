@@ -351,6 +351,14 @@ export default function NoteView(props: {
     if (current) await reloadItems(current);
   };
 
+  /** Clear the whole list's `#done`: one write per checked item, then one reload. */
+  const unselectAll = async () => {
+    const current = noteId();
+    if (!current) return;
+    await repo.clearDone(current);
+    await reloadItems(current);
+  };
+
   /** The rail's save on a phone: commit the field in hand — blurring a row commits it, and a typed
    *  add row is written first — then put the keyboard away and sync. (Enter keeps the add row.) */
   /** The rail's save on a phone: commit the field in hand, then sync. A typed add row is written
@@ -418,6 +426,7 @@ export default function NoteView(props: {
   };
   const visibleItems = () => (showDone() ? allItems() : allItems().filter((item) => item.done === 0));
   const itemsVisible = () => !props.embedded && (reveal() || items().length > 0);
+  const hasDone = () => [...allItems(), ...nested()].some((row) => row.done === 1);
   // The note's default caret: the add row when it has items, the editor otherwise. An embedded
   // draft takes no caret of its own.
   const focusNote = (force = false) => {
@@ -614,6 +623,11 @@ export default function NoteView(props: {
             }}
           />
         </div>
+        <Show when={showDone() && hasDone()}>
+          <button type="button" class="unselect-all" onClick={() => void unselectAll()}>
+            unselect all
+          </button>
+        </Show>
       </Show>
 
       <Show when={hint()}>

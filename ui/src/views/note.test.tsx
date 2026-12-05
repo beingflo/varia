@@ -491,6 +491,25 @@ describe('item section', () => {
     await waitFor(() => expect(screen.getByDisplayValue('apple')).toBeTruthy());
   });
 
+  it('unselects every done item from the done view', async () => {
+    const { repo, id } = await withItems();
+    const milk = await repo.addItem(id, 'milk');
+    const eggs = await repo.addItem(id, 'eggs');
+    await repo.toggleItem(milk);
+    await repo.toggleItem(eggs);
+    renderWithRepo(() => <NoteView id={id} />, repo);
+    expect(screen.queryByRole('button', { name: 'unselect all' })).toBeNull();
+
+    runCommand('toggle-done');
+    await screen.findByDisplayValue('milk');
+    fireEvent.click(screen.getByRole('button', { name: 'unselect all' }));
+
+    await waitFor(async () => {
+      expect((await repo.getNote(milk))!.done).toBe(0);
+      expect((await repo.getNote(eggs))!.done).toBe(0);
+    });
+  });
+
   it('keeps the container path below the items of a note that has both', async () => {
     const { repo, id } = await withItems();
     const child = await repo.addItem(id, 'fruit');

@@ -130,6 +130,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 .item-row:focus-within .item-open, .item-row:focus-within .item-remove { opacity: 1; }
 .item-add { display: flex; align-items: center; gap: 0.45rem; padding: 0.12rem 0; }
 .add { flex: 1; min-width: 0; padding: 0; margin: 0; }
+/* The reused-list reset: below the rows, quiet and out of the way. */
+.unselect-all { display: block; margin-top: 0.75rem; padding: 0.3rem 0; font-size: 0.8rem; color: var(--muted); }
+.unselect-all:hover { text-decoration: underline; text-underline-offset: 3px; }
 .container-path { margin: 0.5rem 0 0; }
 /* The note's dates: the viewport's bottom-left corner, not the text column's footer. */
 .note-dates {
@@ -359,7 +362,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* A touch screen has no hover: a tap must not leave a button looking hovered, stuck darker or
    underlined until the next one is tapped. Narrow windows with a mouse keep their hover. */
 @media (hover: none) {
-  .more:hover, .tag-more:hover, .tag-when:hover { text-decoration: none; }
+  .more:hover, .tag-more:hover, .tag-when:hover, .unselect-all:hover { text-decoration: none; }
   .overlay.form .action:hover:not(:disabled) { border-color: var(--line); color: var(--muted); }
   .vrow:hover { background: none; }
 }

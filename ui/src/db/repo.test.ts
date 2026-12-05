@@ -272,6 +272,24 @@ describe('items', () => {
     expect(repo.listNotes(db)[0].open_items).toBe(1);
   });
 
+  it('clears done from every item down the chain, and reports whether it wrote', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Pack');
+    const clothes = repo.addItem(db, list, 'clothes');
+    const socks = repo.addItem(db, clothes, 'socks');
+    const boots = repo.addItem(db, clothes, 'boots');
+    repo.toggleItem(db, clothes); // done cascades to both children
+    repo.toggleItem(db, socks); // and socks carries its own tag too
+
+    expect(repo.clearDone(db, list)).toBe(true);
+    expect(repo.getNote(db, clothes)!.done).toBe(0);
+    expect(repo.getNote(db, socks)!.done).toBe(0);
+    expect(repo.getNote(db, boots)!.done).toBe(0);
+    expect(repo.getNote(db, socks)!.body).toBe('socks'); // its own tag removed
+    expect(repo.getNote(db, boots)!.body).toBe('boots'); // only ever inherited
+    expect(repo.clearDone(db, list)).toBe(false); // a second pass writes nothing
+  });
+
   it('edits only the first line, preserving the rest and the tag line', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');

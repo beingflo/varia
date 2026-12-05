@@ -56,6 +56,8 @@ export interface Handlers {
   toggleItem(itemId: string): void;
   setItemText(itemId: string, text: string): void;
   removeItem(itemId: string): void;
+  /** Remove `#done` from every live item under a container, down the chain. */
+  clearDone(containerId: string): boolean;
   tags(): string[];
   tagsOf(noteId: string): string[];
   unpushed(): Op[];

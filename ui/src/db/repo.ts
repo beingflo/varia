@@ -354,6 +354,29 @@ export function toggleItem(db: Db, itemId: string): void {
   saveBody(db, itemId, tags.includes('done') ? removeTag(note.body, 'done') : addTag(note.body, 'done'));
 }
 
+/** Un-check every live item under a container, down the whole chain — the "unselect all" of a
+ *  reused list. Only an item that carries `#done` itself is written; an inherited one follows its
+ *  container. Returns whether anything was written, so a no-op does not ping every tab. */
+export function clearDone(db: Db, containerId: string): boolean {
+  // `UNION` (not `ALL`) discards a repeat, so a malformed container loop cannot recurse forever.
+  const items = db.all<{ id: string; body: string }>(
+    `WITH RECURSIVE tree(id) AS (
+       SELECT id FROM note WHERE container = ? AND deleted = 0
+       UNION
+       SELECT n.id FROM note n JOIN tree t ON n.container = t.id WHERE n.deleted = 0
+     )
+     SELECT n.id, n.body FROM note n JOIN tree t ON n.id = t.id`,
+    [containerId],
+  );
+  let changed = false;
+  for (const item of items) {
+    if (!tagsOfLastLine(item.body).includes('done')) continue;
+    saveBody(db, item.id, removeTag(item.body, 'done'));
+    changed = true;
+  }
+  return changed;
+}
+
 /** Removing an item writes its own tombstone tag; `restore` takes it back off. */
 export function removeItem(db: Db, itemId: string): void {
   saveBody(db, itemId, addTag(mustNote(db, itemId).body, 'deleted'));

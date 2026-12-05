@@ -2,5 +2,5 @@
 // rejects them on a leader change rather than replaying a write that may already have committed.
 export const WRITES = new Set<string>([
   'createNote', 'saveBody', 'importNotes', 'restoreNote', 'addItem', 'toggleItem', 'setItemText',
-  'removeItem', 'applyRemote', 'importAccount',
+  'removeItem', 'clearDone', 'applyRemote', 'importAccount',
 ]);

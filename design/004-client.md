@@ -192,7 +192,9 @@ multi-line item.
   writes nothing. Opening a note that already has items lands in the add row; a note without items
   opens in the editor.
 - **The section shows only when the note has items.** Show-done is the `⌘⇧A` / `⌥⌘A` command, not a
-  stored "section on" state.
+  stored "section on" state. With done visible, an `unselect all` button under the rows clears
+  `#done` from the whole list — one version per item that carried the tag, down the chain — so a
+  packed list can be reused.
 - The checkbox toggles `#done`; the delete button adds `#deleted`; both are one item version. A
   subtle button, and `⌘/Ctrl+Enter`, open the item as a full note, which shows a path back to its
   container; a `⌘/Ctrl`-click on the row opens that note in a new tab instead.
