@@ -89,24 +89,27 @@ does nothing. Nothing typed, nothing created. Once the entry
 exists, editing it is ordinary note editing — the tag line is in the body then, and keeping it last
 is the writer's business: no editor fence, no normalising on save.
 
-The palette is one flat list — notes, log entries, then items — with tags below. The first three
-are one query cut apart — every word of it a prefix, all of them required (`design/002`) — by what
-the note is: a heading makes a note, anything else a top-level entry, and a note with a container is
-an item, drawn `container › item`. Clicking an item opens its container, with the item scrolled into
-view. No subheaders divide them: the categories are an order, not a label.
+The palette is one flat list — title matches first, then top-level notes, then items — with tags
+below. The query is one match: every word of it a prefix, all of them required (`design/002`). A
+note with a container is an item, drawn `container › item`; everything else is top-level. A heading
+and a plain log line are the same row kind here — nothing groups or labels them any more. Clicking
+an item opens its container, with the item scrolled into view.
 A row shows the day it was last updated, not the time of day.
+A query ranks any row whose title (its first non-empty line) holds the text above one that matches
+only in the body — a plain substring on the title, not an FTS token, so the two can disagree at the
+fringes; each group keeps the newest-first order, and the matched text in a title is tinted so the
+reason a row leads is visible.
 Items are held back until the query is three characters: a short query is for jumping to a note, and
-the item noise would drown the notes and log around it.
+the item noise would drown the notes around it.
 The tags sit below the list, since a stream is a shortcut, not a result: ten at a time, the rest
 behind one click rather than a page — there are far fewer tags than notes. Listed before anything is
 typed, prefix match, and a leading `#` asks for tags only. The cursor walks the same order it shows,
 and a key pressed while the list still belongs to the previous query settles it instead of acting on
 rows that no longer answer what was typed.
-Fifty rows are drawn per group, with how many more matched under the list as one button that loads
-the next fifty of each: the query is milliseconds, and a DOM subtree per row is what a palette over
-five thousand notes cannot afford.
-Nothing is tagged to say which section it belongs to: an entry is a note whose text opens without a
-heading, so writing one more line of title moves it. A note shows its tags where they are written: the last line is drawn muted
+Fifty rows are drawn for the notes and fifty for the items, with how many more matched under the
+list as one button that loads the next fifty of each: the query is milliseconds, and a DOM subtree
+per row is what a palette over five thousand notes cannot afford.
+A note shows its tags where they are written: the last line is drawn muted
 in the editor, so the footer reads as a footer. No chip row on the note or in the stream
 — the palette is how you get to a stream.
 

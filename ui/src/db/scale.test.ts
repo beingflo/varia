@@ -25,12 +25,12 @@ describe('at thousands of notes', () => {
   it('counts every note and pages the palette', async () => {
     expect(await repo.countNotes()).toBe(COUNT);
 
-    const first = await repo.searchNotes({ section: 'notes', limit: 50 });
+    const first = await repo.searchNotes({ section: 'top', limit: 50 });
     expect(first.hits).toHaveLength(50);
     expect(first.total).toBe(COUNT);
     expect(first.hits[0].title).toBe(`note ${COUNT - 1}`); // newest first
 
-    const more = await repo.searchNotes({ section: 'notes', limit: 100 });
+    const more = await repo.searchNotes({ section: 'top', limit: 100 });
     expect(more.hits).toHaveLength(100);
     expect(more.hits[50].title).toBe(`note ${COUNT - 51}`);
   });

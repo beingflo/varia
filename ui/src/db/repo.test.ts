@@ -508,18 +508,17 @@ describe('search', () => {
     expect(repo.searchNotes(db, { q: 'cacao' }).hits).toEqual([]);
   });
 
-  it('splits notes from log entries by their first character; items are their own section', () => {
+  it('lists top-level notes as one set, and items as their own', () => {
     const db = fresh();
     const titled = repo.createNote(db, '# Heading\n\ntext about coalesce');
     const entry = repo.createNote(db, 'a line about coalesce\n\n#work');
     const list = repo.createNote(db, 'coalesce list');
     const item = repo.addItem(db, list, 'coalesce item');
 
-    const ids = (section: 'notes' | 'log' | 'items') =>
+    const ids = (section: 'top' | 'items') =>
       repo.searchNotes(db, { q: 'coalesce', section }).hits.map((n) => n.id).sort();
-    // A heading says note; anything else (a list without a title, an entry) is a log row.
-    expect(ids('notes')).toEqual([titled]);
-    expect(ids('log')).toEqual([entry, list].sort());
+    // A heading, a plain list and an entry are all top-level; only the item is its own set.
+    expect(ids('top')).toEqual([titled, entry, list].sort());
     expect(ids('items')).toEqual([item]);
   });
 
@@ -529,6 +528,21 @@ describe('search', () => {
     const page = repo.searchNotes(db, { q: 'coalesce', limit: 2 });
     expect(page.hits).toHaveLength(2);
     expect(page.total).toBe(3);
+  });
+
+  it('ranks a title match above a newer body-only match', () => {
+    const db = fresh();
+    repo.importNotes(db, [
+      { createdAt: 1000, modifiedAt: 1000, body: '# coalesce heading\n\nnothing' },
+      { createdAt: 2000, modifiedAt: 2000, body: '# other\n\ncoalesce in body' },
+    ]);
+    // Newest first, with no boost.
+    expect(repo.searchNotes(db, { q: 'coalesce' }).hits.map((h) => h.title)).toEqual(['other', 'coalesce heading']);
+    // The older title match ranks above the newer body match only when asked.
+    expect(repo.searchNotes(db, { q: 'coalesce', title: 'coalesce' }).hits.map((h) => h.title)).toEqual([
+      'coalesce heading',
+      'other',
+    ]);
   });
 });
 

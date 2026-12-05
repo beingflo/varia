@@ -5,12 +5,15 @@ import { testRepo } from '../db/inProcess';
 import { renderWithRepo } from '../test-utils';
 import NoteList from './NoteList';
 
-/** The order the palette draws: notes, log, then items. */
+/** Match an element by its whole rendered text: a title highlight wraps the term in <mark>, which
+ *  `getByText` skips because it only reads an element's direct text nodes. */
+const textIs = (text: string) => (_: string, el: Element | null) => el?.textContent === text;
+
+/** The order the palette draws: title matches, then top-level notes, then items. */
 async function palette(repo: ReturnType<typeof testRepo>) {
-  const notes = await repo.searchNotes({ section: 'notes' });
-  const logs = await repo.searchNotes({ section: 'log' });
+  const top = await repo.searchNotes({ section: 'top' });
   const items = await repo.searchNotes({ section: 'items' });
-  return [...notes.hits, ...logs.hits, ...items.hits];
+  return [...top.hits, ...items.hits];
 }
 
 async function seed() {
@@ -29,14 +32,14 @@ describe('Note list overlay', () => {
     expect(await screen.findByText('Lab note')).toBeTruthy();
     expect(screen.getByText('Work')).toBeTruthy();
     // An item is noise with a short query: the section waits for three characters.
-    expect(screen.queryByText('Work › buy milk')).toBeNull();
+    expect(screen.queryByText(textIs('Work › buy milk'))).toBeNull();
 
     const search = screen.getByLabelText('search notes');
     fireEvent.input(search, { target: { value: 'mi' } });
-    await waitFor(() => expect(screen.queryByText('Work › buy milk')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(textIs('Work › buy milk'))).toBeNull());
 
     fireEvent.input(search, { target: { value: 'mil' } });
-    expect(await screen.findByText('Work › buy milk')).toBeTruthy();
+    expect(await screen.findByText(textIs('Work › buy milk'))).toBeTruthy();
   });
 
   it('filters by search text, finding an item under its container', async () => {
@@ -45,7 +48,7 @@ describe('Note list overlay', () => {
 
     await screen.findByText('Lab note');
     fireEvent.input(screen.getByLabelText('search notes'), { target: { value: 'milk' } });
-    expect(await screen.findByText('Work › buy milk')).toBeTruthy();
+    expect(await screen.findByText(textIs('Work › buy milk'))).toBeTruthy();
     await waitFor(() => expect(screen.queryByText('Lab note')).toBeNull());
   });
 
@@ -55,8 +58,41 @@ describe('Note list overlay', () => {
 
     expect(screen.getByLabelText('search notes')).toHaveProperty('value', 'milk');
     expect(screen.getByLabelText<HTMLInputElement>('search notes').selectionStart).toBe('milk'.length);
-    expect(await screen.findByText('Work › buy milk')).toBeTruthy();
+    expect(await screen.findByText(textIs('Work › buy milk'))).toBeTruthy();
     await waitFor(() => expect(screen.queryByText('Lab note')).toBeNull());
+  });
+
+  it('shows a title match above a newer body-only match', async () => {
+    const repo = testRepo();
+    await repo.importNotes([
+      { createdAt: 1000, modifiedAt: 1000, body: '# zebra heading\n\nnothing' },
+      { createdAt: 2000, modifiedAt: 2000, body: '# other\n\nzebra in body' },
+    ]);
+    renderWithRepo(() => <NoteList initialQuery="zebra" onOpen={() => {}} onClose={() => {}} />, repo);
+
+    expect(await screen.findByText(textIs('zebra heading'))).toBeTruthy();
+    const rows = [...document.querySelectorAll('.notes li')].map((li) => li.textContent);
+    expect(rows[0]).toContain('zebra heading');
+    expect(rows[1]).toContain('other');
+    // The matched text in the title is tinted; the body-only row has no mark.
+    expect(document.querySelectorAll('.notes mark')).toHaveLength(1);
+    expect(document.querySelector('.notes mark')?.textContent).toBe('zebra');
+  });
+
+  it('pulls a log title match above a note that only matches in the body', async () => {
+    const repo = testRepo();
+    await repo.importNotes([
+      { createdAt: 2000, modifiedAt: 2000, body: '# other\n\nzebra in body' },
+      { createdAt: 1000, modifiedAt: 1000, body: 'zebra entry\n\n#work' },
+    ]);
+    renderWithRepo(() => <NoteList initialQuery="zebra" onOpen={() => {}} onClose={() => {}} />, repo);
+
+    expect(await screen.findByText(textIs('zebra entry'))).toBeTruthy();
+    const rows = [...document.querySelectorAll('.notes li')].map((li) => li.textContent);
+    // The older log row leads because its first line matches; the section no longer decides.
+    expect(rows[0]).toContain('zebra entry');
+    expect(rows[1]).toContain('other');
+    expect(document.querySelectorAll('.notes mark')).toHaveLength(1);
   });
 
   it('settles typing before a key picks, instead of opening the previous query’s row', async () => {
@@ -124,7 +160,7 @@ describe('Note list overlay', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('lists notes and log entries together with no subheaders, and tags below them', async () => {
+  it('lists titled notes and plain entries together in one list, tags below', async () => {
     const repo = testRepo();
     const titled = await repo.createNote('# a real note\n\n#work');
     const entry = await repo.createNote('journal line\n\n#work');
@@ -134,7 +170,7 @@ describe('Note list overlay', () => {
     expect(await screen.findByText('#work')).toBeTruthy();
     expect(screen.getByText('a real note')).toBeTruthy();
     expect(screen.getByText('journal line')).toBeTruthy();
-    // One flat list: no `notes`/`log` headers, only the tags heading.
+    // One flat list: no subheaders, only the tags heading.
     const heads = [...document.querySelectorAll('.row-head')].map((h) => h.textContent);
     expect(heads).toEqual(['tags']);
 

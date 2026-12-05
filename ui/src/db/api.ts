@@ -8,8 +8,10 @@ export type NoteFilter = {
   tag?: string;
   /** Search terms; only `searchNotes` reads it. */
   q?: string;
-  /** Which palette list: a headed note, a log entry, or an item (a note with a container). */
-  section?: 'notes' | 'log' | 'items';
+  /** A substring that ranks title matches above the rest; only `searchNotes` reads it. */
+  title?: string;
+  /** Which palette list: a top-level note (heading or log line), or an item (a note with a container). */
+  section?: 'top' | 'items';
   sort?: 'created';
   limit?: number;
 };

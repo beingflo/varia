@@ -15,8 +15,6 @@ const stampOf = (op: { lamport: number; device: string }): Stamp => ({ l: op.lam
 const TOP_LEVEL = '(n.container IS NULL OR NOT EXISTS(SELECT 1 FROM note c WHERE c.id = n.container))';
 /** The other half: an item whose container really is a note. */
 const IS_ITEM = '(n.container IS NOT NULL AND EXISTS(SELECT 1 FROM note c WHERE c.id = n.container))';
-/** The palette's two text lists: a title (a markdown heading) makes a note, else it is a log entry. */
-const HEADED = `(substr(ltrim(n.body, ' ' || char(9,10,13)), 1, 1) = '#')`;
 
 // ---------------------------------------------------------------- database setup
 
@@ -508,8 +506,7 @@ function searchQuery(filter: NoteFilter): { from: string; where: string; params:
     params.push(terms.map((term) => `"${term}"*`).join(' AND '));
   }
   if (filter.section === 'items') where.push(IS_ITEM);
-  else if (filter.section === 'notes') where.push(TOP_LEVEL, HEADED);
-  else if (filter.section === 'log') where.push(TOP_LEVEL, `NOT ${HEADED}`);
+  else if (filter.section === 'top') where.push(TOP_LEVEL);
   return {
     terms,
     params,
@@ -525,12 +522,16 @@ function searchQuery(filter: NoteFilter): { from: string; where: string; params:
  */
 export function searchNotes(db: Db, filter: NoteFilter = {}): SearchPage {
   const { from, where, params } = searchQuery(filter);
+  // A title match ranks above the rest, and both keep the newest-first order. The `instr` is a
+  // plain substring, so a title can match where FTS would not; the FTS join still bounds the set.
+  const boost = filter.title ? '(instr(lower(n.title), lower(?)) > 0) DESC, ' : '';
+  const order = filter.title ? [filter.title] : [];
   return {
     hits: db.all<SearchHit>(
       `SELECT n.id, n.container, (SELECT c.title FROM note c WHERE c.id = n.container) AS container_title,
               n.title, n.updated
-         FROM ${from} WHERE ${where} ORDER BY n.updated DESC, n.id DESC${filter.limit ? ' LIMIT ?' : ''}`,
-      filter.limit ? [...params, filter.limit] : params,
+         FROM ${from} WHERE ${where} ORDER BY ${boost}n.updated DESC, n.id DESC${filter.limit ? ' LIMIT ?' : ''}`,
+      filter.limit ? [...params, ...order, filter.limit] : [...params, ...order],
     ),
     total: db.get<{ n: number }>(`SELECT count(*) AS n FROM ${from} WHERE ${where}`, params)?.n ?? 0,
   };

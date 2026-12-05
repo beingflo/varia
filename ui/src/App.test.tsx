@@ -10,6 +10,10 @@ vi.mock('./editor/Editor', async () => ({ default: (await import('./editor/Texta
 // jsdom has no IndexedDB: the engine only needs a store that loads empty.
 vi.mock('./sync/keystore', () => ({ idbAccount: { load: async () => undefined, save: async () => {}, clear: async () => {} } }));
 
+/** Match on the whole rendered text: a title highlight wraps the term in <mark>, which `getByText`
+ *  skips because it only reads an element's direct text nodes. */
+const textIs = (text: string) => (_: string, el: Element | null) => el?.textContent === text;
+
 const mod = (command: Parameters<typeof runCommand>[0]) => runCommand(command);
 
 describe('App', () => {
@@ -126,7 +130,7 @@ describe('App', () => {
     expect(input).toHaveProperty('value', 'coalesce');
     // The editor underneath must not steal the caret back from the search field.
     await waitFor(() => expect(document.activeElement).toBe(input));
-    expect(await screen.findByText('coalesce the retries')).toBeTruthy();
+    expect(await screen.findByText(textIs('coalesce the retries'))).toBeTruthy();
     // The query is read once: the url is clean so a reload does not reopen the palette.
     await waitFor(() => expect(location.search).toBe(''));
   });

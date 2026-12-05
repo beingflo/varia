@@ -1,4 +1,4 @@
-import { createEffect, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createResource, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { useRepo } from '../db/context';
 import type { SearchHit, SearchPage } from '../db/api';
 import { day } from '../lib/time';
@@ -7,13 +7,14 @@ import { day } from '../lib/time';
 const TAG_HINT = 10;
 /** A keystroke is cheaper than a query: the list follows once the typing pauses. */
 const DEBOUNCE = 50;
-/** Rows drawn at most per section: every row is a DOM subtree, and thousands cost more than the query. */
+/** Rows drawn at most per list: every row is a DOM subtree, and thousands cost more than the query. */
 const LIMIT = 50;
-/** Items are noise until the query is specific: the items section stays empty below this length. */
+/** Items are noise until the query is specific: the items list stays empty below this length. */
 const MIN_ITEMS = 3;
 /** Nothing loaded yet, or a `#` query that asks for tags only. */
 const EMPTY: SearchPage = { hits: [], total: 0 };
-type Page = { notes: SearchPage; logs: SearchPage; items: SearchPage };
+const EMPTY_PAGE: Page = { top: EMPTY, items: EMPTY };
+type Page = { top: SearchPage; items: SearchPage };
 
 /** Fullscreen, opaque, keyboard driven: ⌘K opens it, Esc closes it, arrows and Enter pick. */
 export default function NoteList(props: {
@@ -67,15 +68,14 @@ export default function NoteList(props: {
   const [page, { refetch }] = createResource(
     () => ({ query: term(), onlyTags: tagMode(), limit: LIMIT + more() }),
     async ({ query, onlyTags, limit }): Promise<Page> => {
-      if (onlyTags) return { notes: EMPTY, logs: EMPTY, items: EMPTY };
-      const search = (section: 'notes' | 'log' | 'items') =>
-        repo.searchNotes({ q: query, section, limit });
-      const [notes, logs, items] = await Promise.all([
-        search('notes'),
-        search('log'),
+      if (onlyTags) return EMPTY_PAGE;
+      const search = (section: 'top' | 'items') =>
+        repo.searchNotes({ q: query, title: query, section, limit });
+      const [top, items] = await Promise.all([
+        search('top'),
         query.length >= MIN_ITEMS ? search('items') : EMPTY,
       ]);
-      return { notes, logs, items };
+      return { top, items };
     },
   );
   // The previous page stays on screen while the next one loads: typing must not blank the list.
@@ -84,20 +84,41 @@ export default function NoteList(props: {
     const loaded = page();
     if (loaded) setLastPage(loaded);
   });
-  const shown = (): Page => page() ?? lastPage() ?? { notes: EMPTY, logs: EMPTY, items: EMPTY };
-  const noteList = (): SearchHit[] => shown().notes.hits;
-  const logList = (): SearchHit[] => shown().logs.hits;
+  const shown = (): Page => page() ?? lastPage() ?? EMPTY_PAGE;
+  const topList = (): SearchHit[] => shown().top.hits;
   const itemList = (): SearchHit[] => shown().items.hits;
-  /** The flat order the cursor walks, which is also the order on screen: hits, then tags. */
-  const hits = (): SearchHit[] => [...noteList(), ...logList(), ...itemList()];
+  /** A row whose title (its first line) holds the query: these lead, whatever section they are. */
+  const titleHit = (hit: SearchHit): boolean =>
+    Boolean(term()) && hit.title.toLowerCase().includes(term().toLowerCase());
+  /** The flat order the cursor walks, which is also the order on screen: title matches, the rest,
+   *  then tags. The partition is stable, so each group keeps its newest-first order. */
+  const hits = (): SearchHit[] => {
+    const all = [...topList(), ...itemList()];
+    const titled = all.filter(titleHit);
+    return titled.length ? [...titled, ...all.filter((hit) => !titleHit(hit))] : all;
+  };
   const rows = (): number => tagNames().length + hits().length;
-  /** Rows still not loaded across the three searches, for the one "more" button. */
+  /** Rows still not loaded, for the one "more" button. */
   const remaining = (): number =>
-    shown().notes.total - noteList().length +
-    (shown().logs.total - logList().length) +
-    (shown().items.total - itemList().length);
+    shown().top.total - topList().length + (shown().items.total - itemList().length);
   /** Every note list empty: nothing matched, rather than one section being empty. */
   const nothing = (): boolean => !hits().length;
+  /** The query as a plain substring, wrapped where it lands in a title: the cue that a title match
+   *  is why the row is up here. The same substring rule the SQL boost orders by. */
+  const highlight = (title: string): (string | JSX.Element)[] => {
+    const needle = term().toLowerCase();
+    if (!needle) return [title];
+    const lower = title.toLowerCase();
+    const parts: (string | JSX.Element)[] = [];
+    let at = 0;
+    for (let i = lower.indexOf(needle); i >= 0; i = lower.indexOf(needle, at)) {
+      if (i > at) parts.push(title.slice(at, i));
+      parts.push(<mark>{title.slice(i, i + needle.length)}</mark>);
+      at = i + needle.length;
+    }
+    parts.push(title.slice(at));
+    return parts;
+  };
 
   createEffect(() => {
     query();
@@ -105,25 +126,13 @@ export default function NoteList(props: {
   });
 
   /** The row under the cursor as a value: a new page shifts the rows below it, an index does not. */
-  const rowAt = (index: number): string | undefined => {
-    const notes = noteList();
-    const logs = logList();
-    const items = itemList();
-    return (
-      (notes[index] ?? logs[index - notes.length] ?? items[index - notes.length - logs.length])?.id ??
-      tagNames()[index - notes.length - logs.length - items.length]
-    );
-  };
+  const rowAt = (index: number): string | undefined =>
+    hits()[index]?.id ?? tagNames()[index - hits().length];
   const indexOfRow = (row: string): number => {
-    const notes = noteList();
-    const logs = logList();
-    const items = itemList();
-    const log = logs.findIndex((note) => note.id === row);
-    if (log >= 0) return notes.length + log;
-    const item = items.findIndex((note) => note.id === row);
-    if (item >= 0) return notes.length + logs.length + item;
+    const at = hits().findIndex((hit) => hit.id === row);
+    if (at >= 0) return at;
     const tag = tagNames().indexOf(row);
-    return tag >= 0 ? notes.length + logs.length + items.length + tag : -1;
+    return tag >= 0 ? hits().length + tag : -1;
   };
 
   // Load more keeps the highlight where it was: the page is appended above the rows below it.
@@ -141,12 +150,9 @@ export default function NoteList(props: {
   });
 
   const pick = (index: number) => {
-    const notes = noteList();
-    const logs = logList();
-    const items = itemList();
-    const note = notes[index] ?? logs[index - notes.length] ?? items[index - notes.length - logs.length];
-    if (note) return props.onOpen(note);
-    const tag = tagNames()[index - notes.length - logs.length - items.length];
+    const hit = hits()[index];
+    if (hit) return props.onOpen(hit);
+    const tag = tagNames()[index - hits().length];
     if (tag) props.onTag?.(tag);
   };
 
@@ -209,7 +215,7 @@ export default function NoteList(props: {
         </span>
         <span class={note.title ? 'title-text' : 'title-text muted'}>
           {note.container_title ? `${note.container_title} › ` : ''}
-          {note.title || '(untitled)'}
+          {note.title ? highlight(note.title) : '(untitled)'}
         </span>
         <span class="muted small">{day(note.updated)}</span>
       </a>
@@ -257,7 +263,7 @@ export default function NoteList(props: {
               {(name, index) => (
                 <li
                   class={
-                    (tagMode() ? 0 : noteList().length + logList().length + itemList().length) + index() === cursor()
+                    (tagMode() ? 0 : hits().length) + index() === cursor()
                       ? 'on'
                       : ''
                   }
