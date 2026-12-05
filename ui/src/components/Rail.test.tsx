@@ -1,13 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import { onCommand } from '../lib/commands';
-import MobileBar from './MobileBar';
+import Rail from './Rail';
 
 describe('Mobile bar', () => {
   it('runs the command a button stands for', () => {
     const list = vi.fn();
     const off = onCommand('list', list);
-    render(() => <MobileBar kind="note" />);
+    render(() => <Rail kind="note" />);
 
     fireEvent.click(screen.getByLabelText('search'));
 
@@ -18,7 +18,7 @@ describe('Mobile bar', () => {
   it('offers add item on an ordinary note', () => {
     const add = vi.fn();
     const off = onCommand('add-item', add);
-    render(() => <MobileBar kind="note" />);
+    render(() => <Rail kind="note" />);
 
     fireEvent.click(screen.getByLabelText('add item'));
 
@@ -27,7 +27,7 @@ describe('Mobile bar', () => {
   });
 
   it('offers the done toggle only when the note has items', () => {
-    render(() => <MobileBar kind="note" />);
+    render(() => <Rail kind="note" />);
 
     expect(screen.queryByLabelText('toggle all items')).toBeNull();
   });
@@ -35,7 +35,7 @@ describe('Mobile bar', () => {
   it('runs the done toggle when the note has items', () => {
     const toggle = vi.fn();
     const off = onCommand('toggle-done', toggle);
-    render(() => <MobileBar kind="note" hasItems />);
+    render(() => <Rail kind="note" hasItems />);
 
     fireEvent.click(screen.getByLabelText('toggle all items'));
 
@@ -47,7 +47,7 @@ describe('Mobile bar', () => {
     const save = vi.fn();
     // A save is the flush broadcast first, then the views that react to it having happened.
     const off = onCommand('save', save);
-    render(() => <MobileBar kind="tag" />);
+    render(() => <Rail kind="tag" />);
 
     fireEvent.click(screen.getByLabelText('save'));
 
@@ -55,9 +55,15 @@ describe('Mobile bar', () => {
     off();
   });
 
+  it('carries the off class the appearance setting sets', () => {
+    render(() => <Rail kind="note" off />);
+
+    expect(screen.getByLabelText('search').closest('nav')?.classList.contains('off')).toBe(true);
+  });
+
   it('replaces delete with an undo button while a delete is pending', () => {
     const undo = vi.fn();
-    render(() => <MobileBar kind="note" deleted="note-1" onUndoDelete={undo} />);
+    render(() => <Rail kind="note" deleted="note-1" onUndoDelete={undo} />);
 
     expect(screen.queryByLabelText('delete note')).toBeNull();
     fireEvent.click(screen.getByLabelText('undo delete'));

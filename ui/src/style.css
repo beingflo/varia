@@ -65,8 +65,32 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 .item-text, .add { scroll-margin-block-end: 30vh; }
 
 .meta { width: 100%; max-width: var(--measure); margin: 1rem auto 0; display: flex; align-items: center; gap: 1rem; }
-/* Both live only on a screen without a keyboard, where the shortcuts cannot be pressed. */
-.mobile-bar, .overlay-close { display: none; }
+/* The overlay close button lives only on a screen without a keyboard, where Escape cannot be pressed. */
+.overlay-close { display: none; }
+
+/* The button rail: the same commands as icons. Fixed top-right on a screen with a keyboard (shown
+   unless the appearance setting turned it off); the touch block below pins it for a thumb instead. */
+.rail {
+  display: flex; flex-direction: column; gap: 0.15rem; padding: 0.3rem;
+  position: fixed; right: 1rem; top: 1rem; z-index: 40;
+  background: color-mix(in srgb, var(--bg) 50%, transparent); border: 1px solid var(--line);
+  border-radius: 1.6rem; box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.1);
+}
+.rail.off { display: none; }
+.rail button {
+  width: 2.5rem; height: 2.5rem; display: flex; align-items: center; justify-content: center;
+  color: var(--ink); border-radius: 50%;
+}
+.rail svg { width: 1.2rem; height: 1.2rem; }
+.rail button:active { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+/* Undo replaces delete for a few seconds: the crossed-out bin on a dusty red disc, so it never
+   reads as the same destructive button. */
+.rail button.undo { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.rail button.pulsing { animation: rail-pulse 480ms ease-out; }
+@keyframes rail-pulse {
+  0% { background: color-mix(in srgb, var(--ink) 16%, transparent); transform: scale(1.14); }
+  100% { background: transparent; transform: scale(1); }
+}
 
 /* Sync state, on every screen. Under the overlays (z 50): those are modal and opaque. */
 .sync-dot {
@@ -82,7 +106,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 }
 @media (prefers-reduced-motion: reduce) {
   .sync-dot.syncing { animation: none; opacity: 0.7; }
-  .mobile-bar button.pulsing { animation: none; }
+  .rail button.pulsing { animation: none; }
 }
 
 /* The editor is on top and the item rows below it, one page. */
@@ -296,11 +320,13 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 }
 /* Form overlays (sync, the one-off importer): a column of small text, fields and one primary action. */
 .overlay.form p { margin: 0 0 0.7rem; }
-.overlay.form input:not([type='file']) {
+.overlay.form input:not([type='file']):not([type='checkbox']) {
   border: 1px solid var(--line); border-radius: 3px; padding: 0.5rem 0.6rem;
 }
-.overlay.form input:not([type='file']):focus { border-color: var(--muted); }
+.overlay.form input:not([type='file']):not([type='checkbox']):focus { border-color: var(--muted); }
 .overlay.form input[type='file'] { margin: 0 0 0.7rem; font-size: 0.8rem; max-width: 100%; }
+/* A labelled checkbox: the box and its words line up on one row. */
+.overlay.form .check { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; }
 /* A field name inside a sentence, not a block: .code carries padding and a border, so not that. */
 .overlay.form code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em;
@@ -346,27 +372,12 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   /* The thumb rail: a sticky zero-height host pins the stack to the scrollport (a `fixed` rail
      rides the iOS rubber-band off-screen), and the rail itself is absolute inside it. */
   .rail-host { position: sticky; top: 0; height: 0; z-index: 40; }
-  .mobile-bar {
-    position: absolute; right: max(0.6rem, env(safe-area-inset-right)); top: calc(0.6rem + max(11px, env(safe-area-inset-top)));
-    z-index: 40; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.3rem;
-    background: color-mix(in srgb, var(--bg) 50%, transparent); border: 1px solid var(--line); border-radius: 1.6rem;
-    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.1);
-  }
-  .mobile-bar button {
-    width: 2.5rem; height: 2.5rem; display: flex; align-items: center; justify-content: center;
-    color: var(--ink); border-radius: 50%;
-  }
-  .mobile-bar svg { width: 1.2rem; height: 1.2rem; }
-  .mobile-bar button:active { background: color-mix(in srgb, var(--fg) 8%, transparent); }
-  /* Undo replaces delete for a few seconds: the crossed-out bin on a dusty red disc, so it never
-     reads as the same destructive button. */
-  .mobile-bar button.undo {
-    background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger);
-  }
-  .mobile-bar button.pulsing { animation: rail-pulse 480ms ease-out; }
-  @keyframes rail-pulse {
-    0% { background: color-mix(in srgb, var(--ink) 16%, transparent); transform: scale(1.14); }
-    100% { background: transparent; transform: scale(1); }
+  /* Touch ignores the appearance setting: the rail is the only way back to settings, so it is
+     always shown here, override and all. */
+  .rail, .rail.off {
+    display: flex; position: absolute;
+    right: max(0.6rem, env(safe-area-inset-right)); top: calc(0.6rem + max(11px, env(safe-area-inset-top)));
+    z-index: 40;
   }
   .draft-dismiss {
     display: block; position: absolute; top: 0; right: 0; z-index: 1; padding: 0.25rem 0.5rem;

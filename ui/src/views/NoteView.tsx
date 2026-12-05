@@ -5,6 +5,7 @@ import { useRepo } from '../db/context';
 import { onCommand, onEditorFocus, runCommand } from '../lib/commands';
 import { tagLine, withoutTagLine } from '../db/ops';
 import { registerFlush } from '../lib/flush';
+import { touchScreen } from '../lib/pointer';
 import { signalViewReady } from '../lib/ready';
 import type { Item } from '../db/types';
 
@@ -80,9 +81,7 @@ export default function NoteView(props: {
   };
   // A phone opens a note to read: grabbing focus would raise the keyboard over the text. The
   // editor still focuses the moment it is tapped, and an explicit add-item still focuses its row.
-  // jsdom has no matchMedia, so tests keep the desktop behaviour.
-  const wantsFocus = () =>
-    !props.embedded && (typeof window.matchMedia !== 'function' || !window.matchMedia('(pointer: coarse), (max-width: 700px)').matches);
+  const wantsFocus = () => !props.embedded && !touchScreen();
   const takeFocus = () => {
     if (wantsFocus()) focusEnd();
   };

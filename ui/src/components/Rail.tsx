@@ -85,8 +85,8 @@ const ACTIONS: Record<BarKind, Action[]> = {
 
 export type BarKind = 'note' | 'tag';
 
-/** Hidden by CSS on a screen with a keyboard. */
-export default function MobileBar(props: { kind: BarKind; deleted?: string; onUndoDelete?: () => void; hasItems?: boolean }) {
+/** The command rail: at the top right on a screen with a keyboard (hideable), pinned for a thumb. */
+export default function Rail(props: { kind: BarKind; deleted?: string; onUndoDelete?: () => void; hasItems?: boolean; off?: boolean }) {
   // A brief pulse on the save button: on a phone a tap has no other acknowledgement.
   const [saved, setSaved] = createSignal(false);
   let timer: number | undefined;
@@ -102,7 +102,7 @@ export default function MobileBar(props: { kind: BarKind; deleted?: string; onUn
   };
 
   return (
-    <nav class="mobile-bar" aria-label="actions">
+    <nav class="rail" classList={{ off: props.off }} aria-label="actions">
       <For each={ACTIONS[props.kind].filter((action) => !action.needsItems || props.hasItems)}>
         {(action) => {
           // The delete slot doubles as the undo for a few seconds after a delete.

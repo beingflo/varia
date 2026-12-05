@@ -9,11 +9,12 @@ import {
 } from "solid-js";
 import HistoryHost from "./components/History";
 import Help from "./components/Help";
-import MobileBar from "./components/MobileBar";
+import Rail from "./components/Rail";
 import SyncDot from "./components/SyncDot";
 import { useRepo } from "./db/context";
 import { focusEditor, onCommand, runCommand } from "./lib/commands";
 import { flushAll } from "./lib/flush";
+import { railVisible } from "./lib/settings";
 import { armViewReady } from "./lib/ready";
 import { createEngine } from "./sync/engine";
 import { SyncProvider } from "./sync/context";
@@ -230,10 +231,11 @@ export default function App(props: { firstRun?: boolean }) {
   return (
     <SyncProvider engine={engine}>
       <div class="rail-host">
-        <MobileBar
+        <Rail
           kind={open().kind}
           deleted={deleted()}
           hasItems={hasItems()}
+          off={!railVisible()}
           onUndoDelete={() => runCommand("undo-delete")}
         />
       </div>

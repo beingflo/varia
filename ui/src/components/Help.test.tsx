@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setRailVisible } from '../lib/settings';
 import { testRepo } from '../db/inProcess';
 import { SyncProvider } from '../sync/context';
 import type { Engine, SyncStatus } from '../sync/engine';
@@ -36,6 +37,12 @@ const open = (engine: Engine, initialTab?: 'help' | 'sync' | 'export' | 'import'
     testRepo(),
   );
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setRailVisible(true);
+  localStorage.clear();
+});
+
 describe('help and settings overlay', () => {
   it('opens on help and lists the app shortcuts from the binding table', () => {
     open(fakeEngine());
@@ -46,6 +53,32 @@ describe('help and settings overlay', () => {
     expect(screen.getByText('sync now')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'export' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'import' })).toBeTruthy();
+  });
+
+  it('offers appearance second and toggles the rail setting', () => {
+    open(fakeEngine());
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'help',
+      'appearance',
+      'sync',
+      'export',
+      'import',
+    ]);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'appearance' }));
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(false);
+    expect(localStorage.getItem('varia:rail')).toBe('0');
+  });
+
+  it('drops the appearance tab on a touch screen', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    open(fakeEngine());
+
+    expect(screen.queryByRole('tab', { name: 'appearance' })).toBeNull();
   });
 
   it('shows the export and import sections on their tabs', async () => {

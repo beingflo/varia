@@ -1,11 +1,13 @@
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { BINDINGS, chordLabel } from '../lib/commands';
+import { touchScreen } from '../lib/pointer';
+import { railVisible, setRailVisible } from '../lib/settings';
 import Export from './Export';
 import ImportAccount from './ImportAccount';
 import ImportNotes from './ImportNotes';
 import SyncSettings from './SyncSettings';
 
-export type HelpTab = 'help' | 'sync' | 'export' | 'import';
+export type HelpTab = 'help' | 'appearance' | 'sync' | 'export' | 'import';
 
 /** Help and settings, as tabs of one overlay: ⌘/ opens help, a phone's settings button opens sync. */
 export default function Help(props: { onClose: () => void; initialTab?: HelpTab }) {
@@ -19,7 +21,10 @@ export default function Help(props: { onClose: () => void; initialTab?: HelpTab 
     onCleanup(() => window.removeEventListener('keydown', onKey));
   });
 
-  const tabs: HelpTab[] = ['help', 'sync', 'export', 'import'];
+  // Appearance is a desktop-only choice: touch ignores the setting, so the tab is not offered there.
+  const tabs: HelpTab[] = touchScreen()
+    ? ['help', 'sync', 'export', 'import']
+    : ['help', 'appearance', 'sync', 'export', 'import'];
 
   return (
     <section class="overlay form" aria-label="help and settings">
@@ -60,6 +65,18 @@ export default function Help(props: { onClose: () => void; initialTab?: HelpTab 
             </For>
           </dl>
           <p class="hint muted small">On windows and linux, ⌘ is ctrl.</p>
+        </div>
+      </Show>
+      <Show when={tab() === 'appearance'}>
+        <div role="tabpanel" aria-label="appearance">
+          <label class="check small">
+            <input
+              type="checkbox"
+              checked={railVisible()}
+              onChange={(e) => setRailVisible(e.currentTarget.checked)}
+            />
+            show button rail
+          </label>
         </div>
       </Show>
       <Show when={tab() === 'sync'}>

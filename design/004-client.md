@@ -164,6 +164,12 @@ preview instead of sitting beside it. The rail only dispatches the ordinary comm
 touch-specific rule: opening an existing note does not take the caret, so a phone starts on the text
 instead of the keyboard; tapping the editor, opening search, and creating a note still focus.
 
+On a screen with a keyboard the same rail sits fixed at the top right, shown by default. Its
+appearance tab in the help/settings overlay (second, after help) toggles it, remembered per device
+in `localStorage`. Touch ignores that setting and is not offered the tab: the rail is the only way
+back into settings there, so it must never be hideable. On desktop the rail floats over the
+content's right edge, as on touch.
+
 ### Items
 
 The note view is one page: the editor on top, the item rows below it, and the seam behaves as one —
