@@ -6,6 +6,8 @@ import { onCommand, onEditorFocus, runCommand } from '../lib/commands';
 import { tagLine, withoutTagLine } from '../db/ops';
 import { registerFlush } from '../lib/flush';
 import { touchScreen } from '../lib/pointer';
+import { noteDates } from '../lib/settings';
+import { stamp } from '../lib/time';
 import { signalViewReady } from '../lib/ready';
 import type { Item } from '../db/types';
 
@@ -40,6 +42,7 @@ export default function NoteView(props: {
   const [saved, setSaved] = createSignal('');
   const [container, setContainer] = createSignal<string | null>(null);
   const [containerTitle, setContainerTitle] = createSignal('');
+  const [created, setCreated] = createSignal(0);
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [items, setItems] = createSignal<Item[]>([]);
   // The items of this note's items: the second level, shown inline under each parent (design/004).
@@ -117,6 +120,7 @@ export default function NoteView(props: {
         setSaved('');
         setContainer(null);
         setContainerTitle('');
+        setCreated(0);
       });
       requestAnimationFrame(() => {
         takeFocus();
@@ -129,6 +133,7 @@ export default function NoteView(props: {
     batch(() => {
       setSaved(note?.body ?? '');
       setContainer(note?.container ?? null);
+      setCreated(note?.created ?? 0);
     });
     if (editsCount === mark) setBody(note?.body ?? '');
     if (note?.container) {
@@ -159,6 +164,7 @@ export default function NoteView(props: {
     batch(() => {
       setSaved(note?.body ?? '');
       setContainer(note?.container ?? null);
+      setCreated(note?.created ?? 0);
     });
     if (editsCount === mark) setBody(note?.body ?? '');
     await reloadItems(id);
@@ -227,7 +233,11 @@ export default function NoteView(props: {
     await repo.saveBody(id, text + footer);
     if (mine()) setSaved(text);
     if (created && mine()) {
-      setNoteId(id);
+      // The read that would carry the timestamps is skipped for the note this editor just made.
+      batch(() => {
+        setNoteId(id);
+        setCreated(Date.now());
+      });
       ownNote = id;
       props.onCreated?.(id);
     }
@@ -625,6 +635,11 @@ export default function NoteView(props: {
             </button>
           </p>
         </div>
+      </Show>
+
+      {/* The note's dates sit in the viewport's bottom-left corner, clear of the text column. */}
+      <Show when={!props.embedded && noteDates() && created()}>
+        <p class="muted small note-dates">{stamp(created())}</p>
       </Show>
     </>
   );

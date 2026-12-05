@@ -167,8 +167,9 @@ touch-specific rule: opening an existing note does not take the caret, so a phon
 instead of the keyboard; tapping the editor, opening search, and creating a note still focus.
 
 On a screen with a keyboard the same rail sits fixed at the top right, shown by default. Its
-appearance tab in the help/settings overlay (second, after help) toggles it, remembered per device
-in `localStorage`. Touch ignores that setting and is not offered the tab: the rail is the only way
+appearance tab in the help/settings overlay (second, after help) toggles the rail and the note's
+corner creation date, each remembered per device in `localStorage`. Touch ignores those settings and
+is not offered the tab: the rail is the only way
 back into settings there, so it must never be hideable. On desktop the rail floats over the
 content's right edge, as on touch.
 
@@ -207,7 +208,9 @@ editor shrinks to its content and the rows sit directly under it. Enter puts the
 same frame the field clears: an optimistic row that carries the item's real id (minted up front and
 handed to `addItem`), dropped once the reload has it, so there is no gap to see. The item column
 keeps room below the add row (`32vh`, and a `scroll-margin` on the rows), so focusing or arrowing to
-the placeholder never leaves it flush against the viewport edge.
+the placeholder never leaves it flush against the viewport edge. An open note also shows its creation
+stamp in the viewport's bottom-left corner (`24 Dec 2026, 15:44`); a blank draft shows none, and the
+parent link stays in the page footer.
 
 ## Sync UX
 

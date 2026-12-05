@@ -1,7 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { BINDINGS, chordLabel } from '../lib/commands';
 import { touchScreen } from '../lib/pointer';
-import { railVisible, setRailVisible } from '../lib/settings';
+import { noteDates, railVisible, setNoteDates, setRailVisible } from '../lib/settings';
 import Export from './Export';
 import ImportAccount from './ImportAccount';
 import ImportNotes from './ImportNotes';
@@ -76,6 +76,14 @@ export default function Help(props: { onClose: () => void; initialTab?: HelpTab 
               onChange={(e) => setRailVisible(e.currentTarget.checked)}
             />
             show button rail
+          </label>
+          <label class="check small">
+            <input
+              type="checkbox"
+              checked={noteDates()}
+              onChange={(e) => setNoteDates(e.currentTarget.checked)}
+            />
+            show note creation date
           </label>
         </div>
       </Show>

@@ -131,6 +131,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 .item-add { display: flex; align-items: center; gap: 0.45rem; padding: 0.12rem 0; }
 .add { flex: 1; min-width: 0; padding: 0; margin: 0; }
 .container-path { margin: 0.5rem 0 0; }
+/* The note's dates: the viewport's bottom-left corner, not the text column's footer. */
+.note-dates {
+  position: fixed; left: max(0.85rem, env(safe-area-inset-left)); bottom: max(0.85rem, env(safe-area-inset-bottom));
+  z-index: 40; pointer-events: none; margin: 0; font-weight: 300;
+}
 /* The parent marker is the page's footer: it takes the column's width (the wrapper has the normal
    font, so its `ch` measure matches the editor) and sits at the page bottom, not under the list. */
 .page > .page-footer { width: 100%; max-width: var(--measure); margin: auto auto 0; }
@@ -326,6 +331,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .overlay.form input[type='file'] { margin: 0 0 0.7rem; font-size: 0.8rem; max-width: 100%; }
 /* A labelled checkbox: the box and its words line up on one row. */
 .overlay.form .check { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+.overlay.form .check + .check { margin-top: 0.6rem; }
 /* A field name inside a sentence, not a block: .code carries padding and a border, so not that. */
 .overlay.form code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em;

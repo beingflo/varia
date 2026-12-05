@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import { testRepo } from '../db/inProcess';
 import { runCommand } from '../lib/commands';
+import { setNoteDates } from '../lib/settings';
 import { renderWithRepo } from '../test-utils';
 import NoteView from './NoteView';
 
@@ -503,6 +504,27 @@ describe('item section', () => {
     // The `in X` line follows the item list, not the editor above it, and is the page's own footer.
     expect(list.compareDocumentPosition(path) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(path.closest('.page-footer')?.parentElement?.classList.contains('page')).toBe(true);
+  });
+
+  it('shows the creation stamp on a selected note only', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('Work');
+    const view = renderWithRepo(() => <NoteView id={id} />, repo);
+
+    const dates = await waitFor(() => {
+      const el = document.querySelector('.note-dates');
+      if (!el) throw new Error('no dates yet');
+      return el;
+    });
+    expect(dates.textContent).toContain(String(new Date().getFullYear()));
+
+    setNoteDates(false);
+    await waitFor(() => expect(document.querySelector('.note-dates')).toBeNull());
+    setNoteDates(true);
+    view.unmount();
+
+    renderWithRepo(() => <NoteView />, repo);
+    expect(document.querySelector('.note-dates')).toBeNull();
   });
 
   it('walks across item rows with the arrow keys and back to the editor', async () => {

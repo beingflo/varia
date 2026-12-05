@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setRailVisible } from '../lib/settings';
+import { setNoteDates, setRailVisible } from '../lib/settings';
 import { testRepo } from '../db/inProcess';
 import { SyncProvider } from '../sync/context';
 import type { Engine, SyncStatus } from '../sync/engine';
@@ -40,6 +40,7 @@ const open = (engine: Engine, initialTab?: 'help' | 'sync' | 'export' | 'import'
 afterEach(() => {
   vi.unstubAllGlobals();
   setRailVisible(true);
+  setNoteDates(true);
   localStorage.clear();
 });
 
@@ -66,12 +67,18 @@ describe('help and settings overlay', () => {
     ]);
 
     fireEvent.click(screen.getByRole('tab', { name: 'appearance' }));
-    const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
+    const rail = screen.getByRole('checkbox', { name: 'show button rail' }) as HTMLInputElement;
+    const dates = screen.getByRole('checkbox', { name: 'show note creation date' }) as HTMLInputElement;
+    expect(rail.checked).toBe(true);
+    expect(dates.checked).toBe(true);
 
-    fireEvent.click(checkbox);
-    expect(checkbox.checked).toBe(false);
+    fireEvent.click(rail);
+    expect(rail.checked).toBe(false);
     expect(localStorage.getItem('varia:rail')).toBe('0');
+
+    fireEvent.click(dates);
+    expect(dates.checked).toBe(false);
+    expect(localStorage.getItem('varia:dates')).toBe('0');
   });
 
   it('drops the appearance tab on a touch screen', () => {
