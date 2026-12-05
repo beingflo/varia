@@ -3,6 +3,13 @@
 Varia is a note-taking app: a SolidJS PWA with a local SQLite database, and an optional Rust
 backend that stores an end-to-end encrypted history of everything the client has ever written.
 
+### Live
+
+Varia is deployed and holds real notes on real devices. Any change to the data model, the op kinds,
+the sync wire format or anything else an existing client depends on must be surfaced explicitly — in
+the change and in the matching design doc — together with what it breaks and how existing clients
+are handled. The numbered docs describe shipped behaviour, so such a change edits them.
+
 ### Use cases
 
 Personal notes, todo lists and lab-notebook-style capture, used daily on a phone and on a desktop

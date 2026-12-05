@@ -69,8 +69,8 @@ Beside the two kinds that exist (`note_snapshot`, `note_delta`), one is designed
 old client skips an unknown kind and re-applies it after an upgrade or a repair.
 
 - `checkpoint` — materialised state up to a `server_seq`, for fast fresh-device bootstrap. Only
-  worth it once a real account is large enough that replaying the log is the bottleneck; the pull
-  page size is the lever before that.
+  worth it once a real account passes roughly 5k ops and replaying the log is the bottleneck; the
+  pull page size is the lever before that.
 
 ## Crypto agility
 

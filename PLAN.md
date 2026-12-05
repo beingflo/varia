@@ -54,18 +54,14 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 ## Phase 4: Advanced, unordered
 
 - [x] version tree view: lanes, fork markers, read-only body pane, diff against the parent
-- [ ] vim mode for the note editor (the editor is behind one component)
-- [ ] quick capture: `…/?q=work buy milk` opens the `work` note with a new item appended
 - [x] tags: the last line of a body names them (`#work #urgent`, nothing else on the line), derived
       into `note_tag` on every body write on every device, backfilled once for older notes; search
       splits notes from log entries by their first line and lists tags, a note shows its tags as
       chips (`design/002`)
 - [x] tag stream: `/tag/<name>` lists the notes under a tag newest first, whole bodies, a timestamp
       rail, `⌘J` files an entry tagged with the stream's tag (`design/004`)
-- [ ] Search in tag stream
 - [x] `/tag/deleted` shows deleted notes for recovery (and `/tag/done` the archived ones)
 - [x] `note_delta` bodies: a line diff against the stored parent carried as copy/insert ops (`design/002`)
-- [ ] `checkpoint` ops for fast fresh-device bootstrap, only if a real account passes ~5k ops (`design/006`)
 
 ## Not planned
 
