@@ -20,10 +20,11 @@ const dot = (engine: Engine) => {
 };
 
 describe('sync dot', () => {
-  it('is green after a good sync and says when', () => {
+  it('is green after a good sync', () => {
     const el = dot(fake({ state: 'idle', last: Date.now() - 60_000 }))!;
     expect(el.classList.contains('ok')).toBe(true);
-    expect(el.getAttribute('aria-label')).toBe('synced 1m');
+    expect(el.getAttribute('aria-label')).toBe('synced');
+    expect(el.getAttribute('title')).toBeNull();
   });
 
   it('pulses while a sync runs', () => {

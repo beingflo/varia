@@ -1,7 +1,7 @@
 import { createEffect, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { useRepo } from '../db/context';
 import type { SearchHit, SearchPage } from '../db/api';
-import { ago } from '../lib/time';
+import { day } from '../lib/time';
 
 /** Tags are a shortcut, not a section: ten at a time, and a `#` query asks for tags only. */
 const TAG_HINT = 10;
@@ -205,7 +205,7 @@ export default function NoteList(props: {
           {note.container_title ? `${note.container_title} › ` : ''}
           {note.title || '(untitled)'}
         </span>
-        <span class="muted small">{ago(note.updated)}</span>
+        <span class="muted small">{day(note.updated)}</span>
       </a>
     </li>
   );

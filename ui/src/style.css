@@ -224,7 +224,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem;
   color: var(--muted); width: 4.4rem; flex: none;
 }
-.vrow .vwhen { font-size: 0.76rem; width: 4.6rem; flex: none; }
+.vrow .vwhen { font-size: 0.76rem; flex: none; white-space: nowrap; }
 .vrow .vtag {
   flex: none; font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase;
   border: 1px solid var(--line); border-radius: 3px; padding: 0 0.3rem; color: var(--muted);
@@ -247,7 +247,6 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 @media (max-width: 36rem) {
   /* No snippet in the row any more, so the id fits even here. */
   .vrow .vid { width: 3.4rem; font-size: 0.7rem; }
-  .vrow .vwhen { width: 2.9rem; }
   .history-main { gap: 0.75rem; }
   .version-preview { padding-left: 0.75rem; }
   /* Two narrow columns make the text unreadable: stack the panes under the tree, the diff first,

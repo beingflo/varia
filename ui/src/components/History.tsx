@@ -2,7 +2,7 @@ import { createEffect, createMemo, createResource, createSignal, For, onCleanup,
 import { useRepo } from '../db/context';
 import type { VersionMeta } from '../db/types';
 import { diffLines } from '../lib/diff';
-import { ago } from '../lib/time';
+import { ago, stamp } from '../lib/time';
 import { shortId } from '../lib/versions';
 import { versionTree } from '../lib/versionTree';
 
@@ -149,7 +149,9 @@ export default function History(props: { noteId: string; onClose: () => void }) 
               onClick={() => setPicked(row.id)}
             >
               <span class="vid">{shortId(row.id)}</span>
-              <span class="vwhen muted">{ago(row.created)}</span>
+              <span class="vwhen muted">
+                {stamp(row.created)} ({ago(row.created)})
+              </span>
               <Show when={row.current}>
                 <span class="vtag">current</span>
               </Show>
@@ -169,7 +171,7 @@ export default function History(props: { noteId: string; onClose: () => void }) 
           <Show when={selected()} fallback="nothing selected">
             {(version) => (
               <>
-                {shortId(version().id)} · {ago(version().created)}
+                {shortId(version().id)} · {stamp(version().created)} ({ago(version().created)})
                 <Show when={isCurrent()}> · current</Show>
               </>
             )}

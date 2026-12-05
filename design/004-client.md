@@ -93,6 +93,7 @@ The palette is four sections in that order: notes, log entries, items, tags. The
 query cut apart — every word of it a prefix, all of them required (`design/002`) — by what the note
 is: a heading makes a note, anything else a top-level entry, and a note with a container is an item,
 drawn `container › item`. Clicking an item opens its container, with the item scrolled into view.
+A row shows the day it was last updated, not the time of day.
 The items section is held back until the query is three characters: a short query is for jumping to
 a note, and the item noise would drown the notes and log around it.
 The tags sit below them, since a stream is a shortcut, not a result: ten at a time, the rest behind
@@ -139,7 +140,8 @@ in the editor, so the footer reads as a footer. No chip row on the note or in th
   pair). An item's version tree is the same mechanism: a check-off is a version of that item, and its
   container's history does not move when its items do. Rows carry id, time
   and state only — no body, no snippet — and a version's body is fetched when it is selected, so a
-  long history is one small query. Nothing on this screen writes; restoring means copying text or
+  long history is one small query. A row shows the absolute local time with the compact age in
+  parentheses. Nothing on this screen writes; restoring means copying text or
   editing it in. Divergence has no UI state: the tree shows the fork, the note view says nothing.
   Everything reads off the local log, so it works offline.
 
@@ -211,7 +213,7 @@ the placeholder never leaves it flush against the viewport edge.
 
 `⌘/` opens help and settings, tabs of one overlay: the shortcut list, the sync tab that holds the
 token to copy out or paste in, and an export and an import tab. Sync status is a single line —
-"synced 2 min ago", "4 changes pending", "sync off". Syncing is not done from that screen: `⌘⇧S`
+"synced", "4 changes pending", "sync off". Syncing is not done from that screen: `⌘⇧S`
 runs one silently. No progress bars, no conflict dialogs in v1.
 
 A device that has a token but an empty database pulls from cursor 0 and replays; this is also the

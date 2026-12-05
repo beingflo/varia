@@ -15,6 +15,11 @@ export function ago(timestamp: number, now = Date.now()): string {
   return `${Math.floor(seconds / div)}${label}`;
 }
 
+/** The day alone, for a list where the time of day is not the point. */
+export function day(timestamp: number): string {
+  return new Date(timestamp).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /** Absolute local time, for a journal where "3d ago" is less useful than when it happened. */
 export function stamp(timestamp: number): string {
   return new Date(timestamp).toLocaleString('en-GB', {

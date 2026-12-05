@@ -1,5 +1,4 @@
 import { Show } from 'solid-js';
-import { ago } from '../lib/time';
 import { useSync } from '../sync/context';
 
 /**
@@ -15,7 +14,7 @@ export default function SyncDot() {
     if (status.skipped) return `sync incomplete: ${status.skipped} op${status.skipped === 1 ? '' : 's'} need repair`;
     if (status.state === 'syncing') return 'syncing…';
     if (status.state === 'error') return `sync failed: ${status.error || 'offline'}`;
-    return status.last ? `synced ${ago(status.last)}` : 'sync on';
+    return status.last ? 'synced' : 'sync on';
   };
 
   return (
@@ -29,7 +28,6 @@ export default function SyncDot() {
         }}
         role="status"
         aria-label={label()}
-        title={label()}
       />
     </Show>
   );
