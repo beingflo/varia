@@ -28,6 +28,8 @@ export default function NoteView(props: {
   focusItemId?: string;
   /** Open another note (an item, or a container from the path back). */
   onOpen?(id: string): void;
+  /** Touch rail: report whether this note has items, so it can offer the done toggle. */
+  onItemsChange?(has: boolean): void;
   /** Embedded drafts only: drop the (empty) draft from its stream. */
   onDismiss?(): void;
 }) {
@@ -89,6 +91,7 @@ export default function NoteView(props: {
     const tree = await repo.itemTree(id, true);
     setItems(tree.items);
     setNested(tree.children);
+    props.onItemsChange?.(tree.items.length > 0);
   };
 
   const load = async (id: string | undefined) => {
@@ -104,6 +107,7 @@ export default function NoteView(props: {
     setEdits(new Map());
     setItems([]);
     setNested([]);
+    props.onItemsChange?.(false);
     if (id && id === ownNote) {
       ownNote = undefined;
       return;
@@ -312,6 +316,7 @@ export default function NoteView(props: {
       updated: Date.now(), lamport: 0, device: '', child_count: 0,
     };
     setLocal((prev) => [...prev, optimistic]);
+    props.onItemsChange?.(true);
     setAddText('');
     focusAdd(); // inside the key event, so iOS keeps the keyboard for the next item
     try {

@@ -47,19 +47,30 @@ const ICON = {
       <circle cx="15" cy="15" r="2" />
     </>,
   ),
+  // The todo box with a second check: the same item glyph, "all of them".
+  items: icon(
+    <>
+      <path d="M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Z" />
+      <path d="M9 9.75l2 2 4-4.5" />
+      <path d="M9 14.75l2 2 4-4.5" />
+    </>,
+  ),
 } as const;
 
-type Action = { command: Command; icon: JSX.Element; label: string };
+/** `needsItems` marks a button that only makes sense on a note that already has children. */
+type Action = { command: Command; icon: JSX.Element; label: string; needsItems?: boolean };
 
 /**
  * A rail of icon buttons on the right edge, low enough for a thumb. Touch is a reduced surface:
- * no versions, no done, no random — reading, writing, items and the way back to the list.
+ * no versions, no random — reading, writing, items (with the done toggle once a note has some) and
+ * the way back to the list.
  */
 const ACTIONS: Record<BarKind, Action[]> = {
   note: [
     { command: 'list', icon: ICON.list, label: 'search' },
     { command: 'new-note', icon: ICON.plus, label: 'new note' },
     { command: 'add-item', icon: ICON.todo, label: 'add item' },
+    { command: 'toggle-done', icon: ICON.items, label: 'toggle all items', needsItems: true },
     { command: 'save', icon: ICON.save, label: 'save' },
     { command: 'delete', icon: ICON.trash, label: 'delete note' },
     { command: 'settings', icon: ICON.settings, label: 'settings' },
@@ -75,7 +86,7 @@ const ACTIONS: Record<BarKind, Action[]> = {
 export type BarKind = 'note' | 'tag';
 
 /** Hidden by CSS on a screen with a keyboard. */
-export default function MobileBar(props: { kind: BarKind; deleted?: string; onUndoDelete?: () => void }) {
+export default function MobileBar(props: { kind: BarKind; deleted?: string; onUndoDelete?: () => void; hasItems?: boolean }) {
   // A brief pulse on the save button: on a phone a tap has no other acknowledgement.
   const [saved, setSaved] = createSignal(false);
   let timer: number | undefined;
@@ -92,7 +103,7 @@ export default function MobileBar(props: { kind: BarKind; deleted?: string; onUn
 
   return (
     <nav class="mobile-bar" aria-label="actions">
-      <For each={ACTIONS[props.kind]}>
+      <For each={ACTIONS[props.kind].filter((action) => !action.needsItems || props.hasItems)}>
         {(action) => {
           // The delete slot doubles as the undo for a few seconds after a delete.
           const undo = () => action.command === 'delete' && !!props.deleted;

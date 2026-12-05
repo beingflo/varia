@@ -147,11 +147,12 @@ in the editor, so the footer reads as a footer. No chip row on the note or in th
 
 A coarse pointer or a window under 700px has no keyboard, so the commands become a rail of icon
 buttons on the right edge, pinned near the top so the keyboard never covers it: a note shows search,
-new note, add item, save, delete and settings; a stream shows search, new entry, save and settings. Save commits the
+new note, add item, the done toggle (only once the note has items), save, delete and settings; a
+stream shows search, new entry, save and settings. Save commits the
 field in hand like Enter — a typed add row is written, a focused row hands off to the next empty
 row — and syncs, answering with a brief pulse. Delete swaps to a crossed-out bin on a red disc for
 four seconds, which undoes it; after that the trash is back. Touch is a reduced surface — there is
-no versions, show-done or random button; those stay on the keyboard.
+no versions or random button; those stay on the keyboard.
 `viewport-fit=cover` and `env(safe-area-inset-*)` keep the rail clear of the edge and the sync dot
 clear of the home indicator. The document scrolls normally, elastic bounce and all; the rail sits in
 a sticky zero-height host, so it rides the scrollport — a `fixed` rail rode the iOS rubber-band and

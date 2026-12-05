@@ -26,6 +26,23 @@ describe('Mobile bar', () => {
     off();
   });
 
+  it('offers the done toggle only when the note has items', () => {
+    render(() => <MobileBar kind="note" />);
+
+    expect(screen.queryByLabelText('toggle all items')).toBeNull();
+  });
+
+  it('runs the done toggle when the note has items', () => {
+    const toggle = vi.fn();
+    const off = onCommand('toggle-done', toggle);
+    render(() => <MobileBar kind="note" hasItems />);
+
+    fireEvent.click(screen.getByLabelText('toggle all items'));
+
+    expect(toggle).toHaveBeenCalledTimes(1);
+    off();
+  });
+
   it('gives a stream a save button, since ⌘S has no finger', async () => {
     const save = vi.fn();
     // A save is the flush broadcast first, then the views that react to it having happened.

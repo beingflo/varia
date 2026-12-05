@@ -234,6 +234,22 @@ describe('item section', () => {
     await waitFor(() => expect(document.activeElement).toBe(editor));
   });
 
+  it('reports whether the open note has items', async () => {
+    const repo = testRepo();
+    const empty = await repo.createNote('Work');
+    const list = await repo.createNote('List');
+    await repo.addItem(list, 'milk');
+
+    const none = vi.fn();
+    const first = renderWithRepo(() => <NoteView id={empty} onItemsChange={none} />, repo);
+    await waitFor(() => expect(none).toHaveBeenLastCalledWith(false));
+    first.unmount();
+
+    const some = vi.fn();
+    renderWithRepo(() => <NoteView id={list} onItemsChange={some} />, repo);
+    await waitFor(() => expect(some).toHaveBeenLastCalledWith(true));
+  });
+
   it('adds an item on Enter and gives a fresh empty row', async () => {
     const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);

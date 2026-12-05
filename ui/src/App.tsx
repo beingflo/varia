@@ -63,6 +63,8 @@ export default function App(props: { firstRun?: boolean }) {
   );
   const [listOpen, setListOpen] = createSignal(false);
   const [quick, setQuick] = createSignal(quickQuery ?? "");
+  // Whether the open note has items, so the touch rail can offer the done toggle only then.
+  const [hasItems, setHasItems] = createSignal(false);
 
   // The place a url names: the note if it exists, else its tag, else a draft.
   const openFromUrl = async () => {
@@ -228,7 +230,12 @@ export default function App(props: { firstRun?: boolean }) {
   return (
     <SyncProvider engine={engine}>
       <div class="rail-host">
-        <MobileBar kind={open().kind} deleted={deleted()} onUndoDelete={() => runCommand("undo-delete")} />
+        <MobileBar
+          kind={open().kind}
+          deleted={deleted()}
+          hasItems={hasItems()}
+          onUndoDelete={() => runCommand("undo-delete")}
+        />
       </div>
       <Switch>
         <Match when={open().kind === "tag"}>
@@ -243,6 +250,7 @@ export default function App(props: { firstRun?: boolean }) {
             focusItemId={open().item}
             onOpen={(id) => setOpen({ kind: "note", id })}
             onCreated={(id) => setOpen({ kind: "note", id })}
+            onItemsChange={setHasItems}
           />
         </Match>
       </Switch>

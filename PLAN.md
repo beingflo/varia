@@ -63,7 +63,6 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] tag stream: `/tag/<name>` lists the notes under a tag newest first, whole bodies, a timestamp
       rail, `⌘J` files an entry tagged with the stream's tag (`design/004`)
 - [ ] Search in tag stream
-- [ ] token revocation and multiple tokens per account
 - [x] `/tag/deleted` shows deleted notes for recovery (and `/tag/done` the archived ones)
 - [x] `note_delta` bodies: a line diff against the stored parent carried as copy/insert ops (`design/002`)
 - [ ] `checkpoint` ops for fast fresh-device bootstrap, only if a real account passes ~5k ops (`design/006`)
