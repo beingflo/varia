@@ -88,10 +88,16 @@ export default function NoteList(props: {
   const noteList = (): SearchHit[] => shown().notes.hits;
   const logList = (): SearchHit[] => shown().logs.hits;
   const itemList = (): SearchHit[] => shown().items.hits;
-  /** The flat order the cursor walks, which is also the order on screen: notes, log, items, tags. */
-  const rows = (): number => tagNames().length + noteList().length + logList().length + itemList().length;
+  /** The flat order the cursor walks, which is also the order on screen: hits, then tags. */
+  const hits = (): SearchHit[] => [...noteList(), ...logList(), ...itemList()];
+  const rows = (): number => tagNames().length + hits().length;
+  /** Rows still not loaded across the three searches, for the one "more" button. */
+  const remaining = (): number =>
+    shown().notes.total - noteList().length +
+    (shown().logs.total - logList().length) +
+    (shown().items.total - itemList().length);
   /** Every note list empty: nothing matched, rather than one section being empty. */
-  const nothing = (): boolean => !noteList().length && !logList().length && !itemList().length;
+  const nothing = (): boolean => !hits().length;
 
   createEffect(() => {
     query();
@@ -230,52 +236,17 @@ export default function NoteList(props: {
 
       <Show when={page() ?? lastPage()}>
         <Show when={!tagMode()}>
-          <Show when={props.onTag && noteList().length}>
-            <h2 class="row-head">notes</h2>
-          </Show>
           <ul class="notes">
-            <For each={noteList()} fallback={nothing() ? <li class="muted">{term() ? 'no match' : 'nothing yet'}</li> : null}>
+            <For each={hits()} fallback={nothing() ? <li class="muted">{term() ? 'no match' : 'nothing yet'}</li> : null}>
               {(note, index) => noteRow(note, index())}
             </For>
           </ul>
-          <Show when={noteList().length < shown().notes.total}>
+          <Show when={remaining() > 0}>
             <p class="muted small">
               <button type="button" class="more" onMouseDown={(e) => e.preventDefault()} onClick={loadMore}>
-                {shown().notes.total - noteList().length} more
+                {remaining()} more
               </button>
             </p>
-          </Show>
-
-          <Show when={logList().length}>
-            <Show when={props.onTag}>
-              <h2 class="row-head">log</h2>
-            </Show>
-            <ul class="notes">
-              <For each={logList()}>{(note, index) => noteRow(note, noteList().length + index())}</For>
-            </ul>
-            <Show when={logList().length < shown().logs.total}>
-              <p class="muted small">
-                <button type="button" class="more" onMouseDown={(e) => e.preventDefault()} onClick={loadMore}>
-                  {shown().logs.total - logList().length} more
-                </button>
-              </p>
-            </Show>
-          </Show>
-
-          <Show when={itemList().length}>
-            <Show when={props.onTag}>
-              <h2 class="row-head">items</h2>
-            </Show>
-            <ul class="notes">
-              <For each={itemList()}>{(note, index) => noteRow(note, noteList().length + logList().length + index())}</For>
-            </ul>
-            <Show when={itemList().length < shown().items.total}>
-              <p class="muted small">
-                <button type="button" class="more" onMouseDown={(e) => e.preventDefault()} onClick={loadMore}>
-                  {shown().items.total - itemList().length} more
-                </button>
-              </p>
-            </Show>
           </Show>
         </Show>
 

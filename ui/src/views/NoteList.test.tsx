@@ -124,7 +124,7 @@ describe('Note list overlay', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('splits notes from log entries by their first character, and lists tags below them', async () => {
+  it('lists notes and log entries together with no subheaders, and tags below them', async () => {
     const repo = testRepo();
     const titled = await repo.createNote('# a real note\n\n#work');
     const entry = await repo.createNote('journal line\n\n#work');
@@ -134,10 +134,9 @@ describe('Note list overlay', () => {
     expect(await screen.findByText('#work')).toBeTruthy();
     expect(screen.getByText('a real note')).toBeTruthy();
     expect(screen.getByText('journal line')).toBeTruthy();
+    // One flat list: no `notes`/`log` headers, only the tags heading.
     const heads = [...document.querySelectorAll('.row-head')].map((h) => h.textContent);
-    expect(heads).toContain('notes');
-    expect(heads).toContain('log');
-    expect(heads).toContain('tags');
+    expect(heads).toEqual(['tags']);
 
     fireEvent.click(screen.getByText('#work'));
     expect(onTag).toHaveBeenCalledWith('work');
