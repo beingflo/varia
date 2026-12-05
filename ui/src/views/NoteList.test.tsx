@@ -111,6 +111,26 @@ describe('Note list overlay', () => {
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ container: list })));
   });
 
+  it('debounces a burst of keystrokes into one query, for the final text', async () => {
+    const { repo } = await seed();
+    const spy = vi.spyOn(repo, 'searchNotes');
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
+
+    await screen.findByText('Lab note');
+    spy.mockClear();
+
+    const input = screen.getByLabelText('search notes');
+    fireEvent.input(input, { target: { value: 'm' } });
+    fireEvent.input(input, { target: { value: 'mi' } });
+    fireEvent.input(input, { target: { value: 'mil' } });
+    // The pause has not elapsed, so nothing was queried for the intermediate text.
+    expect(spy).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    // Only the settled term was searched, never 'm' or 'mi'.
+    expect(new Set(spy.mock.calls.map(([filter]) => filter?.q))).toEqual(new Set(['mil']));
+  });
+
   it('moves the cursor with ctrl+j and ctrl+k', async () => {
     const { repo } = await seed();
     const onOpen = vi.fn();
