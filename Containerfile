@@ -17,9 +17,16 @@ COPY server/Cargo.toml server/Cargo.lock ./
 # not rebuild sqlite, axum and friends. The compiled dependencies stay in this
 # layer's target/: there are no cache mounts, because a cache mount is writable
 # by every build step and outlives the build, while a layer is fixed once built.
-RUN mkdir -p src && echo 'fn main() {}' > src/main.rs \
+# Cargo 1.100's `cargo::unused_dependencies` lint would flag every direct
+# dependency here, since the throwaway binary names none of them; allow it in a
+# temporary copy of the manifest and restore the real one, so the real build
+# still reports a genuinely unused dependency.
+RUN cp Cargo.toml Cargo.toml.prime \
+    && printf '\n[lints.cargo]\nunused_dependencies = "allow"\n' >> Cargo.toml \
+    && mkdir -p src && echo 'fn main() {}' > src/main.rs \
     && cargo build --release \
-    && rm -rf src
+    && rm -rf src \
+    && mv Cargo.toml.prime Cargo.toml
 
 COPY server/src ./src
 # The `touch` is load-bearing: COPY keeps the context's mtimes, which are older
