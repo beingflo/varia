@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setNoteDates, setRailVisible } from '../lib/settings';
+import { setNoteDates, setRailVisible, setVimMode } from '../lib/settings';
 import { testRepo } from '../db/inProcess';
 import { SyncProvider } from '../sync/context';
 import type { Engine, SyncStatus } from '../sync/engine';
@@ -41,6 +41,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   setRailVisible(true);
   setNoteDates(true);
+  setVimMode(false);
   localStorage.clear();
 });
 
@@ -69,8 +70,10 @@ describe('help and settings overlay', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'appearance' }));
     const rail = screen.getByRole('checkbox', { name: 'show button rail' }) as HTMLInputElement;
     const dates = screen.getByRole('checkbox', { name: 'show note creation date' }) as HTMLInputElement;
+    const vim = screen.getByRole('checkbox', { name: 'vim keybindings' }) as HTMLInputElement;
     expect(rail.checked).toBe(true);
     expect(dates.checked).toBe(true);
+    expect(vim.checked).toBe(false); // off by default
 
     fireEvent.click(rail);
     expect(rail.checked).toBe(false);
@@ -79,6 +82,10 @@ describe('help and settings overlay', () => {
     fireEvent.click(dates);
     expect(dates.checked).toBe(false);
     expect(localStorage.getItem('varia:dates')).toBe('0');
+
+    fireEvent.click(vim);
+    expect(vim.checked).toBe(true);
+    expect(localStorage.getItem('varia:vim')).toBe('1');
   });
 
   it('drops the appearance tab on a touch screen', () => {

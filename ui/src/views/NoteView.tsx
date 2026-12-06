@@ -6,7 +6,7 @@ import { onCommand, onEditorFocus, runCommand } from '../lib/commands';
 import { tagLine, withoutTagLine } from '../db/ops';
 import { registerFlush } from '../lib/flush';
 import { touchScreen } from '../lib/pointer';
-import { noteDates } from '../lib/settings';
+import { noteDates, vimMode } from '../lib/settings';
 import { stamp } from '../lib/time';
 import { signalViewReady } from '../lib/ready';
 import type { Item } from '../db/types';
@@ -568,6 +568,7 @@ export default function NoteView(props: {
         ariaLabel="note body"
         placeholder={props.embedded ? '' : 'write'}
         autoFocus={props.autoFocus ?? wantsFocus()}
+        vim={vimMode() && !props.embedded}
         value={body()}
         onInput={(text) => {
           editsCount += 1;

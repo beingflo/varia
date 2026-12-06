@@ -6,8 +6,9 @@ import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
 import { defaultHighlightStyle, HighlightStyle, syntaxTree, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 import { languages } from '@codemirror/language-data';
+import { vim, Vim } from '@replit/codemirror-vim';
 import { closeSearchPanel, findNext, findPrevious, search } from '@codemirror/search';
-import { EditorState, Prec, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import type { SyntaxNode } from '@lezer/common';
 import {
   Decoration,
@@ -20,12 +21,15 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { RangeSetBuilder } from '@codemirror/state';
-import { createEffect, onCleanup, onMount } from 'solid-js';
+import { createEffect, on, onCleanup, onMount } from 'solid-js';
 import { tagsOfLastLine } from '../db/ops';
 import { linkAt, linksIn } from './links';
 import { minimalSearchPanel, toggleSearch } from './searchPanel';
 
 export type EditorApi = { focusEnd(): void };
+
+// Vim users expect `jj` to leave insert mode; the package has no option for it, so map it once.
+Vim.map('jj', '<Esc>', 'insert');
 
 // Fenced and indented code blocks get a line class: their content is tokenised by the embedded
 // language, so it carries no monospace tag of its own.
@@ -213,6 +217,26 @@ const theme = EditorView.theme({
   '.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, var(--warn) 50%, transparent)' },
 });
 
+const vimCompartment = new Compartment();
+
+// Vim's block cursor is red by default and takes the measured height of the line under it, so an
+// empty line draws a taller block. Match the editor caret instead: ink-colored, fixed 1.2em, and
+// the glyph in the page color so the block reads as inverted text. `highest` to outrank the vim
+// package's own high-precedence cursor theme.
+const vimCursor = Prec.highest(EditorView.theme({
+  '.cm-fat-cursor': {
+    background: 'var(--fg) !important',
+    color: 'var(--bg) !important',
+    height: '1.2em !important',
+    lineHeight: '1.2em !important',
+  },
+  '&:not(.cm-focused) .cm-fat-cursor': {
+    background: 'none !important',
+    outline: '1px solid var(--fg) !important',
+    color: 'transparent !important',
+  },
+}));
+
 /**
  * Enter on a list item that has no content steps one level out; at the outermost level it
  * leaves the list. Stock CodeMirror left a stray marker behind in both cases.
@@ -282,6 +306,9 @@ function extensions(props: EditorProps): Extension[] {
     return true;
   };
   return [
+    // Reconfigurable so the appearance setting flips vim without a reload. First, so its DOM key
+    // handler sees keys before the keymaps below.
+    vimCompartment.of(props.vim ? [vim(), vimCursor] : []),
     // Markdown first: Enter continues lists and quotes, Backspace undoes the marker.
     Prec.highest(keymap.of([
       { key: 'Enter', run: slashTodo },
@@ -352,6 +379,8 @@ export interface EditorProps {
   placeholder?: string;
   /** False leaves the caret alone, for an embedded view drawn beside something that owns it. */
   autoFocus?: boolean;
+  /** Vim keybindings, for the full note editor; item rows are plain inputs and never get them. */
+  vim?: boolean;
   onInput(text: string): void;
   onBlur?(): void;
   onSlashTodo?(): void;
@@ -397,6 +426,15 @@ export default function Editor(props: EditorProps) {
     props.onReady?.({ focusEnd });
     if (props.autoFocus !== false) focusEnd();
   });
+
+  // The appearance setting flips vim live; `defer` skips the mount, whose state already has it.
+  createEffect(
+    on(
+      () => props.vim,
+      (on) => view?.dispatch({ effects: vimCompartment.reconfigure(on ? [vim(), vimCursor] : []) }),
+      { defer: true },
+    ),
+  );
 
   // The parent mirrors our own edits, so any real difference here came from outside: a note
   // switch (fresh state, fresh undo history) or a restore (same note, replace the document).

@@ -1,7 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { BINDINGS, chordLabel } from '../lib/commands';
 import { touchScreen } from '../lib/pointer';
-import { noteDates, railVisible, setNoteDates, setRailVisible } from '../lib/settings';
+import { noteDates, railVisible, setNoteDates, setRailVisible, setVimMode, vimMode } from '../lib/settings';
 import Export from './Export';
 import ImportAccount from './ImportAccount';
 import ImportNotes from './ImportNotes';
@@ -84,6 +84,14 @@ export default function Help(props: { onClose: () => void; initialTab?: HelpTab 
               onChange={(e) => setNoteDates(e.currentTarget.checked)}
             />
             show note creation date
+          </label>
+          <label class="check small">
+            <input
+              type="checkbox"
+              checked={vimMode()}
+              onChange={(e) => setVimMode(e.currentTarget.checked)}
+            />
+            vim keybindings
           </label>
         </div>
       </Show>
