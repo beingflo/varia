@@ -557,12 +557,6 @@ export default function NoteView(props: {
 
   const editorBox = (
     <>
-      <Show when={props.embedded && props.onDismiss && !body().trim()}>
-        <button type="button" class="draft-dismiss" aria-label="discard draft" onClick={() => props.onDismiss?.()}>
-          ×
-        </button>
-      </Show>
-
       <Editor
         docKey={noteId() ?? 'draft'}
         ariaLabel="note body"
@@ -584,6 +578,12 @@ export default function NoteView(props: {
           editor = api;
         }}
       />
+
+      <Show when={props.embedded && props.onDismiss && !body().trim()}>
+        <button type="button" class="draft-dismiss" aria-label="discard draft" onClick={() => props.onDismiss?.()}>
+          dismiss
+        </button>
+      </Show>
 
       <div class="note-body-column" classList={{ 'has-items': itemsVisible() }}>
       <Show when={itemsVisible()}>

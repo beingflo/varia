@@ -395,9 +395,13 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
     right: max(0.6rem, env(safe-area-inset-right)); top: calc(0.6rem + max(11px, env(safe-area-inset-top)));
     z-index: 40;
   }
+  /* The rail floats top-right, so the header stacks: the count would otherwise hide under it. */
+  .tag-head { flex-direction: column; align-items: flex-start; gap: 0.15rem; }
+  .tag-head h1 { flex: none; }
+  /* The rail floats over the right; an empty draft's dismiss sits below the editor, left-aligned. */
   .draft-dismiss {
-    display: block; position: absolute; top: 0; right: 0; z-index: 1; padding: 0.25rem 0.5rem;
-    color: var(--muted); font-size: 1.05rem; line-height: 1;
+    display: block; align-self: flex-start; margin-top: 0.35rem; padding: 0;
+    color: var(--muted); font-size: 0.8rem; line-height: 1;
   }
   /* Centred under the rail: the rail's right offset plus half its width, then half the dot. */
   .sync-dot {
