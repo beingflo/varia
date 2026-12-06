@@ -345,7 +345,8 @@ function extensions(props: EditorProps): Extension[] {
     links,
     EditorView.lineWrapping,
     // The page scrolls, not the editor, so CodeMirror's scroll margin is what keeps the caret off
-    // the viewport bottom (the item rows get their own gutter from scrollIntoView).
+    // the viewport bottom while moving around a note. At the document end it is clamped by the
+    // page's own bottom padding, which is what actually sets the room below the last line.
     EditorView.scrollMargins.of(() => ({ bottom: 64 })),
     theme,
     placeholder(props.placeholder ?? ''),
