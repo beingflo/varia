@@ -22,7 +22,11 @@ if smolvm machine exec --name "$name" -- test -d /root/.pi/agent/sessions; then
     note "saving Pi sessions to $state/pi-sessions"
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
-    smolvm machine exec --name "$name" -- tar -C /root/.pi/agent -cf - sessions | tar -C "$tmp" -xf -
+    # Exec output is capped at 11 MiB and the sessions outgrow it, so tar them
+    # to a file and copy the file out instead of piping the archive through exec.
+    smolvm machine exec --name "$name" -- tar -C /root/.pi/agent -cf /tmp/pi-sessions.tar sessions
+    smolvm machine cp "$name:/tmp/pi-sessions.tar" "$tmp/sessions.tar"
+    tar -C "$tmp" -xf "$tmp/sessions.tar"
     [[ -d "$tmp/sessions" ]] || die "no sessions arrived; the machine was left as it is"
     mkdir -p "$state"
     rm -rf "$state/pi-sessions"

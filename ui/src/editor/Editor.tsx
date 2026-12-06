@@ -151,6 +151,9 @@ const codeBlockLines = ViewPlugin.fromClass(
 const codeStyle = HighlightStyle.define([
   { tag: tags.monospace, class: 'cm-code' },
   { tag: tags.processingInstruction, class: 'cm-markup', color: 'var(--fg)' },
+  // The stock heading rule is bold + underlined; underline already means link or current note in
+  // this UI, so a heading keeps only a weight bump.
+  { tag: tags.heading, fontWeight: '600', textDecoration: 'none' },
 ]);
 
 const theme = EditorView.theme({
@@ -286,11 +289,14 @@ function extensions(props: EditorProps): Extension[] {
       { key: 'ArrowDown', run: downFromEnd },
       ...markdownKeymap,
     ])),
-    markdown({ codeLanguages: languages }),
+    // No setext headings: a lone `-` under a paragraph would style that line as a heading until
+    // the list item is finished. ATX (`#`) still works; `---` stays a horizontal rule.
+    markdown({ codeLanguages: languages, extensions: { remove: ['SetextHeading'] } }),
     search({ literal: true, createPanel: minimalSearchPanel }),
     // Not `fallback`: our code style is a second highlighter, and fallback would disable this one.
+    // `high` so its rules win where a tag (the heading) overlaps the stock style.
     syntaxHighlighting(defaultHighlightStyle),
-    syntaxHighlighting(codeStyle),
+    Prec.high(syntaxHighlighting(codeStyle)),
     history(),
     // Only what the search needs: toggle, next, previous. No regexp, replace or goto-line.
     keymap.of([
