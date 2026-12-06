@@ -59,10 +59,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
 /* An empty note's editor fills the page, so the click-to-type area is large. Once it has items it
    shrinks to its content and the rows sit directly under it. */
 .page.has-items .editor { flex: 0 0 auto; min-height: 0; }
-.note-body-column.has-items { padding-bottom: 32vh; }
-/* Focusing or arrowing to a row must leave that room below it too, not scroll it to the edge.
-   The margin belongs on the element actually scrolled into view (the input), not its row. */
-.item-text, .add { scroll-margin-block-end: 30vh; }
+.note-body-column.has-items { padding-bottom: 2rem; }
+/* A fixed gutter under the rows, not a third of the screen. The margin is that gutter plus the
+   page's own 2rem bottom padding, so `scrollIntoView({block: 'end'})` lands on the document end:
+   the gutter and nothing more to scroll into. The margin belongs on the element actually scrolled
+   into view (the input), not its row. */
+.item-text, .add { scroll-margin-block-end: 4rem; }
 
 .meta { width: 100%; max-width: var(--measure); margin: 1rem auto 0; display: flex; align-items: center; gap: 1rem; }
 /* The overlay close button lives only on a screen without a keyboard, where Escape cannot be pressed. */

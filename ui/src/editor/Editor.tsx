@@ -344,6 +344,9 @@ function extensions(props: EditorProps): Extension[] {
     tagLines,
     links,
     EditorView.lineWrapping,
+    // The page scrolls, not the editor, so CodeMirror's scroll margin is what keeps the caret off
+    // the viewport bottom (the item rows get their own gutter from scrollIntoView).
+    EditorView.scrollMargins.of(() => ({ bottom: 64 })),
     theme,
     placeholder(props.placeholder ?? ''),
     EditorView.contentAttributes.of({ 'aria-label': props.ariaLabel, 'aria-multiline': 'true' }),
