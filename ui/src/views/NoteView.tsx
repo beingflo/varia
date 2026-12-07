@@ -286,17 +286,25 @@ export default function NoteView(props: {
       return next;
     });
 
+  /** Drop a row from every list on screen: a delete (an emptied first line, or the ×) must not
+   *  wait for the reload, and the optimistic row it was added as must go too. */
+  const forgetRow = (id: string) => {
+    const keep = (rows: Item[]) => rows.filter((row) => row.id !== id);
+    batch(() => {
+      setItems(keep);
+      setNested(keep);
+      setLocal(keep);
+    });
+    // The last row is gone: put the section back the way a reload leaves it, not an empty add row.
+    if (!allItems().length) setReveal(false);
+  };
+
   /** Reflect a committed row in place instead of reloading the whole tree: the reload is the slow
    *  round trip on a phone, and it re-renders every row (which can drop the caret there). */
   const applyRowText = (id: string, value: string) => {
     if (!value.trim()) {
       // An emptied first line deletes the item: drop it, still without a reload.
-      const keep = (rows: Item[]) => rows.filter((row) => row.id !== id);
-      batch(() => {
-        setItems(keep);
-        setNested(keep);
-        setLocal(keep);
-      });
+      forgetRow(id);
       return;
     }
     const patch = (rows: Item[]) =>
@@ -355,6 +363,7 @@ export default function NoteView(props: {
   };
 
   const remove = async (id: string) => {
+    forgetRow(id); // the row leaves now; a fresh note's item may only exist as an optimistic row
     await repo.removeItem(id);
     const current = noteId();
     if (current) await reloadItems(current);

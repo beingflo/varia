@@ -446,6 +446,29 @@ describe('item section', () => {
     expect(await repo.items(id, true)).toHaveLength(0);
   });
 
+  it('[ITEM-016] deletes an item added to the note the editor just created', async () => {
+    const repo = testRepo();
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(screen.getByLabelText('note body'), { target: { value: 'Work' } });
+    runCommand('save');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    const [note] = await repo.listNotes();
+
+    // The item is added through the UI, so it lives as an optimistic row until a reload lands.
+    runCommand('add-item');
+    const add = await screen.findByLabelText('new item');
+    fireEvent.input(add, { target: { value: 'milk' } });
+    fireEvent.keyDown(add, { key: 'Enter' });
+    await screen.findByDisplayValue('milk');
+
+    fireEvent.click(screen.getByLabelText('delete item'));
+    await waitFor(() => expect(screen.queryByDisplayValue('milk')).toBeNull());
+    // The section a bare add row was keeping open closes with the last row, matching a reload.
+    expect(screen.queryByLabelText('new item')).toBeNull();
+    expect(await repo.items(note.id, true)).toHaveLength(0);
+  });
+
   it('[ITEM-005] shows a multi-line item as its first line with a marker', async () => {
     const { repo, id } = await withItems();
     const item = await repo.addItem(id, 'first line');
