@@ -18,7 +18,7 @@ export default function DashboardView(props: { tag: string; onOpen: (id: string)
     () => props.tag,
     (tag) => repo.listNotes({ tag, sort: 'created', limit: MAX }),
   );
-  const ids = () => (page() ?? []).map((note) => note.id);
+  const ids = () => (page() ?? []).map((note) => note.id).reverse(); // oldest left, newest right
 
   onMount(() => {
     const stop = repo.onChange?.(() => void refetch());

@@ -328,21 +328,21 @@ describe('tag dashboard', () => {
     const editors = () => [...document.querySelectorAll('.dashboard textarea.editor')] as HTMLTextAreaElement[];
     await waitFor(() => expect(editors()).toHaveLength(5));
     expect(document.querySelectorAll('.dashboard .page.column')).toHaveLength(5);
-    expect(editors()[0].value).toContain('entry 6'); // newest first
-    expect(editors()[4].value).toContain('entry 2');
+    expect(editors()[0].value).toContain('entry 2'); // oldest first, newest at the right
+    expect(editors()[4].value).toContain('entry 6');
     expect(editors().some((el) => el.value.includes('entry 1'))).toBe(false); // the cap truncates
     // Children are editable here, unlike the stream's read-only rows.
     expect(await screen.findByDisplayValue('fruit')).toBeTruthy();
     expect(document.querySelector('.item-text')).toBeTruthy();
 
-    // The wide target under a note works per column: the one with a child focuses its add row,
-    // the next (no items) focuses its own editor.
+    // The wide target under a note works per column: the newest one has a child, so it focuses the
+    // add row, and its neighbour (no items) focuses its own editor.
     const add = await screen.findByLabelText('new item');
     const columns = [...document.querySelectorAll('.dashboard .page.column')] as HTMLElement[];
-    fireEvent.mouseDown(columns[0]);
+    fireEvent.mouseDown(columns[4]);
     expect(document.activeElement).toBe(add);
-    const secondEditor = columns[1].querySelector('textarea.editor') as HTMLTextAreaElement;
-    fireEvent.mouseDown(columns[1]);
-    expect(document.activeElement).toBe(secondEditor);
+    const neighbourEditor = columns[3].querySelector('textarea.editor') as HTMLTextAreaElement;
+    fireEvent.mouseDown(columns[3]);
+    expect(document.activeElement).toBe(neighbourEditor);
   });
 });

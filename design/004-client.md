@@ -55,7 +55,8 @@ Nothing is stored for the view.
 - **TAG-009** The header is the tag's name without its `#` on the left and the entry
   count in the far corner; the view has no button.
 - **TAG-010** A tag can open as a dashboard instead: the newest five notes as read-write
-  columns, each whole (editor and items), all as tall as the tallest, the page scrolling as one.
+  columns, oldest left and newest right, each whole (editor and items), all as tall as the
+  tallest, the page scrolling as one.
 - **TAG-011** The dashboard shows at most five notes and has no `load older` and no new
   entry.
 - **TAG-012** The view-level commands (`⌘S`, `⌘⇧E`, `⌘⌥A`) act on the focused column,
