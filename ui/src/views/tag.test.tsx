@@ -5,6 +5,7 @@ import { runCommand } from '../lib/commands';
 import { flushAll } from '../lib/flush';
 import { renderWithRepo } from '../test-utils';
 import TagView from './TagView';
+import DashboardView from './DashboardView';
 
 // CodeMirror needs a real browser; the tests use the same props on a textarea.
 vi.mock('../editor/Editor', async () => ({ default: (await import('../editor/TextareaDouble')).default }));
@@ -308,5 +309,30 @@ describe('tag stream', () => {
     fireEvent.click(screen.getByRole('button', { name: 'load older' }));
     expect(await screen.findByText('entry 0')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'load older' })).toBeNull());
+  });
+});
+
+describe('tag dashboard', () => {
+  it('shows the newest five as read-write columns, items included, and truncates the rest', async () => {
+    clock();
+    const repo = testRepo();
+    for (let i = 0; i < 7; i++) {
+      const id = await repo.createNote('note');
+      await repo.saveBody(id, `entry ${i}\n\n#work`);
+    }
+    // One of them has a child, to prove the columns edit items, not just the body.
+    const withItem = (await repo.listNotes({ tag: 'work', sort: 'created' }))[0].id;
+    await repo.addItem(withItem, 'fruit');
+    renderWithRepo(() => <DashboardView tag="work" onOpen={() => {}} />, repo);
+
+    const editors = () => [...document.querySelectorAll('.dashboard textarea.editor')] as HTMLTextAreaElement[];
+    await waitFor(() => expect(editors()).toHaveLength(5));
+    expect(document.querySelectorAll('.dashboard .page.column')).toHaveLength(5);
+    expect(editors()[0].value).toContain('entry 6'); // newest first
+    expect(editors()[4].value).toContain('entry 2');
+    expect(editors().some((el) => el.value.includes('entry 1'))).toBe(false); // the cap truncates
+    // Children are editable here, unlike the stream's read-only rows.
+    expect(await screen.findByDisplayValue('fruit')).toBeTruthy();
+    expect(document.querySelector('.item-text')).toBeTruthy();
   });
 });

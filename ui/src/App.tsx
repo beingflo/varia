@@ -14,12 +14,14 @@ import SyncDot from "./components/SyncDot";
 import { useRepo } from "./db/context";
 import { focusEditor, onCommand, runCommand } from "./lib/commands";
 import { flushAll } from "./lib/flush";
-import { railVisible } from "./lib/settings";
+import { touchScreen } from "./lib/pointer";
+import { railVisible, tagDashboard, toggleTagView } from "./lib/settings";
 import { armViewReady } from "./lib/ready";
 import { createEngine } from "./sync/engine";
 import { SyncProvider } from "./sync/context";
 import { idbAccount } from "./sync/keystore";
 import TagView from "./views/TagView";
+import DashboardView from "./views/DashboardView";
 import NoteList from "./views/NoteList";
 import NoteView from "./views/NoteView";
 
@@ -186,6 +188,13 @@ export default function App(props: { firstRun?: boolean }) {
         await pending;
       }),
       onCommand("sync", () => void engine.run("manual")),
+      // Flip the current tag between the reader (stream) and the dashboard. Touch has no
+      // dashboard: the columns would be too narrow, so the chord does nothing there.
+      onCommand("view", () => {
+        const current = open();
+        if (current.kind === "tag" && current.tag && !touchScreen())
+          toggleTagView(current.tag);
+      }),
       onCommand("help", () => {
         setListOpen(false);
         setHelpTab("help");
@@ -241,10 +250,20 @@ export default function App(props: { firstRun?: boolean }) {
       </div>
       <Switch>
         <Match when={open().kind === "tag"}>
-          <TagView
-            tag={open().tag ?? ""}
-            onOpen={(note) => setOpen({ kind: "note", id: note.id })}
-          />
+          <Show
+            when={!touchScreen() && tagDashboard(open().tag ?? "")}
+            fallback={
+              <TagView
+                tag={open().tag ?? ""}
+                onOpen={(note) => setOpen({ kind: "note", id: note.id })}
+              />
+            }
+          >
+            <DashboardView
+              tag={open().tag ?? ""}
+              onOpen={(id) => setOpen({ kind: "note", id })}
+            />
+          </Show>
         </Match>
         <Match when={true}>
           <NoteView

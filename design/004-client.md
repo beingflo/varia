@@ -7,7 +7,7 @@ SolidJS + Vite PWA, local-first: the UI is never blocked on the network and only
 ```
 ui/src/db/       sqlite-wasm worker, schema, materialiser, repo functions
 ui/src/sync/     key handling, enrolment code, push/pull loop, triggers
-ui/src/views/    Notes, Note, Tag, History, Search, Account
+ui/src/views/    Notes, Note, Tag, Dashboard, History, Search, Account
 ui/src/editor/    CodeMirror wrapper (see below)
 ui/src/components/  history, sync status
 ```
@@ -77,6 +77,13 @@ it). Nothing is stored for the view.
 The header is the tag's name on the left, in ink and without its `#` — the stream is already the
 tag, so the hash would be a second label for the same thing. In the far corner, how many entries it
 holds (`3 entries`), small. The view has no button.
+
+The same tag can open as a **dashboard** instead: the newest five notes as read-write columns, each
+whole (its editor and its items), all as tall as the tallest, the page scrolling as one. It is for a
+standing board, not a history, so there is no `load older` and no new entry, and the view-level
+commands (`⌘S`, `⌘⇧E`, `⌘⌥A`) act on the focused column, not all of them. The stream and the
+dashboard are one choice per tag, per device (`localStorage`, reader by default) and flip with
+`⌘⇧L`; a phone always gets the reader, where five columns would not fit.
 
 Writing an entry: `⌘J` (on a phone, the bar's `new entry` then `save`) opens one editable draft at the
 top. The note on disk is the draft's text plus a tag line with the stream's tag, written on

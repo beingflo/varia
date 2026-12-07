@@ -18,11 +18,20 @@ import type { Item } from '../db/types';
  *
  * `embedded` has no page frame: it is a draft inside a tag stream, which owns the caret grab,
  * the history overlay and the view-level commands.
+ *
+ * `column` is a dashboard column: the same read-write note with no page chrome or caret grab, its
+ * view-level commands scoped to the column the dashboard says is active.
  */
 export default function NoteView(props: {
   id?: string;
   onCreated?: (id: string) => void;
   embedded?: boolean;
+  /** A dashboard column: full width of its slot, no header, footer or mount focus. */
+  column?: boolean;
+  /** Dashboard only: whether this column is the one the view-level commands act on. */
+  columnActive?: () => boolean;
+  /** Dashboard only: called when a focus lands anywhere in this column. */
+  onActivate?(): void;
   /** Applied once, when this draft becomes a note: a journal entry is filed as it is written. */
   tags?: string[];
   /** Overrides the embedded rule, for a draft in a stream that should start typing at once. */
@@ -84,7 +93,7 @@ export default function NoteView(props: {
   };
   // A phone opens a note to read: grabbing focus would raise the keyboard over the text. The
   // editor still focuses the moment it is tapped, and an explicit add-item still focuses its row.
-  const wantsFocus = () => !props.embedded && !touchScreen();
+  const wantsFocus = () => !props.embedded && !props.column && !touchScreen();
   const takeFocus = () => {
     if (wantsFocus()) focusEnd();
   };
@@ -124,7 +133,7 @@ export default function NoteView(props: {
       });
       requestAnimationFrame(() => {
         takeFocus();
-        if (!props.embedded) signalViewReady();
+        if (!props.embedded && !props.column) signalViewReady();
       });
       return;
     }
@@ -147,7 +156,7 @@ export default function NoteView(props: {
       // A note with items opens ready to append one; an empty note opens in the editor.
       if (props.focusItemId) scrollToItem(props.focusItemId);
       else focusNote();
-      if (!props.embedded) signalViewReady();
+      if (!props.embedded && !props.column) signalViewReady();
     });
   };
 
@@ -399,17 +408,31 @@ export default function NoteView(props: {
     const off = [
       registerFlush(flush),
       () => offRemote?.(),
-      ...(props.embedded
-        ? []
-        : [
-            onEditorFocus((force) => focusNote(force)),
-            onCommand('history', () => void openHistory()),
-            onCommand('add-item', () => void activateItems()),
-            onCommand('save', () => {
-              if (!wantsFocus()) saveNow();
+      ...(props.column
+        ? [
+            // A dashboard has one set per column; only the active column acts, so ⌘S and ⌘⇧E
+            // reach the note you last touched, not all five. No history here.
+            onCommand('add-item', () => {
+              if (props.columnActive?.()) void activateItems();
             }),
-            onCommand('toggle-done', () => setShowDone((on) => !on)),
-          ]),
+            onCommand('save', () => {
+              if (props.columnActive?.()) saveNow();
+            }),
+            onCommand('toggle-done', () => {
+              if (props.columnActive?.()) setShowDone((on) => !on);
+            }),
+          ]
+        : props.embedded
+          ? []
+          : [
+              onEditorFocus((force) => focusNote(force)),
+              onCommand('history', () => void openHistory()),
+              onCommand('add-item', () => void activateItems()),
+              onCommand('save', () => {
+                if (!wantsFocus()) saveNow();
+              }),
+              onCommand('toggle-done', () => setShowDone((on) => !on)),
+            ]),
     ];
     onCleanup(() => off.forEach((unregister) => unregister()));
   });
@@ -641,7 +664,7 @@ export default function NoteView(props: {
       </div>
 
       {/* The note's parent is the page's footer, not part of the list. */}
-      <Show when={!props.embedded && container()}>
+      <Show when={!props.embedded && !props.column && container()}>
         <div class="page-footer">
           <p class="muted small container-path">
             in{' '}
@@ -653,11 +676,21 @@ export default function NoteView(props: {
       </Show>
 
       {/* The note's dates sit in the viewport's bottom-left corner, clear of the text column. */}
-      <Show when={!props.embedded && noteDates() && created()}>
+      <Show when={!props.embedded && !props.column && noteDates() && created()}>
         <p class="muted small note-dates">{stamp(created())}</p>
       </Show>
     </>
   );
 
-  return props.embedded ? <div class="bare-note">{editorBox}</div> : <main class="page" classList={{ 'has-items': itemsVisible() }}>{editorBox}</main>;
+  return props.embedded ? (
+    <div class="bare-note">{editorBox}</div>
+  ) : (
+    <main
+      class="page"
+      classList={{ 'has-items': itemsVisible(), column: props.column }}
+      onFocusIn={() => props.onActivate?.()}
+    >
+      {editorBox}
+    </main>
+  );
 }

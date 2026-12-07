@@ -11,18 +11,24 @@ export type Command =
   | 'undo-delete'
   | 'save'
   | 'history'
+  | 'view'
   | 'toggle-done'
   | 'sync'
   | 'help'
   | 'settings'
   | 'debug';
 
-const handlers = new Map<Command, () => void>();
+// A command can have several handlers: a dashboard mounts one note view per column, and each
+// decides for itself whether the command is meant for it.
+const handlers = new Map<Command, Set<() => void>>();
 
 export function onCommand(command: Command, fn: () => void): () => void {
-  handlers.set(command, fn);
+  const set = handlers.get(command) ?? new Set<() => void>();
+  set.add(fn);
+  handlers.set(command, set);
   return () => {
-    if (handlers.get(command) === fn) handlers.delete(command);
+    set.delete(fn);
+    if (!set.size) handlers.delete(command);
   };
 }
 
@@ -44,19 +50,20 @@ export function runCommand(command: Command): void {
   if (command === 'save') {
     // Views that react to a *finished* save (a journal's draft closes once it is on disk) run
     // after the flush, not before: a background flush must not count as "saved" for them.
-    void flushAll().then(() => {
-      try {
-        handlers.get('save')?.();
-      } catch (err) {
-        console.error('command save failed', err);
-      }
-    });
+    void flushAll().then(() => runHandlers('save'));
     return;
   }
-  try {
-    handlers.get(command)?.();
-  } catch (err) {
-    console.error(`command ${command} failed`, err);
+  runHandlers(command);
+}
+
+function runHandlers(command: Command): void {
+  // One broken handler must not block the rest, as with a failed flush.
+  for (const fn of handlers.get(command) ?? []) {
+    try {
+      fn();
+    } catch (err) {
+      console.error(`command ${command} failed`, err);
+    }
   }
 }
 
@@ -132,6 +139,7 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
   },
   // ⌘R stays the browser's reload; like versions, the command lives on the ⌥⌘ form only.
   { command: 'random', label: 'random note', chords: [{ key: 'r', mods: ['mod', 'alt'] }] },
+  { command: 'view', label: 'switch tag view', chords: [{ key: 'l', mods: ['mod', 'shift'] }] },
   { command: 'sync', label: 'sync now', chords: [{ key: 's', mods: ['mod', 'shift'] }] },
   {
     command: 'help',
