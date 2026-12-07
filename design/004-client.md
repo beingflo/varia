@@ -104,6 +104,8 @@ below.
 - **SRCH-013** Escape closes the palette and returns the caret to the editor.
 - **SRCH-014** Fifty notes and fifty items are drawn, with one button that loads the next
   fifty of each; a DOM subtree per row is not affordable over five thousand notes.
+- **SRCH-015** Enter opens the row in this tab; ⌘/Ctrl+Enter opens a note row in a new
+  tab (an item row opens its container there too) and leaves the palette open.
 
 ## Note editing
 

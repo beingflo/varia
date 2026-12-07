@@ -137,6 +137,29 @@ describe('App', () => {
     await waitFor(() => expect(screen.queryByLabelText('search notes')).toBeNull());
   });
 
+  it('[SRCH-015] ⌘Enter opens a new tab and leaves the palette open', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'zebra crossing');
+    const other = await repo.createNote('note');
+    await repo.saveBody(other, 'plain note');
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    renderWithRepo(() => <App />, repo);
+
+    mod('list');
+    const search = await screen.findByLabelText('search notes');
+    await screen.findByText(textIs('plain note')); // the first page has loaded
+    fireEvent.input(search, { target: { value: 'zebra' } });
+    // Wait for the debounce to flush, not just for a row: a stale query makes Enter settle first.
+    await waitFor(() => expect(screen.queryByText(textIs('plain note'))).toBeNull());
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
+
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    expect(open.mock.calls[0][0]).toContain(`/note/${id}`);
+    expect(screen.getByLabelText('search notes')).toBeTruthy();
+  });
+
   it('[CLNT-009] opens the search view prefilled from a ?q= bookmark and drops the param', async () => {
     const repo = testRepo();
     const id = await repo.createNote('note');

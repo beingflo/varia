@@ -123,6 +123,24 @@ describe('Note list overlay', () => {
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ container: list })));
   });
 
+  it('[SRCH-015] ⌘Enter opens the row in a new tab, plain Enter in this one', async () => {
+    const { repo } = await seed();
+    const onOpen = vi.fn();
+    const onNew = vi.fn();
+    renderWithRepo(
+      () => <NoteList initialQuery="Lab" onOpen={onOpen} onClose={() => {}} onOpenInNewTab={onNew} />,
+      repo,
+    );
+
+    await screen.findByText(textIs('Lab note'));
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(onNew).toHaveBeenCalledWith(expect.objectContaining({ title: 'Lab note' })));
+    expect(onOpen).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ title: 'Lab note' })));
+  });
+
   it('[SRCH-003] debounces a burst of keystrokes into one query, for the final text', async () => {
     const { repo } = await seed();
     const spy = vi.spyOn(repo, 'searchNotes');

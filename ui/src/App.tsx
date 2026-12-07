@@ -284,6 +284,11 @@ export default function App(props: { firstRun?: boolean }) {
             setListOpen(false);
             focusEditor();
           }}
+          onOpenInNewTab={(hit) => {
+            // Open inside the key event: an await first would let the popup blocker eat it. The
+            // palette stays open, so the next pick is another tab.
+            window.open(`${import.meta.env.BASE_URL}note/${hit.container ?? hit.id}`, '_blank', 'noopener,noreferrer');
+          }}
           onOpen={async (hit) => {
             const current = open();
             const target = hit.container ?? hit.id;

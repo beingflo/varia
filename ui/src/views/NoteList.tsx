@@ -26,6 +26,8 @@ export default function NoteList(props: {
   currentId?: string;
   /** Given by the palette, not by a picker: makes tags rows that open a stream. */
   onTag?: (tag: string) => void;
+  /** ⌘/Ctrl+Enter on a note row: open it in a new tab instead of this one. */
+  onOpenInNewTab?: (note: SearchHit) => void;
 }) {
   const repo = useRepo();
   const [q, setQ] = createSignal(props.initialQuery ?? '');
@@ -149,9 +151,9 @@ export default function NoteList(props: {
     setCursor(at >= 0 ? at : Math.min(cursor(), Math.max(0, rows() - 1)));
   });
 
-  const pick = (index: number) => {
+  const pick = (index: number, newTab = false) => {
     const hit = hits()[index];
-    if (hit) return props.onOpen(hit);
+    if (hit) return newTab && props.onOpenInNewTab ? props.onOpenInNewTab(hit) : props.onOpen(hit);
     const tag = tagNames()[index - hits().length];
     if (tag) props.onTag?.(tag);
   };
@@ -181,7 +183,7 @@ export default function NoteList(props: {
       flush();
       return;
     }
-    if (event.key === 'Enter') pick(cursor());
+    if (event.key === 'Enter') pick(cursor(), event.metaKey || event.ctrlKey);
     else move(event.key === 'ArrowDown' ? 1 : -1);
   };
 
