@@ -432,7 +432,9 @@ export function exportNotes(db: Db): ExportNote[] {
     if (list) list.push(item);
     else byNote.set(item.container, [item]);
   }
-  return notes.map((note) => ({ ...note, items: byNote.get(note.id) ?? [] }));
+  // A note carries its whole subtree, deepest items included, so the export can nest them.
+  const subtree = (id: string): Note[] => (byNote.get(id) ?? []).flatMap((item) => [item, ...subtree(item.id)]);
+  return notes.map((note) => ({ ...note, items: subtree(note.id) }));
 }
 
 /**

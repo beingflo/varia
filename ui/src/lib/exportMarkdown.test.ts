@@ -55,6 +55,23 @@ describe('markdown export', () => {
     expect(files[0].text).toBe('Work\n\n- [ ] buy milk\n- [x] call the bank\n  quote the number\n');
   });
 
+  it('[EXP-001] nests a child under its parent, and a grandchild deeper still', () => {
+    const files = markdownFiles([
+      note({
+        title: 'Work',
+        body: 'Work',
+        items: [
+          item({ id: 'parent', container: 'n1', body: 'parent' }),
+          item({ id: 'child', container: 'parent', body: 'child\nsecond line' }),
+          item({ id: 'grand', container: 'child', body: 'grand' }),
+        ],
+      }),
+    ]);
+    expect(files[0].text).toBe(
+      'Work\n\n- [ ] parent\n  - [ ] child\n    second line\n    - [ ] grand\n',
+    );
+  });
+
   it('[EXP-001] falls back to untitled and de-dupes case-insensitively', () => {
     const files = markdownFiles([
       note({ id: 'a', title: 'Note' }),

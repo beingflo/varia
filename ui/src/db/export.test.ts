@@ -52,10 +52,11 @@ describe('account export and import', () => {
     const doomed = await repo.createNote('# gone');
     await repo.saveBody(doomed, '# gone\n\n#deleted');
     const listId = await repo.createNote('Work');
-    await repo.addItem(listId, 'buy milk');
+    const milk = await repo.addItem(listId, 'buy milk');
+    await repo.addItem(milk, '2%'); // a nested item rides with the note, not lost
 
     const exported = await repo.exportNotes();
     expect(exported.map((n) => n.title).sort()).toEqual(['Work', 'kept']);
-    expect(exported.find((n) => n.title === 'Work')!.items.map((i) => withoutTagLine(i.body))).toEqual(['buy milk']);
+    expect(exported.find((n) => n.title === 'Work')!.items.map((i) => withoutTagLine(i.body))).toEqual(['buy milk', '2%']);
   });
 });

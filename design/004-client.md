@@ -263,7 +263,8 @@ buttons.
 ## Export and import
 
 - **EXP-001** Markdown export is readable and lossy: one `.md` per top-level note in a
-  flat zip, the body verbatim with its items after it as a GFM checklist; filenames are lower-cased
+  flat zip, the body verbatim with its items after it as a GFM checklist, a nested item indented
+  under its parent; filenames are lower-cased
   slugs de-duped case-insensitively; it holds no history and cannot be imported back.
 - **EXP-002** Account export is the whole op log as a plaintext JSON envelope
   (`format`, `version`, `device`, `ops`) ordered by `rowid`, reconstructs the account, refuses while

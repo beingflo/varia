@@ -19,19 +19,35 @@ export function slug(title: string): string {
 
 /**
  * One item as GFM. The first line is the checklist line; every later line is a lazy continuation
- * indented two spaces, so a multi-line item survives the export.
+ * indented two spaces under its own marker, so a multi-line item survives at any depth.
  */
-export function checklistItem(item: Note): string[] {
+export function checklistItem(item: Note, depth = 0): string[] {
   const lines = withoutTagLine(item.body).split('\n');
-  const out = [`- [${item.done ? 'x' : ' '}] ${lines[0] ?? ''}`];
-  for (let i = 1; i < lines.length; i += 1) out.push(`  ${lines[i]}`);
+  const indent = '  '.repeat(depth);
+  const out = [`${indent}- [${item.done ? 'x' : ' '}] ${lines[0] ?? ''}`];
+  for (let i = 1; i < lines.length; i += 1) out.push(`${indent}  ${lines[i]}`);
   return out;
 }
 
-/** A note's body verbatim, then its live items as a checklist. */
+/** A note's body verbatim, then its live items as a checklist, nested items indented under theirs. */
 export function markdownFor(note: ExportNote): string {
   const parts = [note.body.trimEnd()];
-  if (note.items.length) parts.push('', ...note.items.flatMap(checklistItem));
+  const byParent = new Map<string, Note[]>();
+  for (const item of note.items) {
+    const key = item.container ?? '';
+    const list = byParent.get(key);
+    if (list) list.push(item);
+    else byParent.set(key, [item]);
+  }
+  const lines: string[] = [];
+  const walk = (parent: string, depth: number) => {
+    for (const item of byParent.get(parent) ?? []) {
+      lines.push(...checklistItem(item, depth));
+      walk(item.id, depth + 1);
+    }
+  };
+  walk(note.id, 0);
+  if (lines.length) parts.push('', ...lines);
   return `${parts.join('\n')}\n`;
 }
 
