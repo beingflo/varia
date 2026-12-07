@@ -298,13 +298,13 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* The text starts where the entries' text starts, so the button reads as the next row, not a control. */
 .tag-more { align-self: flex-start; padding: 0.3rem 0; font-size: 0.8rem; color: var(--muted); }
 .tag-more:hover { text-decoration: underline; text-underline-offset: 3px; }
-/* The dashboard: tagged notes side by side, each read-write. It shares the stream's frame — the
-   same column, padding and gap — so the title and the left-most note sit on the same edge. The
-   page scrolls as a whole: the row is as tall as the tallest note and the rest stretch to it. A
-   hairline marks where one note ends and the next begins. */
+/* The dashboard: tagged notes side by side, each read-write. It keeps the stream's padding and
+   title-to-note gap, so the title and the left-most note sit on the same edge, but uses the whole
+   viewport width instead of the stream's reading column. The page scrolls as a whole: the row is as
+   tall as the tallest note and the rest stretch to it. A hairline marks where one note ends and the
+   next begins. */
 .dashboard-page {
-  width: 100%; max-width: 88rem; margin-inline: auto;
-  min-height: 100dvh; padding: 1.25rem clamp(1rem, 2vw, 2rem) 2rem;
+  width: 100%; min-height: 100dvh; padding: 1.25rem clamp(1rem, 2vw, 2rem) 2rem;
   display: flex; flex-direction: column; gap: clamp(2.5rem, 4.5vw, 4.5rem);
 }
 .dashboard { display: flex; align-items: stretch; flex: 1 1 auto; width: 100%; }

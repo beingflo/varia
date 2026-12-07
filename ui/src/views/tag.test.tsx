@@ -334,5 +334,15 @@ describe('tag dashboard', () => {
     // Children are editable here, unlike the stream's read-only rows.
     expect(await screen.findByDisplayValue('fruit')).toBeTruthy();
     expect(document.querySelector('.item-text')).toBeTruthy();
+
+    // The wide target under a note works per column: the one with a child focuses its add row,
+    // the next (no items) focuses its own editor.
+    const add = await screen.findByLabelText('new item');
+    const columns = [...document.querySelectorAll('.dashboard .page.column')] as HTMLElement[];
+    fireEvent.mouseDown(columns[0]);
+    expect(document.activeElement).toBe(add);
+    const secondEditor = columns[1].querySelector('textarea.editor') as HTMLTextAreaElement;
+    fireEvent.mouseDown(columns[1]);
+    expect(document.activeElement).toBe(secondEditor);
   });
 });

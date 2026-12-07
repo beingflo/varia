@@ -457,6 +457,16 @@ export default function NoteView(props: {
     if (itemsVisible()) focusAdd();
     else focusEnd();
   };
+  /** The empty space under the note is a wide target: it focuses the add row when the note has
+   *  items, or the editor (at its last non-tag line) when it does not. Aiming at the row, or at the
+   *  text, is fiddly on a phone. The editor's own wrapper handles clicks inside the text. */
+  const clickBelow = (event: MouseEvent) => {
+    if (event.button !== 0) return;
+    if ((event.target as HTMLElement).closest('input, textarea, button, a, select, .editor')) return;
+    event.preventDefault(); // keep the browser from moving focus off what we just focused
+    if (itemsVisible()) focusAdd();
+    else focusEnd();
+  };
   const rowText = (item: Item) => withoutTagLine(item.body).split('\n')[0];
   const moreLines = (item: Item) => withoutTagLine(item.body).split('\n').length > 1;
   // The second level, grouped by parent. `showDone` cascades: a hidden done child hides its rows too.
@@ -689,6 +699,7 @@ export default function NoteView(props: {
       class="page"
       classList={{ 'has-items': itemsVisible(), column: props.column }}
       onFocusIn={() => props.onActivate?.()}
+      onMouseDown={clickBelow}
     >
       {editorBox}
     </main>

@@ -205,6 +205,9 @@ multi-line item.
   always precedes the item's. Enter creates the item and leaves a fresh empty row; an empty add row
   writes nothing. Opening a note that already has items lands in the add row; a note without items
   opens in the editor.
+- **The empty space under the note is a control.** A click there focuses the add row when the note
+  has items, or puts the caret at the editor's last non-tag line when it does not. The same wide
+  target serves a standalone note and a dashboard column, so a phone never has to aim at a row.
 - **The section shows only when the note has items.** Show-done is the `⌘⇧A` / `⌥⌘A` command, not a
   stored "section on" state. With done visible, an `unselect all` button under the rows clears
   `#done` from the whole list — one version per item that carried the tag, down the chain — so a

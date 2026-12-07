@@ -227,6 +227,35 @@ describe('item section', () => {
     await waitFor(() => expect(document.activeElement).toBe(add));
   });
 
+  it('focuses the add row when the empty space under the list is clicked', async () => {
+    const { repo, id } = await withItems();
+    await repo.addItem(id, 'milk');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+
+    const add = await screen.findByLabelText('new item');
+    const editor = await screen.findByLabelText('note body');
+    editor.focus();
+    expect(document.activeElement).toBe(editor);
+
+    // The page under the rows is the wide target; a click there lands in the add row.
+    fireEvent.mouseDown(document.querySelector('.page')!);
+    expect(document.activeElement).toBe(add);
+  });
+
+  it('leaves the caret in the editor when a note has no items', async () => {
+    const { repo, id } = await withItems();
+    renderWithRepo(() => <NoteView id={id} />, repo);
+
+    const editor = await screen.findByLabelText('note body');
+    await waitFor(() => expect(document.activeElement).toBe(editor));
+    editor.blur();
+    expect(document.activeElement).not.toBe(editor);
+
+    // No rows to aim at: the page under the text focuses the editor again (its last line).
+    fireEvent.mouseDown(document.querySelector('.page')!);
+    expect(document.activeElement).toBe(editor);
+  });
+
   it('opens a note without items in the editor', async () => {
     const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
