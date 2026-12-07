@@ -16,7 +16,7 @@ import {
 } from './crypto';
 
 describe('envelope', () => {
-  it('round-trips a value and hides its content from anyone without the key', async () => {
+  it('[SYNC-026] round-trips a value and hides its content from anyone without the key', async () => {
     const key = await opKey(newRootKey());
     const payload = await seal(key, { kind: 'note_body', body: '# Lab notes' });
 
@@ -27,7 +27,7 @@ describe('envelope', () => {
     await expect(openSealed(other, payload)).rejects.toThrow();
   });
 
-  it('compresses before encrypting, and a tampered payload fails to open', async () => {
+  it('[SYNC-026] compresses before encrypting, and a tampered payload fails to open', async () => {
     const key = await opKey(newRootKey());
     const body = 'the retry loop coalesces '.repeat(80);
     const payload = await seal(key, { body });
@@ -38,7 +38,7 @@ describe('envelope', () => {
     await expect(openSealed(key, bytesToBase64(bytes))).rejects.toThrow();
   });
 
-  it('is non-extractable, so the key itself cannot leave the device', async () => {
+  it('[SYNC-021 SYNC-022] is non-extractable, so the key itself cannot leave the device', async () => {
     const key = await opKey(newRootKey());
     expect(key.extractable).toBe(false);
     await expect(crypto.subtle.exportKey('raw', key)).rejects.toThrow();
@@ -46,7 +46,7 @@ describe('envelope', () => {
 });
 
 describe('root key text', () => {
-  it('round-trips through the 52 base32 characters a user copies', () => {
+  it('[SYNC-023] round-trips through the 52 base32 characters a user copies', () => {
     const root = newRootKey();
     const text = formatRootKey(root);
     expect(text).toHaveLength(52);
@@ -54,7 +54,7 @@ describe('root key text', () => {
     expect([...parseRootKey(text.toLowerCase())]).toEqual([...root]); // dictation, lower case
   });
 
-  it('refuses anything that is not a 32-byte key', () => {
+  it('[SYNC-023] refuses anything that is not a 32-byte key', () => {
     expect(() => parseRootKey('')).toThrow();
     expect(() => parseRootKey(base32Encode(new Uint8Array(8)))).toThrow();
     expect(() => parseRootKey('nonsense!')).toThrow();
@@ -62,7 +62,7 @@ describe('root key text', () => {
 });
 
 describe('base32', () => {
-  it('round-trips arbitrary bytes and tolerates spaces, dashes and lower case', () => {
+  it('[SYNC-018] round-trips arbitrary bytes and tolerates spaces, dashes and lower case', () => {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     const text = base32Encode(bytes);
     expect(text).toHaveLength(52);

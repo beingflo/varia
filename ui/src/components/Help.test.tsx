@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe('help and settings overlay', () => {
-  it('opens on help and lists the app shortcuts from the binding table', () => {
+  it('[CLNT-013] opens on help and lists the app shortcuts from the binding table', () => {
     open(fakeEngine());
 
     expect(screen.getByRole('tab', { name: 'help' }).getAttribute('aria-selected')).toBe('true');
@@ -57,7 +57,7 @@ describe('help and settings overlay', () => {
     expect(screen.getByRole('tab', { name: 'import' })).toBeTruthy();
   });
 
-  it('offers appearance second and toggles the rail setting', () => {
+  it('[CLNT-012] offers appearance second and toggles the rail setting', () => {
     open(fakeEngine());
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'help',
@@ -88,14 +88,14 @@ describe('help and settings overlay', () => {
     expect(localStorage.getItem('varia:vim')).toBe('1');
   });
 
-  it('drops the appearance tab on a touch screen', () => {
+  it('[CLNT-012] drops the appearance tab on a touch screen', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     open(fakeEngine());
 
     expect(screen.queryByRole('tab', { name: 'appearance' })).toBeNull();
   });
 
-  it('shows the export and import sections on their tabs', async () => {
+  it('[CLNT-013] shows the export and import sections on their tabs', async () => {
     open(fakeEngine(), 'export');
     expect(await screen.findByRole('button', { name: 'download markdown zip' })).toBeTruthy();
 
@@ -104,7 +104,7 @@ describe('help and settings overlay', () => {
     expect(screen.getByLabelText('import file')).toBeTruthy();
   });
 
-  it('switches to the sync tab, which shows the enrol form without syncing', async () => {
+  it('[SYNC-011 SYNC-001] switches to the sync tab, which shows the enrol form without syncing', async () => {
     const engine = fakeEngine();
     open(engine);
 
@@ -114,13 +114,13 @@ describe('help and settings overlay', () => {
     expect(engine.run).not.toHaveBeenCalled();
   });
 
-  it('starts on the sync tab when that is what opened it', () => {
+  it('[CLNT-013] starts on the sync tab when that is what opened it', () => {
     open(fakeEngine(), 'sync');
     expect(screen.getByRole('tab', { name: 'sync' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByText('help and settings')).toBeNull();
   });
 
-  it('closes on Escape', async () => {
+  it('[CLNT-014] closes on Escape', async () => {
     const onClose = vi.fn();
     renderWithRepo(
       () => (

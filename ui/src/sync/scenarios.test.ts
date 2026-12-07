@@ -47,7 +47,7 @@ describe('browsers, imports and account states', () => {
     vi.unstubAllGlobals();
   });
 
-  it('an import that lands while a push is in flight still reaches the account', async () => {
+  it('[SYNC-056] an import that lands while a push is in flight still reaches the account', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const repo = testRepo('a');
@@ -76,7 +76,7 @@ describe('browsers, imports and account states', () => {
     ]);
   });
 
-  it('a pulled library plus a fresh import moves to a new account with its history whole', async () => {
+  it('[SYNC-051] a pulled library plus a fresh import moves to a new account with its history whole', async () => {
     const server = auditServer();
     const x = await freshAccount('t-x');
     const a = browser(server, 'a');
@@ -101,7 +101,7 @@ describe('browsers, imports and account states', () => {
     expect(await c.repo.countNotes()).toBe(2);
   });
 
-  it('two browsers importing the same file end up with both copies and no interference', async () => {
+  it('[SYNC-054] two browsers importing the same file end up with both copies and no interference', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -125,7 +125,7 @@ describe('browsers, imports and account states', () => {
     expect(await fresh.repo.countNotes()).toBe(4);
   });
 
-  it('an import on one browser arrives on another with its original chronology', async () => {
+  it('[SYNC-056] an import on one browser arrives on another with its original chronology', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -145,7 +145,7 @@ describe('browsers, imports and account states', () => {
     expect((await b.repo.listNotes({ sort: 'created' }))[1].created).toBe(Date.parse('2019-05-01T00:00:00Z'));
   });
 
-  it('a purged device gets its whole history back from the account, versions included', async () => {
+  it('[SYNC-051] a purged device gets its whole history back from the account, versions included', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -172,7 +172,7 @@ describe('browsers, imports and account states', () => {
     expect(await a.repo.deviceId()).toBe(device); // the same installation, refilled
   });
 
-  it('imports made after unlink still reach the account created afterwards', async () => {
+  it('[SYNC-051] imports made after unlink still reach the account created afterwards', async () => {
     const server = auditServer();
     const x = await freshAccount('t-x');
     const a = browser(server, 'a');
@@ -194,7 +194,7 @@ describe('browsers, imports and account states', () => {
     expect((await fresh.repo.listNotes()).map((n) => n.title)).toContain('imported while unlinked');
   });
 
-  it('three browsers with their own histories converge on one account', async () => {
+  it('[SYNC-056] three browsers with their own histories converge on one account', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -216,7 +216,7 @@ describe('browsers, imports and account states', () => {
     expect((await a.repo.getNote(bNote))?.body).toBe('B typed this');
   });
 
-  it('re-joining the same account after unlink re-pushes the log without doubling it', async () => {
+  it('[SYNC-056] re-joining the same account after unlink re-pushes the log without doubling it', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -243,7 +243,7 @@ describe('browsers, imports and account states', () => {
     expect(await fresh.repo.versions(note)).toHaveLength(3);
   });
 
-  it('a browser that only has the token gets the history, item texts and dates back', async () => {
+  it('[SYNC-051] a browser that only has the token gets the history, item texts and dates back', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -267,7 +267,7 @@ describe('browsers, imports and account states', () => {
     expect(await b.repo.syncCursor(await accountTag(account.token))).toBe(server.logOf(account.token).stored.length);
   });
 
-  it('re-pull the log while imports are pending pushes them and duplicates nothing', async () => {
+  it('[SYNC-050] re-pull the log while imports are pending pushes them and duplicates nothing', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -288,7 +288,7 @@ describe('browsers, imports and account states', () => {
     expect(await fresh.repo.countNotes()).toBe(2);
   });
 
-  it('a second tab that never saw the signup picks the new account up and syncs its imports', async () => {
+  it('[SYNC-053] a second tab that never saw the signup picks the new account up and syncs its imports', async () => {
     const server = auditServer();
     const repo = testRepo('shared');
     const store = memoryStore();

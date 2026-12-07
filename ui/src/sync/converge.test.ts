@@ -52,7 +52,7 @@ const settle = async (repo: ReturnType<typeof testRepo>, key: Awaited<ReturnType
 };
 
 describe('convergence', () => {
-  it('a branch made offline reaches the other device with its parent', async () => {
+  it('[SYNC-049] a branch made offline reaches the other device with its parent', async () => {
     const { key, a, b } = await pair();
     const server = fakeServer();
     const id = await a.createNote('note');
@@ -87,7 +87,7 @@ describe('convergence', () => {
     expect(await b.versions(id)).toHaveLength((await a.versions(id)).length);
   });
 
-  it('a device that pushes nothing still gets every op of a large backlog', async () => {
+  it('[SYNC-028] a device that pushes nothing still gets every op of a large backlog', async () => {
     const { key, a, b } = await pair();
     const server = fakeServer(3);
     const id = await a.createNote('note');
@@ -101,7 +101,7 @@ describe('convergence', () => {
     expect(await shape(b, id)).toEqual(await shape(a, id));
   });
 
-  it('re-pulling the log fills a version a stale cursor skipped', async () => {
+  it('[SYNC-050] re-pulling the log fills a version a stale cursor skipped', async () => {
     const { key, a, b } = await pair();
     const server = fakeServer(1); // one op per page, so a cursor can be moved past an unread op
     const id = await a.createNote('note');
@@ -125,7 +125,7 @@ describe('convergence', () => {
     expect(await shape(b, id)).toEqual(await shape(a, id));
   });
 
-  it('an empty database with the token and key pulls the whole log again', async () => {
+  it('[SYNC-004] an empty database with the token and key pulls the whole log again', async () => {
     const { key, a } = await pair();
     const server = fakeServer();
     const id = await a.createNote('note');
@@ -142,7 +142,7 @@ describe('convergence', () => {
     expect((await evicted.getNote(id))?.body).toBe('line 2');
   });
 
-  it('both devices write, then both sync: each keeps the other branch', async () => {
+  it('[SYNC-057] both devices write, then both sync: each keeps the other branch', async () => {
     const { key, a, b } = await pair();
     const server = fakeServer();
     const id = await a.createNote('note');
@@ -168,7 +168,7 @@ describe('convergence', () => {
 
   // `ordering` is a fractional number, so two appends made offline from the same list get the
   // same one: the id breaks the tie, so the order is a function of the log, not of arrival.
-  it('two devices that both appended offline show the same item order', async () => {
+  it('[SYNC-055] two devices that both appended offline show the same item order', async () => {
     const { key, a, b } = await pair();
     const server = fakeServer();
     const id = await a.createNote('todo', 'work');
@@ -188,7 +188,7 @@ describe('convergence', () => {
     expect(await texts(b, id)).toEqual(await texts(a, id));
   });
 
-  it('a device that pulls afterwards sees one order, whoever pushed first', async () => {
+  it('[SYNC-055] a device that pulls afterwards sees one order, whoever pushed first', async () => {
     const orders: string[][] = [];
     for (const first of ['a', 'b'] as const) {
       const { key, a, b } = await pair();

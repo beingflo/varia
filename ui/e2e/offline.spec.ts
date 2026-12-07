@@ -39,7 +39,7 @@ async function openSearch(page: Page) {
   await expect(page.getByLabel('search notes')).toBeVisible();
 }
 
-test('existing notes are searchable offline after a reload', async ({ page, context }) => {
+test('[PWA-001] existing notes are searchable offline after a reload', async ({ page, context }) => {
   await page.goto('/');
   await ready(page);
   await writeNote(page, 'offline alpha');
@@ -52,7 +52,7 @@ test('existing notes are searchable offline after a reload', async ({ page, cont
   await expect(notes(page).getByText('offline alpha')).toBeVisible();
 });
 
-test('a note opens from its url offline', async ({ page, context }) => {
+test('[PWA-001] a note opens from its url offline', async ({ page, context }) => {
   await page.goto('/');
   await ready(page);
   await writeNote(page, 'offline url body');
@@ -66,7 +66,7 @@ test('a note opens from its url offline', async ({ page, context }) => {
   await expect.poll(() => bodyText(page), { timeout: 5000 }).toContain('offline url body');
 });
 
-test('a note written offline survives a reload', async ({ page, context }) => {
+test('[PWA-001 CLNT-005] a note written offline survives a reload', async ({ page, context }) => {
   await page.goto('/');
   await ready(page);
   await swReady(page);
@@ -80,7 +80,7 @@ test('a note written offline survives a reload', async ({ page, context }) => {
   await expect(notes(page).getByText('written offline')).toBeVisible();
 });
 
-test('a cold start offline serves the shell and the notes', async ({ page, context }) => {
+test('[PWA-001] a cold start offline serves the shell and the notes', async ({ page, context }) => {
   await page.goto('/');
   await ready(page);
   await writeNote(page, 'cold start note');
@@ -95,13 +95,13 @@ test('a cold start offline serves the shell and the notes', async ({ page, conte
   await cold.close();
 });
 
-test('the boot mark is gone once the app renders', async ({ page }) => {
+test('[SYNC-005] the boot mark is gone once the app renders', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await expect(page.locator('#boot')).toBeHidden();
 });
 
-test('a database that cannot start says so instead of a blank page', async ({ page }) => {
+test('[PWA-003] a database that cannot start says so instead of a blank page', async ({ page }) => {
   await page.route(/\/assets\/worker-.*\.js$/, (route) => route.abort());
   await page.goto('/');
   await expect(page.locator('.boot-error')).toContainText('database unavailable');

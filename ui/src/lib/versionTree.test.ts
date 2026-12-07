@@ -12,7 +12,7 @@ const version = (id: string, parent: string | null, lamport: number, device = 'd
 });
 
 describe('versionTree', () => {
-  it('draws a single-device history as one straight lane, newest first', () => {
+  it('[HIST-001] draws a single-device history as one straight lane, newest first', () => {
     const tree = versionTree([version('c', 'b', 3), version('b', 'a', 2), version('a', null, 1)]);
 
     expect(tree.rows.map((row) => row.id)).toEqual(['c', 'b', 'a']);
@@ -27,7 +27,7 @@ describe('versionTree', () => {
     expect(tree.heads).toBe(1);
   });
 
-  it('opens a second lane at a fork and marks the branch the note is not on as closed', () => {
+  it('[HIST-001] opens a second lane at a fork and marks the branch the note is not on as closed', () => {
     // Two devices wrote from 'a'; 'b' wins the lamport race.
     const tree = versionTree([
       version('c', 'a', 5, 'dev-b'),
@@ -50,21 +50,21 @@ describe('versionTree', () => {
     expect(tree.lanes).toBe(2);
   });
 
-  it('reuses a freed lane instead of growing the graph', () => {
+  it('[HIST-001] reuses a freed lane instead of growing the graph', () => {
     // A restore-then-edit branch that already ended: 'd' continues from the head 'c'.
     const tree = versionTree([version('d', 'c', 6), version('c', 'b', 5), version('b', 'a', 2), version('a', null, 1)]);
     expect(tree.lanes).toBe(1);
     expect(tree.rows.map((row) => row.lane)).toEqual([0, 0, 0, 0]);
   });
 
-  it('keeps versions whose parent never arrived, rather than dropping them', () => {
+  it('[HIST-001] keeps versions whose parent never arrived, rather than dropping them', () => {
     const tree = versionTree([version('orphan', 'missing', 9)]);
     expect(tree.rows.map((row) => row.id)).toEqual(['orphan']);
     expect(tree.edges).toEqual([]);
     expect(tree.rows[0].live).toBe(true); // a lone head is the current one
   });
 
-  it('lays out a long history without going quadratic', () => {
+  it('[HIST-001] lays out a long history without going quadratic', () => {
     const N = 5000;
     const versions: VersionMeta[] = [];
     for (let i = 0; i < N; i++) versions.push(version(`v${i}`, i === 0 ? null : `v${i - 1}`, i + 1));

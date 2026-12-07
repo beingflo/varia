@@ -19,7 +19,7 @@ describe('guarantees', () => {
     vi.unstubAllGlobals();
   });
 
-  it('a push whose response is lost is retried harmlessly: no loss, no duplicates', async () => {
+  it('[SYNC-017] a push whose response is lost is retried harmlessly: no loss, no duplicates', async () => {
     const server = auditServer();
     const { key } = await freshAccount('t');
     const repoA = testRepo('a');
@@ -52,7 +52,7 @@ describe('guarantees', () => {
     expect(await repoB.versions(id)).toHaveLength(2);
   });
 
-  it('switching accounts: the old cursor never leaks, and the old log follows as history', async () => {
+  it('[SYNC-047] switching accounts: the old cursor never leaks, and the old log follows as history', async () => {
     const server = auditServer();
     const x = await freshAccount('t-x');
     const y = await freshAccount('t-y');
@@ -94,7 +94,7 @@ describe('guarantees', () => {
     expect(yLog.filter((op) => op.note_id === idB).length).toBe(2);
   });
 
-  it('a server that lost the account log gets the whole history pushed back', async () => {
+  it('[SYNC-048] a server that lost the account log gets the whole history pushed back', async () => {
     // The device is the only copy after a recreated volume: the cursor is ahead of the head, so
     // the device rewinds and re-pushes instead of sitting on a log nobody else can see.
     const account = await freshAccount('t');
@@ -116,7 +116,7 @@ describe('guarantees', () => {
     expect((await repoB.getNote(id))?.body).toBe('the device holds the only copy now');
   });
 
-  it('a wrong key is rejected at enrolment, before anything is pushed', async () => {
+  it('[SYNC-052 SYNC-008] a wrong key is rejected at enrolment, before anything is pushed', async () => {
     const server = auditServer();
     const x = await freshAccount('t-x');
     const repoA = testRepo('a');
@@ -145,7 +145,7 @@ describe('guarantees', () => {
     expect(await repoC.getNote(idX)).toBeDefined();
   });
 
-  it('a backward clock step does not reorder the outbox: parents always push before children', async () => {
+  it('[SYNC-040] a backward clock step does not reorder the outbox: parents always push before children', async () => {
     const server = auditServer();
     const { key } = await freshAccount('t');
     const repoA = testRepo('a');
@@ -165,7 +165,7 @@ describe('guarantees', () => {
     expect((await repoB.getNote(id))?.body).toBe('written after the step');
   });
 
-  it('a bad remote op is quarantined until a repair applies it', async () => {
+  it('[SYNC-041] a bad remote op is quarantined until a repair applies it', async () => {
     const server = auditServer();
     const { key } = await freshAccount('t');
     const repoA = testRepo('a');
@@ -196,7 +196,7 @@ describe('guarantees', () => {
     expect(await repoB.exportOps()).toHaveLength(2);
   });
 
-  it('a client upgrade heals a skipped kind by itself: no re-pull button needed', async () => {
+  it('[DATA-006] a client upgrade heals a skipped kind by itself: no re-pull button needed', async () => {
     const server = auditServer();
     const x = await freshAccount('t');
     const repoA = testRepo('a');
@@ -225,7 +225,7 @@ describe('guarantees', () => {
     expect(server.calls.at(-1)).toMatchObject({ cursor: 2 });
   });
 
-  it('a full account accepts a prefix and still pulls: devices are never split off', async () => {
+  it('[SYNC-030] a full account accepts a prefix and still pulls: devices are never split off', async () => {
     const server = auditServer();
     const { key } = await freshAccount('t');
     const repoA = testRepo('a');
@@ -262,7 +262,7 @@ describe('guarantees', () => {
     expect((await repoB.getNote(id3))?.body).toBe("B's new note"); // never lost locally
   });
 
-  it('a legacy oversized op never travels but never blocks the outbox behind it', async () => {
+  it('[SYNC-042] a legacy oversized op never travels but never blocks the outbox behind it', async () => {
     const server = auditServer();
     const { key } = await freshAccount('t');
     const { repo, db } = testRepoWithDb('a');
@@ -296,7 +296,7 @@ describe('guarantees', () => {
     expect(again.pushed).toBe(0);
   });
 
-  it('repair during an in-flight sync waits for it, and the re-pull still starts from zero', async () => {
+  it('[SYNC-053] repair during an in-flight sync waits for it, and the re-pull still starts from zero', async () => {
     const server = auditServer();
     const x = await freshAccount('t');
     const repoA = testRepo('a');
@@ -327,7 +327,7 @@ describe('guarantees', () => {
     expect(await repoB.syncCursor(await accountTag(x.token))).toBe(2);
   });
 
-  it('unlink + re-enrol during an in-flight sync: the pending history reaches the NEW account', async () => {
+  it('[SYNC-051] unlink + re-enrol during an in-flight sync: the pending history reaches the NEW account', async () => {
     const server = auditServer();
     const x = await freshAccount('t-x');
     const y = await freshAccount('t-y');
@@ -355,7 +355,7 @@ describe('guarantees', () => {
     expect((await repoB.getNote(id))?.body).toBe('written before unlinking');
   });
 
-  it('a second tab re-reads the keystore: after a switch it syncs the new account, not the old', async () => {
+  it('[SYNC-053 SYNC-010] a second tab re-reads the keystore: after a switch it syncs the new account, not the old', async () => {
     const server = auditServer();
     const x = await freshAccount('t-x');
     const y = await freshAccount('t-y');
@@ -384,7 +384,7 @@ describe('guarantees', () => {
     expect(await repo.syncCursor(await accountTag(y.token))).toBe(2);
   });
 
-  it('a large offline backlog drains completely from one trigger, by chaining rounds', async () => {
+  it('[SYNC-044] a large offline backlog drains completely from one trigger, by chaining rounds', async () => {
     const server = auditServer();
     const x = await freshAccount('t');
     const repo = testRepo('a');
@@ -398,7 +398,7 @@ describe('guarantees', () => {
     expect(server.logOf(x.token).stored.length).toBe(1201); // 1200 snapshots plus the meta op
   });
 
-  it('a library that came down from the old account goes up to the new one whole', async () => {
+  it('[SYNC-051] a library that came down from the old account goes up to the new one whole', async () => {
     // Everything on this device arrived via pull, so its own log is empty and the outbox has
     // nothing to send. The account switch still has to upload what the device holds — notes,
     // bodies and items — or the new account stays empty and every new device sees nothing.
@@ -445,7 +445,7 @@ describe('guarantees', () => {
     expect(await repoC.versions(note)).toHaveLength(3);
   });
 
-  it('the meta of a pulled note travels before the ops this device added to it', async () => {
+  it('[SYNC-040] the meta of a pulled note travels before the ops this device added to it', async () => {
     // This device's own op for a note it pulled has no meta to precede it. Pushed in insert order,
     // a fresh device meets the child first and can never apply it: the meta must travel first.
     const server = auditServer();
@@ -482,7 +482,7 @@ describe('guarantees', () => {
     expect((await repoC.items(list)).map((item) => withoutTagLine(item.body)).sort()).toEqual(['buy oat milk', 'call mum']);
   });
 
-  it('switching accounts carries edits of pulled notes: the new account materialises them whole', async () => {
+  it('[SYNC-051] switching accounts carries edits of pulled notes: the new account materialises them whole', async () => {
     const server = auditServer();
     const x = await freshAccount('t-x');
     const y = await freshAccount('t-y');
@@ -513,7 +513,7 @@ describe('guarantees', () => {
     expect(again.pulled).toBe(0); // and it stays healthy on the next round
   });
 
-  it('signup after a lost keystore pushes the whole local history to the new account', async () => {
+  it('[SYNC-051] signup after a lost keystore pushes the whole local history to the new account', async () => {
     const server = auditServer();
     const x = await freshAccount('t-x');
     const repo = testRepo('b');
@@ -545,7 +545,7 @@ describe('guarantees', () => {
     expect((await repoC.getNote(id))?.body).toContain('the only server copy');
   });
 
-  it('enrols with a token a phone mangled, and says which 401 it was when the server refuses', async () => {
+  it('[SYNC-018] enrols with a token a phone mangled, and says which 401 it was when the server refuses', async () => {
     // A realistic token: 64 lowercase hex characters.
     const account = await freshAccount('3f'.repeat(32));
     const seen: string[] = [];

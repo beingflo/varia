@@ -13,7 +13,7 @@ async function seed() {
 }
 
 describe('Debug overlay', () => {
-  it('lists tables with counts and shows the op log', async () => {
+  it('[DBG-001] lists tables with counts and shows the op log', async () => {
     const repo = await seed();
     render(() => <Debug repo={repo} onClose={() => {}} />);
 
@@ -25,7 +25,7 @@ describe('Debug overlay', () => {
     expect(document.querySelector('.toolbar')?.textContent).toContain('of 3');
   });
 
-  it('switches tables and pages through rows', async () => {
+  it('[DBG-001] switches tables and pages through rows', async () => {
     const repo = await seed();
     render(() => <Debug repo={repo} onClose={() => {}} />);
 
@@ -36,7 +36,7 @@ describe('Debug overlay', () => {
     await waitFor(() => expect(screen.getByText('created_lamport')).toBeTruthy());
   });
 
-  it('probes the search index: how much is indexed, the plan, and the time', async () => {
+  it('[DBG-001] probes the search index: how much is indexed, the plan, and the time', async () => {
     const repo = await seed();
     render(() => <Debug repo={repo} onClose={() => {}} />);
 
@@ -51,7 +51,7 @@ describe('Debug overlay', () => {
     expect(document.querySelector('.probe')?.textContent).toContain('1 hits');
   });
 
-  it('shows the whole row as json when clicked', async () => {
+  it('[DBG-001] shows the whole row as json when clicked', async () => {
     const repo = await seed();
     render(() => <Debug repo={repo} onClose={() => {}} />);
 
@@ -62,7 +62,7 @@ describe('Debug overlay', () => {
     await waitFor(() => expect(document.querySelector('pre')?.textContent ?? '').toContain('"parent_id"'));
   });
 
-  it('closes on escape', async () => {
+  it('[DBG-001] closes on escape', async () => {
     const repo = await seed();
     const onClose = vi.fn();
     render(() => <Debug repo={repo} onClose={onClose} />);
@@ -71,7 +71,7 @@ describe('Debug overlay', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('shows a query error instead of silently rendering nothing', async () => {
+  it('[DBG-002] shows a query error instead of silently rendering nothing', async () => {
     const repo = await seed();
     const broken = { ...repo, debugRows: async () => Promise.reject(new Error('nope')) };
     render(() => <Debug repo={broken} onClose={() => {}} />);

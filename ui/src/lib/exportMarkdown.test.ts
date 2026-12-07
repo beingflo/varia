@@ -37,13 +37,13 @@ const item = (over: Partial<Item>): Item => ({
 });
 
 describe('markdown export', () => {
-  it('writes a note body verbatim', () => {
+  it('[EXP-001] writes a note body verbatim', () => {
     const files = markdownFiles([note({ title: 'Lab notes', body: '# Lab notes\n\ncoalesce the retries' })]);
     expect(files[0].path).toBe('lab-notes.md');
     expect(files[0].text).toBe('# Lab notes\n\ncoalesce the retries\n');
   });
 
-  it('renders items as a GFM checklist after the body', () => {
+  it('[EXP-001] renders items as a GFM checklist after the body', () => {
     const files = markdownFiles([
       note({
         title: 'Work',
@@ -55,7 +55,7 @@ describe('markdown export', () => {
     expect(files[0].text).toBe('Work\n\n- [ ] buy milk\n- [x] call the bank\n  quote the number\n');
   });
 
-  it('falls back to untitled and de-dupes case-insensitively', () => {
+  it('[EXP-001] falls back to untitled and de-dupes case-insensitively', () => {
     const files = markdownFiles([
       note({ id: 'a', title: 'Note' }),
       note({ id: 'b', title: 'note' }),
@@ -64,7 +64,7 @@ describe('markdown export', () => {
     expect(files.map((file) => file.path)).toEqual(['note.md', 'note-2.md', 'untitled.md']);
   });
 
-  it('strips characters a filename cannot hold, and hides the tag line', () => {
+  it('[EXP-001] strips characters a filename cannot hold, and hides the tag line', () => {
     expect(slug('a/b:c "d"')).toBe('abc-d');
     expect(checklistItem(item({ body: 'buy milk\n\n#work' }))).toEqual(['- [ ] buy milk']);
   });

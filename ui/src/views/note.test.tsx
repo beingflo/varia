@@ -10,7 +10,7 @@ import NoteView from './NoteView';
 vi.mock('../editor/Editor', async () => ({ default: (await import('../editor/TextareaDouble')).default }));
 
 describe('Note view', () => {
-  it('does not create a note for an empty draft', async () => {
+  it('[EDIT-007] does not create a note for an empty draft', async () => {
     const repo = testRepo();
     renderWithRepo(() => <NoteView />, repo);
 
@@ -20,7 +20,7 @@ describe('Note view', () => {
     expect(await repo.listNotes()).toHaveLength(0);
   });
 
-  it('creates the draft on save, only once', async () => {
+  it('[EDIT-007] creates the draft on save, only once', async () => {
     const repo = testRepo();
     const created = vi.fn();
     renderWithRepo(() => <NoteView onCreated={created} />, repo);
@@ -38,7 +38,7 @@ describe('Note view', () => {
     expect(await repo.versions(note.id)).toHaveLength(1);
   });
 
-  it('does not write an empty version when saving before the note has loaded', async () => {
+  it('[EDIT-018] does not write an empty version when saving before the note has loaded', async () => {
     const repo = testRepo();
     const id = await repo.createNote('content');
     const slow = {
@@ -55,7 +55,7 @@ describe('Note view', () => {
     expect(await repo.versions(id)).toHaveLength(1);
   });
 
-  it('saves on blur, not while typing', async () => {
+  it('[EDIT-016] saves on blur, not while typing', async () => {
     const repo = testRepo();
     const id = await repo.createNote('start');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -69,7 +69,7 @@ describe('Note view', () => {
     await waitFor(async () => expect(await repo.versions(id)).toHaveLength(2));
   });
 
-  it('takes a pulled version instead of re-committing the text on screen', async () => {
+  it('[EDIT-015] takes a pulled version instead of re-committing the text on screen', async () => {
     const repo = testRepo();
     const id = await repo.createNote('local');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -87,7 +87,7 @@ describe('Note view', () => {
     expect(await repo.versions(id)).toHaveLength(2);
   });
 
-  it('keeps local text when it was edited and a version arrives', async () => {
+  it('[EDIT-015] keeps local text when it was edited and a version arrives', async () => {
     const repo = testRepo();
     const id = await repo.createNote('local');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -107,7 +107,7 @@ describe('Note view', () => {
     expect(await repo.heads(id)).toHaveLength(2);
   });
 
-  it('writes one version for two flushes of the same text', async () => {
+  it('[EDIT-018] writes one version for two flushes of the same text', async () => {
     const repo = testRepo();
     const id = await repo.createNote('start');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -123,7 +123,7 @@ describe('Note view', () => {
     expect((await repo.getNote(id))!.body).toBe('typed once');
   });
 
-  it('writes no new version when nothing changed', async () => {
+  it('[EDIT-018] writes no new version when nothing changed', async () => {
     const repo = testRepo();
     const id = await repo.createNote('same');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -136,7 +136,7 @@ describe('Note view', () => {
     expect(await repo.versions(id)).toHaveLength(1);
   });
 
-  it('shows the selected version read-only and writes nothing', async () => {
+  it('[HIST-001] shows the selected version read-only and writes nothing', async () => {
     const repo = testRepo();
     const id = await repo.createNote('zero');
     await repo.saveBody(id, 'first');
@@ -159,7 +159,7 @@ describe('Note view', () => {
     expect((await repo.getNote(id))!.body).toBe('second');
   });
 
-  it('loads one body per selected version, not the whole history', async () => {
+  it('[HIST-003] loads one body per selected version, not the whole history', async () => {
     const repo = testRepo();
     const id = await repo.createNote('zero');
     for (let n = 1; n <= 30; n += 1) await repo.saveBody(id, `version ${n}`);
@@ -185,7 +185,7 @@ describe('Note view', () => {
     expect(seen).toHaveLength(2);
   });
 
-  it('opens a long history without fetching the timeline of bodies', async () => {
+  it('[HIST-003] opens a long history without fetching the timeline of bodies', async () => {
     const repo = testRepo();
     const id = await repo.createNote('zero');
     const N = 200;
@@ -209,7 +209,7 @@ describe('item section', () => {
     return { repo, id };
   };
 
-  it('asks for a first line on a blank note and writes nothing', async () => {
+  it('[ITEM-008] asks for a first line on a blank note and writes nothing', async () => {
     const repo = testRepo();
     renderWithRepo(() => <NoteView />, repo);
     runCommand('add-item');
@@ -218,7 +218,7 @@ describe('item section', () => {
     expect(await repo.listNotes()).toHaveLength(0);
   });
 
-  it('opens a note with items focused on the add row', async () => {
+  it('[ITEM-011] opens a note with items focused on the add row', async () => {
     const { repo, id } = await withItems();
     await repo.addItem(id, 'milk');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -227,7 +227,7 @@ describe('item section', () => {
     await waitFor(() => expect(document.activeElement).toBe(add));
   });
 
-  it('focuses the add row when the empty space under the list is clicked', async () => {
+  it('[ITEM-012] focuses the add row when the empty space under the list is clicked', async () => {
     const { repo, id } = await withItems();
     await repo.addItem(id, 'milk');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -242,7 +242,7 @@ describe('item section', () => {
     expect(document.activeElement).toBe(add);
   });
 
-  it('leaves the caret in the editor when a note has no items', async () => {
+  it('[ITEM-013] leaves the caret in the editor when a note has no items', async () => {
     const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
 
@@ -256,7 +256,7 @@ describe('item section', () => {
     expect(document.activeElement).toBe(editor);
   });
 
-  it('opens a note without items in the editor', async () => {
+  it('[ITEM-011] opens a note without items in the editor', async () => {
     const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
 
@@ -264,7 +264,7 @@ describe('item section', () => {
     await waitFor(() => expect(document.activeElement).toBe(editor));
   });
 
-  it('reports whether the open note has items', async () => {
+  it('[ITEM-014] reports whether the open note has items', async () => {
     const repo = testRepo();
     const empty = await repo.createNote('Work');
     const list = await repo.createNote('List');
@@ -280,7 +280,7 @@ describe('item section', () => {
     await waitFor(() => expect(some).toHaveBeenLastCalledWith(true));
   });
 
-  it('adds an item on Enter and gives a fresh empty row', async () => {
+  it('[ITEM-010] adds an item on Enter and gives a fresh empty row', async () => {
     const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
     runCommand('add-item');
@@ -293,7 +293,7 @@ describe('item section', () => {
     expect(document.activeElement).toBe(add); // the caret stays for the next item
   });
 
-  it('⌘S in the add row is its Enter', async () => {
+  it('[ITEM-004] ⌘S in the add row is its Enter', async () => {
     const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
     runCommand('add-item');
@@ -305,7 +305,7 @@ describe('item section', () => {
     expect(document.activeElement).toBe(add);
   });
 
-  it('Enter on a row commits it and moves the caret to the add row', async () => {
+  it('[ITEM-004] Enter on a row commits it and moves the caret to the add row', async () => {
     const { repo, id } = await withItems();
     await repo.addItem(id, 'milk');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -319,7 +319,7 @@ describe('item section', () => {
     await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));
   });
 
-  it('keeps the edited text on the row while the write is in flight', async () => {
+  it('[ITEM-018] keeps the edited text on the row while the write is in flight', async () => {
     const { repo, id } = await withItems();
     await repo.addItem(id, 'milk');
     // A slow write makes the gap between blur and the row's local patch observable.
@@ -342,7 +342,7 @@ describe('item section', () => {
     expect(row).toHaveProperty('value', 'milk 2');
   });
 
-  it('⌘S on a row is its Enter: commits it and moves to the add row', async () => {
+  it('[ITEM-004] ⌘S on a row is its Enter: commits it and moves to the add row', async () => {
     const { repo, id } = await withItems();
     await repo.addItem(id, 'milk');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -356,7 +356,7 @@ describe('item section', () => {
     await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk 2']));
   });
 
-  it('the rail save commits the focused row and hands off to the add row on a touch screen', async () => {
+  it('[TOUCH-003] the rail save commits the focused row and hands off to the add row on a touch screen', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     try {
       const { repo, id } = await withItems();
@@ -376,7 +376,7 @@ describe('item section', () => {
     }
   });
 
-  it('the rail save writes a typed add row even after it lost focus', async () => {
+  it('[TOUCH-003] the rail save writes a typed add row even after it lost focus', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     try {
       const { repo, id } = await withItems();
@@ -395,7 +395,7 @@ describe('item section', () => {
     }
   });
 
-  it('writes nothing for an empty add row', async () => {
+  it('[ITEM-010] writes nothing for an empty add row', async () => {
     const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
     runCommand('add-item');
@@ -406,7 +406,7 @@ describe('item section', () => {
     expect(await repo.items(id, true)).toHaveLength(0);
   });
 
-  it('shows the row in the same tick the add field clears', async () => {
+  it('[ITEM-019] shows the row in the same tick the add field clears', async () => {
     const { repo, id } = await withItems();
     renderWithRepo(() => <NoteView id={id} />, repo);
     runCommand('add-item');
@@ -420,7 +420,7 @@ describe('item section', () => {
     await waitFor(async () => expect((await repo.items(id)).map((i) => i.body)).toEqual(['milk']));
   });
 
-  it('checks an item off and back on, one version each', async () => {
+  it('[ITEM-003] checks an item off and back on, one version each', async () => {
     const { repo, id } = await withItems();
     const item = await repo.addItem(id, 'milk');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -435,7 +435,7 @@ describe('item section', () => {
     expect((await repo.getNote(item))!.body).toBe('milk');
   });
 
-  it('deletes a row into the tombstone tag', async () => {
+  it('[ITEM-016] deletes a row into the tombstone tag', async () => {
     const { repo, id } = await withItems();
     const item = await repo.addItem(id, 'milk');
     renderWithRepo(() => <NoteView id={id} />, repo);
@@ -446,7 +446,7 @@ describe('item section', () => {
     expect(await repo.items(id, true)).toHaveLength(0);
   });
 
-  it('shows a multi-line item as its first line with a marker', async () => {
+  it('[ITEM-005] shows a multi-line item as its first line with a marker', async () => {
     const { repo, id } = await withItems();
     const item = await repo.addItem(id, 'first line');
     await repo.saveBody(item, 'first line\nsecond line');
@@ -456,7 +456,7 @@ describe('item section', () => {
     expect(screen.getByText('…')).toBeTruthy();
   });
 
-  it('shows a child\'s items inline and marks the ones with children of their own', async () => {
+  it('[ITEM-006] shows a child\'s items inline and marks the ones with children of their own', async () => {
     const { repo, id } = await withItems();
     const child = await repo.addItem(id, 'fruit');
     const grand = await repo.addItem(child, 'apple');
@@ -470,7 +470,7 @@ describe('item section', () => {
     expect(screen.getByText('▸')).toBeTruthy();
   });
 
-  it('walks nested rows with the arrow keys', async () => {
+  it('[ITEM-004] walks nested rows with the arrow keys', async () => {
     const { repo, id } = await withItems();
     const child = await repo.addItem(id, 'fruit');
     await repo.addItem(child, 'apple');
@@ -488,7 +488,7 @@ describe('item section', () => {
     expect(document.activeElement).toBe(fruit);
   });
 
-  it('edits and checks a nested row in place', async () => {
+  it('[ITEM-005] edits and checks a nested row in place', async () => {
     const { repo, id } = await withItems();
     const child = await repo.addItem(id, 'fruit');
     const grand = await repo.addItem(child, 'apple');
@@ -505,7 +505,7 @@ describe('item section', () => {
     await waitFor(async () => expect((await repo.getNote(grand))!.done).toBe(1));
   });
 
-  it('hides and restores a done parent\'s nested rows with the done toggle', async () => {
+  it('[ITEM-002] hides and restores a done parent\'s nested rows with the done toggle', async () => {
     const { repo, id } = await withItems();
     const child = await repo.addItem(id, 'fruit');
     await repo.addItem(child, 'apple');
@@ -520,7 +520,7 @@ describe('item section', () => {
     await waitFor(() => expect(screen.getByDisplayValue('apple')).toBeTruthy());
   });
 
-  it('unselects every done item from the done view', async () => {
+  it('[ITEM-015] unselects every done item from the done view', async () => {
     const { repo, id } = await withItems();
     const milk = await repo.addItem(id, 'milk');
     const eggs = await repo.addItem(id, 'eggs');
@@ -539,7 +539,7 @@ describe('item section', () => {
     });
   });
 
-  it('keeps the container path below the items of a note that has both', async () => {
+  it('[ITEM-022] keeps the container path below the items of a note that has both', async () => {
     const { repo, id } = await withItems();
     const child = await repo.addItem(id, 'fruit');
     await repo.addItem(child, 'apple');
@@ -554,7 +554,7 @@ describe('item section', () => {
     expect(path.closest('.page-footer')?.parentElement?.classList.contains('page')).toBe(true);
   });
 
-  it('shows the creation stamp on a selected note only', async () => {
+  it('[ITEM-021] shows the creation stamp on a selected note only', async () => {
     const repo = testRepo();
     const id = await repo.createNote('Work');
     const view = renderWithRepo(() => <NoteView id={id} />, repo);
@@ -575,7 +575,7 @@ describe('item section', () => {
     expect(document.querySelector('.note-dates')).toBeNull();
   });
 
-  it('walks across item rows with the arrow keys and back to the editor', async () => {
+  it('[ITEM-004] walks across item rows with the arrow keys and back to the editor', async () => {
     const { repo, id } = await withItems();
     await repo.addItem(id, 'one');
     await repo.addItem(id, 'two');
@@ -600,7 +600,7 @@ describe('item section', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('note body'));
   });
 
-  it('opens an item as a full note with ⌘↵', async () => {
+  it('[ITEM-016] opens an item as a full note with ⌘↵', async () => {
     const { repo, id } = await withItems();
     const item = await repo.addItem(id, 'milk');
     const onOpen = vi.fn();

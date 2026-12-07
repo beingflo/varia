@@ -4,7 +4,7 @@ import { onCommand } from '../lib/commands';
 import Rail from './Rail';
 
 describe('Mobile bar', () => {
-  it('runs the command a button stands for', () => {
+  it('[TOUCH-002] runs the command a button stands for', () => {
     const list = vi.fn();
     const off = onCommand('list', list);
     render(() => <Rail kind="note" />);
@@ -15,7 +15,7 @@ describe('Mobile bar', () => {
     off();
   });
 
-  it('offers add item on an ordinary note', () => {
+  it('[TOUCH-002] offers add item on an ordinary note', () => {
     const add = vi.fn();
     const off = onCommand('add-item', add);
     render(() => <Rail kind="note" />);
@@ -26,13 +26,13 @@ describe('Mobile bar', () => {
     off();
   });
 
-  it('offers the done toggle only when the note has items', () => {
+  it('[TOUCH-002] offers the done toggle only when the note has items', () => {
     render(() => <Rail kind="note" />);
 
     expect(screen.queryByLabelText('toggle all items')).toBeNull();
   });
 
-  it('runs the done toggle when the note has items', () => {
+  it('[TOUCH-002] runs the done toggle when the note has items', () => {
     const toggle = vi.fn();
     const off = onCommand('toggle-done', toggle);
     render(() => <Rail kind="note" hasItems />);
@@ -43,7 +43,7 @@ describe('Mobile bar', () => {
     off();
   });
 
-  it('gives a stream a save button, since ⌘S has no finger', async () => {
+  it('[TOUCH-002] gives a stream a save button, since ⌘S has no finger', async () => {
     const save = vi.fn();
     // A save is the flush broadcast first, then the views that react to it having happened.
     const off = onCommand('save', save);
@@ -55,13 +55,13 @@ describe('Mobile bar', () => {
     off();
   });
 
-  it('carries the off class the appearance setting sets', () => {
+  it('[CLNT-012] carries the off class the appearance setting sets', () => {
     render(() => <Rail kind="note" off />);
 
     expect(screen.getByLabelText('search').closest('nav')?.classList.contains('off')).toBe(true);
   });
 
-  it('replaces delete with an undo button while a delete is pending', () => {
+  it('[TOUCH-004] replaces delete with an undo button while a delete is pending', () => {
     const undo = vi.fn();
     render(() => <Rail kind="note" deleted="note-1" onUndoDelete={undo} />);
 

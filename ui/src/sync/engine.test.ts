@@ -67,7 +67,7 @@ describe('sync engine', () => {
   beforeEach(() => vi.unstubAllGlobals());
   afterEach(() => vi.useRealTimers());
 
-  it('creates an account, shows a code that works, and pushes what is on screen', async () => {
+  it('[SYNC-012] creates an account, shows a code that works, and pushes what is on screen', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ token: 'tok-1' }), { status: 200 })));
     const service = fakeService();
     const repo = testRepo('device-a');
@@ -85,7 +85,7 @@ describe('sync engine', () => {
     expect(service.stored).toHaveLength(2);
   });
 
-  it('does not re-read the keystore when a write triggers a sync', async () => {
+  it('[SYNC-053] does not re-read the keystore when a write triggers a sync', async () => {
     const service = fakeService();
     const { account, token, keyText } = await accountFor();
     const repo = testRepo('device-a');
@@ -105,7 +105,7 @@ describe('sync engine', () => {
     expect(loads).toBe(before);
   });
 
-  it('pushes its whole history on enrolment, even after a lost keystore', async () => {
+  it('[SYNC-051 SYNC-009] pushes its whole history on enrolment, even after a lost keystore', async () => {
     const service = fakeService();
     const { token, keyText } = await accountFor();
     const repo = testRepo('device-a');
@@ -123,7 +123,7 @@ describe('sync engine', () => {
     expect(await repo.unpushed()).toHaveLength(0);
   });
 
-  it('enrols from a code and pulls the whole log into an empty database', async () => {
+  it('[SYNC-004] enrols from a code and pulls the whole log into an empty database', async () => {
     const service = fakeService();
     const { token, keyText, account } = await accountFor();
     const source = testRepo('device-a');
@@ -143,7 +143,7 @@ describe('sync engine', () => {
     expect((await receiver.getNote(id))?.body).toBe('# moved\nacross devices');
   });
 
-  it('keeps sync visibly incomplete while a remote op is quarantined', async () => {
+  it('[SYNC-041] keeps sync visibly incomplete while a remote op is quarantined', async () => {
     const { account } = await accountFor();
     const store = memoryStore();
     store.current = account;
@@ -163,7 +163,7 @@ describe('sync engine', () => {
     expect(await repo.skippedOps()).toBe(1);
   });
 
-  it('reports a failure without losing the outbox', async () => {
+  it('[SYNC-036] reports a failure without losing the outbox', async () => {
     const { token, keyText } = await accountFor();
     const repo = testRepo('device-a');
     await repo.createNote('note');
@@ -182,7 +182,7 @@ describe('sync engine', () => {
     expect(await repo.unpushed()).toHaveLength(1);
   });
 
-  it('coalesces a burst of writes into one push instead of one request per op', async () => {
+  it('[SYNC-035] coalesces a burst of writes into one push instead of one request per op', async () => {
     const service = fakeService();
     const { repo, engine } = await enrolledEngine(service);
     const id = await repo.createNote('note');
@@ -200,7 +200,7 @@ describe('sync engine', () => {
     expect(engine.status().pending).toBe(0);
   });
 
-  it('shows the token later but never the key again', async () => {
+  it('[SYNC-024] shows the token later but never the key again', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ token: 'tok-keep' }), { status: 200 })));
     const store = memoryStore();
     const engine = createEngine({ repo: testRepo('device-a'), store, transport: fakeService().transport });
@@ -218,7 +218,7 @@ describe('sync engine', () => {
     restarted.stop();
   });
 
-  it('unlinks the account and turns the whole log back into an outbox for the next one', async () => {
+  it('[SYNC-039 DATA-018] unlinks the account and turns the whole log back into an outbox for the next one', async () => {
     const service = fakeService();
     const { repo, engine, store } = await enrolledEngine(service);
     const id = await repo.createNote('note');
@@ -245,7 +245,7 @@ describe('sync engine', () => {
     expect(await repo.unpushed()).toHaveLength(0);
   });
 
-  it('starts from a stored account and is off without one', async () => {
+  it('[SYNC-038] starts from a stored account and is off without one', async () => {
     const service = fakeService();
     const store = memoryStore();
     const repo = testRepo('device-a');

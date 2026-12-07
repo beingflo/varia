@@ -22,7 +22,7 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('at thousands of notes', () => {
-  it('counts every note and pages the palette', async () => {
+  it('[SRCH-014] counts every note and pages the palette', async () => {
     expect(await repo.countNotes()).toBe(COUNT);
 
     const first = await repo.searchNotes({ section: 'top', limit: 50 });
@@ -35,13 +35,13 @@ describe('at thousands of notes', () => {
     expect(more.hits[50].title).toBe(`note ${COUNT - 51}`);
   });
 
-  it('still finds the one note among thousands', async () => {
+  it('[TEST-004] still finds the one note among thousands', async () => {
     const hit = await repo.searchNotes({ q: 'zebra' });
     expect(hit.total).toBe(1);
     expect(hit.hits[0].title).toBe('a needle');
   });
 
-  it('pages a tag stream without sorting every note first', async () => {
+  it('[TEST-004] pages a tag stream without sorting every note first', async () => {
     const started = performance.now();
     const page = await repo.listNotes({ tag: 'all', sort: 'created', limit: 26 });
     const elapsed = performance.now() - started;

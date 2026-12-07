@@ -32,7 +32,7 @@ describe('note deltas across sync', () => {
     vi.unstubAllGlobals();
   });
 
-  it('a fresh device rebuilds a chain of deltas exactly', async () => {
+  it('[DATA-013] a fresh device rebuilds a chain of deltas exactly', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -52,7 +52,7 @@ describe('note deltas across sync', () => {
     expect(await b.repo.versions(note)).toHaveLength(17); // create + snapshot + 15 deltas
   });
 
-  it('two devices writing deltas from one parent converge after a full exchange', async () => {
+  it('[SYNC-055] two devices writing deltas from one parent converge after a full exchange', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -79,7 +79,7 @@ describe('note deltas across sync', () => {
     );
   });
 
-  it('a delta and its parent split across pulled pages still apply', async () => {
+  it('[SYNC-041] a delta and its parent split across pulled pages still apply', async () => {
     const server = auditServer({ pageSize: 2 });
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -99,7 +99,7 @@ describe('note deltas across sync', () => {
     expect(await b.repo.versions(note)).toHaveLength(5);
   });
 
-  it('an old client skips deltas and heals when it upgrades', async () => {
+  it('[DATA-006] an old client skips deltas and heals when it upgrades', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');
@@ -121,7 +121,7 @@ describe('note deltas across sync', () => {
     expect((await upgraded.getNote(note))?.body).toBe(latest);
   });
 
-  it('an account export holding deltas restores into a fresh device', async () => {
+  it('[DATA-008] an account export holding deltas restores into a fresh device', async () => {
     const server = auditServer();
     const account = await freshAccount('t');
     const a = browser(server, 'a');

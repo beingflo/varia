@@ -70,13 +70,13 @@ describe('note_delta hash', () => {
     });
   }
 
-  it('always returns 8 lowercase hex characters', () => {
+  it('[DATA-012] always returns 8 lowercase hex characters', () => {
     for (const text of ['', 'a', 'hello', '\u{1F600}', '\uD800', 'x'.repeat(5000)]) {
       expect(deltaHash(text)).toMatch(/^[0-9a-f]{8}$/);
     }
   });
 
-  it('hashes UTF-16 code units, not UTF-8 bytes', () => {
+  it('[DATA-012] hashes UTF-16 code units, not UTF-8 bytes', () => {
     // One code unit, computed independently with BigInt and an unsigned mask.
     const step = (c: number) => Number((BigInt(0x811c9dc5 ^ c) * 16777619n) & 0xffffffffn);
     for (const c of [0x0000, 0x0061, 0x00e9, 0x0100, 0xd83d, 0xde00, 0xffff]) {
@@ -84,7 +84,7 @@ describe('note_delta hash', () => {
     }
   });
 
-  it('distinguishes strings that differ only in surrogates', () => {
+  it('[DATA-012] distinguishes strings that differ only in surrogates', () => {
     expect(new Set(['\uD83D\uDE00', '\uD83D\uDE01', '\uD83D', '\uDE00'].map(deltaHash)).size).toBe(4);
   });
 });
@@ -119,7 +119,7 @@ describe('note_delta reader strictness', () => {
     });
   }
 
-  it('refuses the same cases as the reference interpreter', () => {
+  it('[DATA-011] refuses the same cases as the reference interpreter', () => {
     for (const [, ops] of refused) {
       let refThrew = false;
       try {
@@ -131,13 +131,13 @@ describe('note_delta reader strictness', () => {
     }
   });
 
-  it('accepts overlap, reordering, zero length and an empty insert', () => {
+  it('[DATA-010] accepts overlap, reordering, zero length and an empty insert', () => {
     expect(applyOps(parent, [[2, 3], [0, 1]])).toBe('cdea');
     expect(applyOps(parent, [[0, 0], '', 'x', [6, 0]])).toBe('x');
     expect(applyOps(parent, [])).toBe('');
   });
 
-  it('accepts the exact end offset and a whole-body copy', () => {
+  it('[DATA-010] accepts the exact end offset and a whole-body copy', () => {
     expect(applyOps(parent, [[6, 0]])).toBe('');
     expect(applyOps(parent, [[0, 6]])).toBe(parent);
     expect(applyOps(parent, ['x', [0, 6]])).toBe('xabcdef');
@@ -150,20 +150,20 @@ const longBody = (lines = 80): string => Array.from({ length: lines }, (_, i) =>
 const inserted = (ops: readonly DeltaOp[]): number => ops.reduce((n, op) => n + (typeof op === 'string' ? op.length : 0), 0);
 
 describe('note_delta writer', () => {
-  it('emits a snapshot under the body floor', () => {
+  it('[DATA-013 DATA-007 DATA-050] emits a snapshot under the body floor', () => {
     expect(writeDelta('a'.repeat(100), 'a'.repeat(200), 0)).toBeNull();
     expect(writeDelta('', 'a'.repeat(DELTA_MIN_BODY - 1), 0)).toBeNull();
     expect(writeDelta('a'.repeat(DELTA_MIN_BODY), 'a'.repeat(DELTA_MIN_BODY) + '!', 0)).not.toBeNull();
   });
 
-  it('emits a snapshot at the depth cap', () => {
+  it('[DATA-013] emits a snapshot at the depth cap', () => {
     const parent = longBody();
     const next = parent.replace('line 0', 'line zero');
     expect(writeDelta(parent, next, DELTA_MAX_DEPTH)).toBeNull();
     expect(writeDelta(parent, next, DELTA_MAX_DEPTH - 1)).not.toBeNull();
   });
 
-  it('edits far apart into several entries, each small', () => {
+  it('[DATA-008] edits far apart into several entries, each small', () => {
     const parent = longBody();
     const next = parent.replace('line 1 ', 'line one ').replace('line 70 ', 'line seventy ');
     const ops = writeDelta(parent, next, 0)!;
@@ -173,7 +173,7 @@ describe('note_delta writer', () => {
     expect(inserted(ops)).toBeLessThan(40);
   });
 
-  it('a one-character change in a long line emits a few characters, not the line', () => {
+  it('[DATA-013 DATA-051] a one-character change in a long line emits a few characters, not the line', () => {
     const parent = 'the quick brown fox '.repeat(80);
     const next = parent.replace('brown', 'browN');
     const ops = writeDelta(parent, next, 0)!;
@@ -181,7 +181,7 @@ describe('note_delta writer', () => {
     expect(inserted(ops)).toBe(1);
   });
 
-  it('two edits in one line emit one span', () => {
+  it('[DATA-013] two edits in one line emit one span', () => {
     const parent = 'abcdefghij'.repeat(120);
     const next = parent.replace('abcde', 'abXde').replace('fghij', 'fgXij');
     const ops = writeDelta(parent, next, 0)!;
@@ -189,7 +189,7 @@ describe('note_delta writer', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('handles added and removed lines', () => {
+  it('[DATA-008] handles added and removed lines', () => {
     const parent = longBody();
     const next = parent.replace('line 3 ', '').replace('line 5 ', 'line 5 added\n');
     const ops = writeDelta(parent, next, 0)!;
@@ -197,7 +197,7 @@ describe('note_delta writer', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('round-trips the last line with and without a trailing newline', () => {
+  it('[DATA-008] round-trips the last line with and without a trailing newline', () => {
     const replaceLast = (text: string): string => {
       const lines = text.split('\n');
       lines[lines.findIndex((line) => line.startsWith('line 79'))] = 'changed last line';
@@ -217,17 +217,17 @@ describe('note_delta writer', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('falls back to a snapshot for an empty parent', () => {
+  it('[DATA-013] falls back to a snapshot for an empty parent', () => {
     expect(writeDelta('', 'a'.repeat(2000), 0)).toBeNull();
   });
 
-  it('falls back when the change is wholesale', () => {
+  it('[DATA-013] falls back when the change is wholesale', () => {
     const parent = longBody();
     const next = longBody().split('\n').reverse().join('\n');
     expect(writeDelta(parent, next, 0)).toBeNull();
   });
 
-  it('handles insertions and deletions at the start, middle and end', () => {
+  it('[DATA-008 DATA-009] handles insertions and deletions at the start, middle and end', () => {
     const parent = longBody(120);
     const lines = parent.split('\n');
     const variants: [string, string][] = [
@@ -246,7 +246,7 @@ describe('note_delta writer', () => {
     }
   });
 
-  it('round-trips CRLF and mixed line endings', () => {
+  it('[DATA-008] round-trips CRLF and mixed line endings', () => {
     const lines = Array.from({ length: 120 }, (_, i) => `line ${i} ${'x'.repeat(20)}`);
     const parent = lines.map((line, i) => (i % 3 === 0 ? line + '\r\n' : line + '\n')).join('').replace(/\n$/, '');
     const next = parent.replace('line 40 ', 'line forty ').replace('line 90 ', 'line ninety ');
@@ -255,20 +255,20 @@ describe('note_delta writer', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('round-trips an unchanged body as a whole-body copy', () => {
+  it('[DATA-008] round-trips an unchanged body as a whole-body copy', () => {
     const body = longBody();
     const ops = writeDelta(body, body, 0)!;
     expect(ops).not.toBeNull();
     expect(applyOps(body, ops)).toBe(body);
   });
 
-  it('falls back when the result is empty or below the floor', () => {
+  it('[DATA-013] falls back when the result is empty or below the floor', () => {
     const parent = longBody();
     expect(writeDelta(parent, '', 0)).toBeNull();
     expect(writeDelta(parent, 'short', 0)).toBeNull();
   });
 
-  it('round-trips a body that is only blank lines', () => {
+  it('[DATA-008] round-trips a body that is only blank lines', () => {
     const parent = '\n'.repeat(300);
     const next = parent + '\n';
     const ops = writeDelta(parent, next, 0)!;
@@ -277,7 +277,7 @@ describe('note_delta writer', () => {
 });
 
 describe('note_delta unicode', () => {
-  it('never splits an emoji pair next to an edit', () => {
+  it('[DATA-013] never splits an emoji pair next to an edit', () => {
     const parent = ('prefix \u{1F600} suffix\n'.repeat(80));
     const next = parent.replace('\u{1F600}', '\u{1F600}\u{1F44D}');
     const ops = writeDelta(parent, next, 0)!;
@@ -286,7 +286,7 @@ describe('note_delta unicode', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('keeps a cut out of a surrogate pair when two emoji share a half', () => {
+  it('[DATA-013] keeps a cut out of a surrogate pair when two emoji share a half', () => {
     const parent = 'x'.repeat(1100) + 'a\u{1F600}b';
     const next = 'x'.repeat(1100) + 'a\u{1F601}b';
     const ops = writeDelta(parent, next, 0)!;
@@ -295,7 +295,7 @@ describe('note_delta unicode', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('round-trips joined sequences and combining marks', () => {
+  it('[DATA-008] round-trips joined sequences and combining marks', () => {
     const parent = ('a\u0301 \u{1F468}\u200D\u{1F469}\u200D\u{1F467} x\n'.repeat(80));
     const next = parent.replace('a\u0301', 'a\u0301\u0302') + 'tail';
     const ops = writeDelta(parent, next, 0)!;
@@ -303,13 +303,13 @@ describe('note_delta unicode', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('falls back to a snapshot when an insert would be malformed', () => {
+  it('[DATA-013] falls back to a snapshot when an insert would be malformed', () => {
     const parent = 'x'.repeat(1100);
     const next = parent + '\uD800' + 'y'.repeat(200);
     expect(writeDelta(parent, next, 0)).toBeNull();
   });
 
-  it('allows malformed text that is only ever copied', () => {
+  it('[DATA-010] allows malformed text that is only ever copied', () => {
     const malformed = 'x'.repeat(1100) + '\uD800';
     const next = malformed + 'z'.repeat(300);
     const ops = writeDelta(malformed, next, 0)!;
@@ -317,7 +317,7 @@ describe('note_delta unicode', () => {
     expect(applyOps(malformed, ops)).toBe(next);
   });
 
-  it('handles an emoji at the start and end of different lines', () => {
+  it('[DATA-008] handles an emoji at the start and end of different lines', () => {
     const parent = '\u{1F600} first\n' + 'x'.repeat(1100) + '\nlast \u{1F601}';
     const next = '\u{1F602} first\n' + 'x'.repeat(1100) + '\nlast \u{1F603}';
     const ops = writeDelta(parent, next, 0)!;
@@ -326,7 +326,7 @@ describe('note_delta unicode', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('does not split a base from its combining mark', () => {
+  it('[DATA-013] does not split a base from its combining mark', () => {
     const parent = 'x'.repeat(600) + 'e\u0301' + 'y'.repeat(600);
     const next = 'x'.repeat(600) + 'e\u0302' + 'y'.repeat(600);
     const ops = writeDelta(parent, next, 0)!;
@@ -335,7 +335,7 @@ describe('note_delta unicode', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('handles regional-indicator flags and variation selectors', () => {
+  it('[DATA-008] handles regional-indicator flags and variation selectors', () => {
     const parent = ('\u{1F1E6}\u{1F1E7} \u2764\uFE0F flag\n'.repeat(60));
     const next = parent.replace('\u{1F1E6}\u{1F1E7}', '\u{1F1E8}\u{1F1E9}').replace('\u2764\uFE0F', '\u2764');
     const ops = writeDelta(parent, next, 0)!;
@@ -360,7 +360,7 @@ describe('note_delta compactness', () => {
     delta: JSON.stringify({ note_id: 'n', version_id: 'v', parent_version_id: 'p', ops, hash: deltaHash(body) }).length,
   });
 
-  it('sends several edits in one line as one bounded span', () => {
+  it('[DATA-013] sends several edits in one line as one bounded span', () => {
     const parent = 'x'.repeat(2000) + ' alpha beta gamma delta ' + 'y'.repeat(2000);
     const next = parent.replace('alpha', 'ALPHA').replace('gamma', 'GAMMA').replace('delta', 'DELTA');
     const ops = writeDelta(parent, next, 0)!;
@@ -370,7 +370,7 @@ describe('note_delta compactness', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('sends edits in adjacent lines as pointed spans, not one block', () => {
+  it('[DATA-013] sends edits in adjacent lines as pointed spans, not one block', () => {
     const parent = longBody();
     const next = parent.replace('line 10 ', 'line 1Z ').replace('line 11 ', 'line 1Y ');
     const ops = writeDelta(parent, next, 0)!;
@@ -380,7 +380,7 @@ describe('note_delta compactness', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('pairs changed rows and trims each pair (worked example)', () => {
+  it('[DATA-013] pairs changed rows and trims each pair (worked example)', () => {
     const pad = 'z'.repeat(300);
     const parent = `${pad}\nhello world\ntest test\n${pad}`;
     const next = `${pad}\nhello werld\ntest tost\n${pad}`;
@@ -390,7 +390,7 @@ describe('note_delta compactness', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('handles uneven removed/added halves in one changed region', () => {
+  it('[DATA-013] handles uneven removed/added halves in one changed region', () => {
     const pad = 'z'.repeat(300);
     const parent = `${pad}\nalpha\nbeta\ngamma\n${pad}`;
     const next = `${pad}\nALPHA\ninserted\nGAMMA\n${pad}`;
@@ -399,7 +399,7 @@ describe('note_delta compactness', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('sends edits across the note as several small entries', () => {
+  it('[DATA-008] sends edits across the note as several small entries', () => {
     const parent = longBody(200);
     let next = parent;
     for (const i of [5, 60, 120, 180]) next = next.replace(`line ${i} `, `line ${i}Z `);
@@ -410,7 +410,7 @@ describe('note_delta compactness', () => {
     expect(applyOps(parent, ops)).toBe(next);
   });
 
-  it('keeps the serialized delta under half the snapshot for these edits', () => {
+  it('[DATA-013] keeps the serialized delta under half the snapshot for these edits', () => {
     const oneLine = 'x'.repeat(2000) + ' alpha beta gamma delta ' + 'y'.repeat(2000);
     const cases: [string, string][] = [
       [longBody(200), Array.from({ length: 4 }, (_, k) => k * 60).reduce((t, i) => t.replace(`line ${i} `, `line ${i}Z `), longBody(200))],
@@ -424,7 +424,7 @@ describe('note_delta compactness', () => {
     }
   });
 
-  it('keeps a whole-note line-by-line rewrite as a delta, not a snapshot', () => {
+  it('[DATA-013] keeps a whole-note line-by-line rewrite as a delta, not a snapshot', () => {
     const parent = longBody(300);
     const next = parent.split('\n').map((line) => line.replace('x', 'y')).join('\n');
     const ops = writeDelta(parent, next, 0)!;
@@ -434,13 +434,13 @@ describe('note_delta compactness', () => {
     expect(bytes.delta).toBeLessThan(bytes.snapshot / 2);
   });
 
-  it('falls back to a snapshot when one line would make a span larger than the body', () => {
+  it('[DATA-013] falls back to a snapshot when one line would make a span larger than the body', () => {
     const parent = 'a'.repeat(2000) + 'B' + 'c'.repeat(2000);
     const next = 'A' + 'a'.repeat(1999) + 'B' + 'c'.repeat(1999) + 'C';
     expect(writeDelta(parent, next, 0)).toBeNull();
   });
 
-  it('never emits a delta larger than the snapshot, even with many entries and escaped text', () => {
+  it('[DATA-013] never emits a delta larger than the snapshot, even with many entries and escaped text', () => {
     const rand = rng(0xc0ffee);
     const alphabet = ['a', 'b', 'Z', '"', '\\', '\u0001', '\n', '\u{1F600}', 'word'];
     for (let n = 0; n < 300; n++) {
@@ -455,7 +455,7 @@ describe('note_delta compactness', () => {
 });
 
 describe('note_delta round trip', () => {
-  it('rebuilds randomly edited bodies exactly', () => {
+  it('[DATA-008] rebuilds randomly edited bodies exactly', () => {
     const rand = rng(0x5eed);
     const pieces = ['\u{1F600}', '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}', 'e\u0301', '', 'word', 'x'.repeat(30), '\t'];
     for (let n = 0; n < 200; n++) {

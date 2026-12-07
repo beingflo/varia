@@ -34,7 +34,7 @@ async function seed(page: Page, count = COUNT) {
   await expect(page.getByText(`${count} notes imported`)).toBeVisible({ timeout: 60_000 });
 }
 
-test('thousands of notes: the palette opens immediately, searches, and survives a reload', async ({ page }) => {
+test('[SRCH-014] thousands of notes: the palette opens immediately, searches, and survives a reload', async ({ page }) => {
   await seed(page);
   await page.reload();
 
@@ -57,7 +57,7 @@ test('thousands of notes: the palette opens immediately, searches, and survives 
   await expect(overlay(page).getByText(`note ${COUNT - 1}`)).toBeVisible({ timeout: 30_000 });
 });
 
-test('thousands of notes: a second tab reads, writes, and takes over when the leader closes', async ({ page, context }) => {
+test('[CLNT-001] thousands of notes: a second tab reads, writes, and takes over when the leader closes', async ({ page, context }) => {
   await seed(page);
   await page.reload();
   await ready(page);

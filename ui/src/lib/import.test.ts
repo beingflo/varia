@@ -11,7 +11,7 @@ const note = (overrides: Record<string, unknown> = {}) => ({
 const file = (...notes: Record<string, unknown>[]) => JSON.stringify({ count: notes.length, notes });
 
 describe('parseImportFile', () => {
-  it('keeps both dates and the body', () => {
+  it('[IMP-003] keeps both dates and the body', () => {
     expect(parseImportFile(file(note()))).toEqual([
       {
         createdAt: Date.parse('2026-11-20T21:52:22.982216+00:00'),
@@ -21,7 +21,7 @@ describe('parseImportFile', () => {
     ]);
   });
 
-  it('rejects what the importer cannot write', () => {
+  it('[IMP-003] rejects what the importer cannot write', () => {
     expect(() => parseImportFile('not json')).toThrow(/not valid JSON/);
     expect(() => parseImportFile('[]')).toThrow(/"notes" array/);
     expect(() => parseImportFile('{"notes":[]}')).toThrow(/no notes/);
@@ -30,7 +30,7 @@ describe('parseImportFile', () => {
     expect(() => parseImportFile(file(note({ body: 'x'.repeat(4_500_001) })))).toThrow(/could never sync/);
   });
 
-  it('reports every problem, capped', () => {
+  it('[IMP-003] reports every problem, capped', () => {
     const bad = Array.from({ length: 8 }, () => note({ createdAt: 'nope' }));
     expect(() => parseImportFile(file(...bad))).toThrow(/8 problems[\s\S]*and 3 more/);
   });

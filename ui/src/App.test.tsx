@@ -17,9 +17,13 @@ const textIs = (text: string) => (_: string, el: Element | null) => el?.textCont
 const mod = (command: Parameters<typeof runCommand>[0]) => runCommand(command);
 
 describe('App', () => {
-  afterEach(() => history.replaceState({}, '', '/'));
+  afterEach(() => {
+    history.replaceState({}, '', '/');
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
 
-  it('restores the note named in the url', async () => {
+  it('[CLNT-006] restores the note named in the url', async () => {
     const repo = testRepo();
     const id = await repo.createNote('note');
     await repo.saveBody(id, 'linked body');
@@ -29,7 +33,7 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'linked body'));
   });
 
-  it('opens a list named in the url as an ordinary note', async () => {
+  it('[CLNT-006] opens a list named in the url as an ordinary note', async () => {
     const repo = testRepo();
     const id = await repo.createNote('Work');
     history.replaceState({}, '', `/note/${id}`);
@@ -38,7 +42,7 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'Work'));
   });
 
-  it('drops a url naming a note that is gone', async () => {
+  it('[CLNT-006] drops a url naming a note that is gone', async () => {
     history.replaceState({}, '', '/note/missing');
     renderWithRepo(() => <App />, testRepo());
 
@@ -47,7 +51,7 @@ describe('App', () => {
     await waitFor(() => expect(location.pathname).toBe('/'));
   });
 
-  it('goes back to the note it came from', async () => {
+  it('[CLNT-006 CLNT-007] goes back to the note it came from', async () => {
     const repo = testRepo();
     const first = await repo.createNote('note');
     await repo.saveBody(first, 'the first');
@@ -67,7 +71,21 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'the first'));
   });
 
-  it('lands on an empty draft and creates nothing', async () => {
+  it('[TAG-015] a touch screen opens the stream, never the dashboard', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'entry\n\n#work');
+    // The tag is set to the dashboard for this device, but a coarse pointer gets the reader anyway.
+    localStorage.setItem('varia:tag-view:work', 'dashboard');
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    history.replaceState({}, '', '/tag/work');
+    renderWithRepo(() => <App />, repo);
+
+    await waitFor(() => expect(document.querySelector('.tag-page')).toBeTruthy());
+    expect(document.querySelector('.dashboard')).toBeNull();
+  });
+
+  it('[EDIT-007] lands on an empty draft and creates nothing', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -76,7 +94,7 @@ describe('App', () => {
     expect(await repo.listNotes()).toHaveLength(0);
   });
 
-  it('opens a random note on the command', async () => {
+  it('[CLNT-015] opens a random note on the command', async () => {
     const repo = testRepo();
     const id = await repo.createNote('note');
     await repo.saveBody(id, 'the only note');
@@ -88,7 +106,7 @@ describe('App', () => {
     await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
   });
 
-  it('writes the welcome note on a first run', async () => {
+  it('[EDIT-008] writes the welcome note on a first run', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App firstRun />, repo);
 
@@ -97,7 +115,7 @@ describe('App', () => {
     expect((await repo.getNote(summary.id))?.body).toContain('welcome to varia');
   });
 
-  it('skips the welcome note when the database already has notes', async () => {
+  it('[EDIT-008] skips the welcome note when the database already has notes', async () => {
     const repo = testRepo();
     const id = await repo.createNote('note');
     await repo.saveBody(id, 'already here');
@@ -108,7 +126,7 @@ describe('App', () => {
     expect(await repo.listNotes()).toHaveLength(1);
   });
 
-  it('opens the note list with the list command and closes it again', async () => {
+  it('[CLNT-015] opens the note list with the list command and closes it again', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -119,7 +137,7 @@ describe('App', () => {
     await waitFor(() => expect(screen.queryByLabelText('search notes')).toBeNull());
   });
 
-  it('opens the search view prefilled from a ?q= bookmark and drops the param', async () => {
+  it('[CLNT-009] opens the search view prefilled from a ?q= bookmark and drops the param', async () => {
     const repo = testRepo();
     const id = await repo.createNote('note');
     await repo.saveBody(id, 'coalesce the retries');
@@ -135,7 +153,7 @@ describe('App', () => {
     await waitFor(() => expect(location.search).toBe(''));
   });
 
-  it('opens a new note for an empty ?q= bookmark, not the search', async () => {
+  it('[CLNT-010] opens a new note for an empty ?q= bookmark, not the search', async () => {
     history.replaceState({}, '', '/?q=');
     renderWithRepo(() => <App />, testRepo());
 
@@ -145,7 +163,7 @@ describe('App', () => {
     await waitFor(() => expect(location.search).toBe(''));
   });
 
-  it('opens help and settings with the help command, settings on the sync tab', async () => {
+  it('[CLNT-013] opens help and settings with the help command, settings on the sync tab', async () => {
     renderWithRepo(() => <App />, testRepo());
 
     mod('help');
@@ -160,7 +178,7 @@ describe('App', () => {
     expect(await screen.findByLabelText('account token')).toBeTruthy();
   });
 
-  it('gives the caret back to the editor after the list closes', async () => {
+  it('[SRCH-013] gives the caret back to the editor after the list closes', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -174,7 +192,7 @@ describe('App', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('note body')));
   });
 
-  it('adds the first item only after the note has text', async () => {
+  it('[ITEM-008] adds the first item only after the note has text', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -195,7 +213,7 @@ describe('App', () => {
     await waitFor(async () => expect((await repo.items(list.id)).map((i) => i.body)).toEqual(['milk']));
   });
 
-  it('leaves no note behind when an add-item is abandoned for a new note', async () => {
+  it('[EDIT-007] leaves no note behind when an add-item is abandoned for a new note', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -206,7 +224,7 @@ describe('App', () => {
     expect(await repo.listNotes()).toHaveLength(0);
   });
 
-  it('keeps the text on screen after saving a draft', async () => {
+  it('[EDIT-007] keeps the text on screen after saving a draft', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -219,7 +237,7 @@ describe('App', () => {
     expect(screen.getByLabelText('note body')).toHaveProperty('value', 'keep me');
   });
 
-  it('saves the previous draft when a new note is requested right away', async () => {
+  it('[EDIT-016] saves the previous draft when a new note is requested right away', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -236,7 +254,7 @@ describe('App', () => {
     expect(titles).toEqual(['alpha', 'beta']);
   });
 
-  it('returns to a fresh draft with the new-note command', async () => {
+  it('[EDIT-007] returns to a fresh draft with the new-note command', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -249,7 +267,7 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
   });
 
-  it('deletes the open note with the delete command', async () => {
+  it('[TOUCH-004] deletes the open note with the delete command', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -262,7 +280,7 @@ describe('App', () => {
     expect(screen.getByLabelText('note body')).toHaveProperty('value', '');
   });
 
-  it('undoes a delete, bringing the note back', async () => {
+  it('[TOUCH-004] undoes a delete, bringing the note back', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 
@@ -278,7 +296,7 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'doomed'));
   });
 
-  it('flushes an unsaved draft before switching to the list', async () => {
+  it('[EDIT-016] flushes an unsaved draft before switching to the list', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
 

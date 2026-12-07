@@ -11,7 +11,7 @@ describe('offline', () => {
   const engines: Engine[] = [];
   afterEach(() => engines.splice(0).forEach((engine) => engine.stop()));
 
-  it('a failed sync leaves local reads working', async () => {
+  it('[SYNC-036] a failed sync leaves local reads working', async () => {
     const server = auditServer();
     let online = true;
     const transport: Transport = (token, body) =>
@@ -36,7 +36,7 @@ describe('offline', () => {
     expect((await repo.listNotes()).map((note) => note.id)).toEqual([id]);
   });
 
-  it('a sync stalled on the network leaves local reads working', async () => {
+  it('[SYNC-036] a sync stalled on the network leaves local reads working', async () => {
     const server = auditServer();
     let mode: 'online' | 'held' = 'online';
     const transport: Transport = (token, body) =>

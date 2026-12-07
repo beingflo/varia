@@ -109,7 +109,7 @@ mod tests {
     use tower::ServiceExt;
     use tower_http::catch_panic::CatchPanicLayer;
 
-    use crate::wide::sink::test_sink;
+    use crate::wide::sink::test_sink;/// SVC-017
 
     #[tokio::test]
     async fn a_request_becomes_one_event() {
@@ -146,7 +146,7 @@ mod tests {
         assert_eq!(events[0].data["request_bytes"], 0);
         assert_eq!(events[0].data["ops_in"], 2);
         assert!(events[0].data["latency_ns"].as_i64().unwrap() >= 0);
-    }
+    }/// SVC-018
 
     #[tokio::test]
     async fn a_suppressed_event_is_not_sent() {

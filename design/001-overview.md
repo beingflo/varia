@@ -2,6 +2,8 @@
 
 Varia is a note-taking app: a SolidJS PWA with a local SQLite database, and an optional Rust
 backend that stores an end-to-end encrypted history of everything the client has ever written.
+This page is the map and the rationale; the numbered docs are the spec, where each rule is an
+acceptance criterion (`AREA-NNN`) with a test that cites it.
 
 ### Live
 
@@ -49,27 +51,10 @@ ui/         SolidJS + Vite PWA (client)
 
 ### Decisions
 
-D1 Owner-scoped accounts, no collaboration or sharing. Conflicts only ever happen between your own
-devices.
-D2 One primitive. A note is Markdown text, edited as text; an item is a note whose head version
-names a container. The source is shown with syntax highlighting rather than rendered into a separate
-view. No `journal` type.
-D3 History is an append-only op log, kept forever; snapshots only when the body changed; concurrent
-text edits stay as sibling branches.
-D4 Client is SQLite (WASM) over the `opfs-sahpool` VFS in a dedicated worker. Sahpool takes
-exclusive access handles, so one worker per origin holds the connection and serves the other tabs;
-no cross-origin isolation is needed. Safari 17+.
-D5 Server is axum + SQLite: an encrypted op log with auth, no note schema, no migrations of your
-data model.
-D6 Local storage is best-effort — iOS deletes script-writable storage for unused origins after ~7
-days. The log on the server (or an export) is the real copy.
-D7 Flat notes, client-side search; no folders. Tags are derived from the note body: the last line of
-a note, when it is nothing but `#tag`s, names that note's tags, and a tag stream is the view.
-D8 End-to-end encryption with a client-generated root key, HKDF subkeys, non-extractable at rest.
-Losing every device and the enrolment code loses the data permanently.
-D9 One op log for all note types, one push/pull cursor protocol, client-side materialisation.
-D10 Every action writes one version of one note. Checking an item off is a version of that item,
-never a whole-list snapshot.
+The decisions live as addenda on the criteria they constrain — owner-scoped accounts and conflict
+policy in `003-sync.md`, the single primitive and append-only log in `002-data-model.md`, the
+worker/SQLite shape in `004-client.md`, the ciphertext-only server in `005-service.md`. Not repeated
+here.
 
 Detail and rationale per area:
 

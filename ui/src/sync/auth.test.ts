@@ -11,7 +11,7 @@ import { syncNow, type WireOp } from './client';
 import { auditServer, freshAccount } from './testing';
 
 describe('auth', () => {
-  it('a forged op from a token thief is skipped unread, and costs the account nothing but space', async () => {
+  it('[SYNC-029] a forged op from a token thief is skipped unread, and costs the account nothing but space', async () => {
     const server = auditServer();
     const victim = await freshAccount('t');
     const repoA = testRepo('a');
@@ -46,7 +46,7 @@ describe('auth', () => {
     expect((await repoB.getNote(id))?.body).toBe('the real content');
   });
 
-  it('a thief can waste the cap: pushes stall but stay local, and pulls never stop', async () => {
+  it('[SYNC-029] a thief can waste the cap: pushes stall but stay local, and pulls never stop', async () => {
     const server = auditServer();
     const victim = await freshAccount('t');
     const repoA = testRepo('a');

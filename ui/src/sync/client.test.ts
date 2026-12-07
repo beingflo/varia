@@ -60,7 +60,7 @@ async function writeNote(repo: Repo, body: string) {
 }
 
 describe('sync', () => {
-  it('pushes the outbox and a second device materialises the same note', async () => {
+  it('[SYNC-027] pushes the outbox and a second device materialises the same note', async () => {
     const { key, sender, receiver } = await pair();
     const server = fakeServer();
     const id = await writeNote(sender, '# Lab notes\nthe retry loop coalesces');
@@ -80,7 +80,7 @@ describe('sync', () => {
     expect(await receiver.getNote(id)).toMatchObject({ body: '# Lab notes\nthe retry loop coalesces' });
   });
 
-  it('leaves the outbox untouched when the push fails', async () => {
+  it('[SYNC-039] leaves the outbox untouched when the push fails', async () => {
     const { key, sender } = await pair();
     await writeNote(sender, 'body');
     const transport: Transport = async () => {
@@ -91,7 +91,7 @@ describe('sync', () => {
     expect(await sender.unpushed()).toHaveLength(2);
   });
 
-  it('pages through a backlog and moves the cursor past every op', async () => {
+  it('[SYNC-028] pages through a backlog and moves the cursor past every op', async () => {
     const { key, sender, receiver } = await pair();
     const server = fakeServer();
     const id = await sender.createNote('note');
@@ -114,7 +114,7 @@ describe('sync', () => {
 
   // A wiped or restored account: the server's log ends below our cursor. Trusting the cursor would
   // leave this device holding notes no other device can ever see.
-  it('rewinds and re-pushes when the server has lost ops', async () => {
+  it('[SYNC-048] rewinds and re-pushes when the server has lost ops', async () => {
     const { key, sender } = await pair();
     const first = fakeServer();
     const id = writeNote(sender, '# before the backup restore');
@@ -134,7 +134,7 @@ describe('sync', () => {
 
   // The trap: applying op by op meant one worker round trip, one commit and one view refresh each,
   // which turned a 400-op replay into seconds of visible history churn.
-  it('applies a pulled backlog in one batch per page, not one call per op', async () => {
+  it('[SYNC-043] applies a pulled backlog in one batch per page, not one call per op', async () => {
     const { key, sender } = await pair();
     const server = fakeServer();
     const id = await sender.createNote('note');
@@ -150,7 +150,7 @@ describe('sync', () => {
     expect((await receiver.getNote(id))?.body).toBe('three');
   });
 
-  it('seals a whole outbox in one pass rather than op by op', async () => {
+  it('[SYNC-039] seals a whole outbox in one pass rather than op by op', async () => {
     const { key, sender, receiver } = await pair();
     const server = fakeServer();
     const id = await writeNote(sender, 'body');
@@ -163,7 +163,7 @@ describe('sync', () => {
     expect((await receiver.getNote(id))?.body).toBe('body');
   });
 
-  it('skips an op it cannot decrypt and still advances the cursor', async () => {
+  it('[SYNC-041] skips an op it cannot decrypt and still advances the cursor', async () => {
     const { key, sender, receiver } = await pair();
     const server = fakeServer();
     const stranger = await opKey(newRootKey());
@@ -184,7 +184,7 @@ describe('sync', () => {
     expect(received.cursor).toBe(3);
   });
 
-  it('takes the remote lamport so the next local write still wins', async () => {
+  it('[SYNC-045] takes the remote lamport so the next local write still wins', async () => {
     const { key, sender, receiver } = await pair();
     const server = fakeServer();
     const id = await writeNote(sender, 'from a');

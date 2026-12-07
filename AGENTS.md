@@ -37,9 +37,24 @@ Reading (`git log`, `git diff`, `jj log`) is fine. If a change warrants a commit
 
 ## Design docs
 
-`design/*.md` and `PLAN.md` describe the system at a high level. When a change alters the schema,
-the sync protocol, client structure, deployment or the phases, update the matching doc in the same
-piece of work. Keep edits crisp and high-level, and trim before adding.
+`design/*.md` are specs, not prose. Each requirement is an acceptance criterion: one rule per line,
+with an id (`AREA-NNN`), and optional rationale or examples as addendum lines under it. `PLAN.md`
+stays high-level.
+
+- A new or changed requirement is written as a criterion, or an existing line updated, in the same
+  piece of work — and it gets a test that cites the id in its name: `it('[ITEM-012] …')`. Rust test
+  names cannot carry brackets, so a `/// AREA-NNN` doc comment on the test cites it there.
+- Number the criteria per area, zero-padded to three, in the order they appear. An area spans docs
+  (`SYNC` is in `003` and `004`), so the number is unique across all of `design/`.
+- A test may cite several ids; a criterion is covered when at least one test cites it.
+- Retire an id rather than reusing it for a different rule.
+
+Area codes: `CLNT` client shell, `TAG` tag views, `SRCH` search, `EDIT` editing, `ITEM` items,
+`HIST` history, `TOUCH` touch, `SYNC` sync, `DATA` data model, `SVC` service, `EXP`/`IMP`
+export/import, `PWA`, `DBG` debug, `TEST` test strategy.
+
+When a change alters the schema, the sync protocol, client structure, deployment or the phases,
+update the matching doc. Keep edits crisp and trim before adding.
 
 ## Local servers: the user's, not the agent's
 

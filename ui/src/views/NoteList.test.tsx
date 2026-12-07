@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Repo } from '../db/api';
 import { testRepo } from '../db/inProcess';
+import { day } from '../lib/time';
 import { renderWithRepo } from '../test-utils';
 import NoteList from './NoteList';
 
@@ -25,7 +26,7 @@ async function seed() {
 }
 
 describe('Note list overlay', () => {
-  it('lists notes and hides items until the query is three characters', async () => {
+  it('[SRCH-009] lists notes and hides items until the query is three characters', async () => {
     const { repo } = await seed();
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
 
@@ -42,7 +43,18 @@ describe('Note list overlay', () => {
     expect(await screen.findByText(textIs('Work › buy milk'))).toBeTruthy();
   });
 
-  it('filters by search text, finding an item under its container', async () => {
+  it('[SRCH-006] draws the day a row was ranked by, not a time of day', async () => {
+    const { repo } = await seed();
+    const work = (await palette(repo)).find((hit) => hit.title === 'Work')!;
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
+
+    await screen.findByText('Work');
+    const date = screen.getByText('Work').closest('a')!.querySelector('.date')!;
+    expect(date.textContent).toBe(day(work.rank_updated));
+    expect(date.textContent).not.toMatch(/\d:\d/);
+  });
+
+  it('[SRCH-002 SRCH-004] filters by search text, finding an item under its container', async () => {
     const { repo } = await seed();
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
 
@@ -52,7 +64,7 @@ describe('Note list overlay', () => {
     await waitFor(() => expect(screen.queryByText('Lab note')).toBeNull());
   });
 
-  it('starts prefilled and filtered from an initial query', async () => {
+  it('[CLNT-009] starts prefilled and filtered from an initial query', async () => {
     const { repo } = await seed();
     renderWithRepo(() => <NoteList initialQuery="milk" onOpen={() => {}} onClose={() => {}} />, repo);
 
@@ -62,7 +74,7 @@ describe('Note list overlay', () => {
     await waitFor(() => expect(screen.queryByText('Lab note')).toBeNull());
   });
 
-  it('shows a title match above a newer body-only match', async () => {
+  it('[SRCH-008] shows a title match above a newer body-only match', async () => {
     const repo = testRepo();
     await repo.importNotes([
       { createdAt: 1000, modifiedAt: 1000, body: '# zebra heading\n\nnothing' },
@@ -79,7 +91,7 @@ describe('Note list overlay', () => {
     expect(document.querySelector('.notes mark')?.textContent).toBe('zebra');
   });
 
-  it('pulls a log title match above a note that only matches in the body', async () => {
+  it('[SRCH-008] pulls a log title match above a note that only matches in the body', async () => {
     const repo = testRepo();
     await repo.importNotes([
       { createdAt: 2000, modifiedAt: 2000, body: '# other\n\nzebra in body' },
@@ -95,7 +107,7 @@ describe('Note list overlay', () => {
     expect(document.querySelectorAll('.notes mark')).toHaveLength(1);
   });
 
-  it('settles typing before a key picks, instead of opening the previous query’s row', async () => {
+  it('[SRCH-011] settles typing before a key picks, instead of opening the previous query’s row', async () => {
     const { repo, list } = await seed();
     const onOpen = vi.fn();
     renderWithRepo(() => <NoteList onOpen={onOpen} onClose={() => {}} />, repo);
@@ -111,7 +123,7 @@ describe('Note list overlay', () => {
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ container: list })));
   });
 
-  it('debounces a burst of keystrokes into one query, for the final text', async () => {
+  it('[SRCH-003] debounces a burst of keystrokes into one query, for the final text', async () => {
     const { repo } = await seed();
     const spy = vi.spyOn(repo, 'searchNotes');
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
@@ -131,7 +143,7 @@ describe('Note list overlay', () => {
     expect(new Set(spy.mock.calls.map(([filter]) => filter?.q))).toEqual(new Set(['mil']));
   });
 
-  it('marks a note that has items', async () => {
+  it('[SRCH-007] marks a note that has items', async () => {
     const { repo } = await seed();
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
 
@@ -141,7 +153,7 @@ describe('Note list overlay', () => {
     expect(marked[0].textContent).toContain('Work');
   });
 
-  it('keeps the current dot while showing the items glyph on the open note', async () => {
+  it('[SRCH-007] keeps the current dot while showing the items glyph on the open note', async () => {
     const { repo, list } = await seed();
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} currentId={list} />, repo);
 
@@ -151,7 +163,7 @@ describe('Note list overlay', () => {
     expect(row.querySelector('.has-items')?.textContent).toBe('≡');
   });
 
-  it('moves the cursor with ctrl+j and ctrl+k', async () => {
+  it('[SRCH-011] moves the cursor with ctrl+j and ctrl+k', async () => {
     const { repo } = await seed();
     const onOpen = vi.fn();
     renderWithRepo(() => <NoteList onOpen={onOpen} onClose={() => {}} />, repo);
@@ -168,7 +180,7 @@ describe('Note list overlay', () => {
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: listed[0].id })));
   });
 
-  it('does not move the cursor when the mouse passes over a row', async () => {
+  it('[SRCH-011] does not move the cursor when the mouse passes over a row', async () => {
     const { repo } = await seed();
     const onOpen = vi.fn();
     renderWithRepo(() => <NoteList onOpen={onOpen} onClose={() => {}} />, repo);
@@ -181,7 +193,7 @@ describe('Note list overlay', () => {
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: listed[0].id })));
   });
 
-  it('marks the note that is currently open', async () => {
+  it('[SRCH-012] marks the note that is currently open', async () => {
     const { repo, list } = await seed();
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} currentId={list} />, repo);
 
@@ -191,7 +203,7 @@ describe('Note list overlay', () => {
     expect(current?.querySelector('.dot')?.textContent).toBe('•');
   });
 
-  it('closes on escape', async () => {
+  it('[SRCH-013] closes on escape', async () => {
     const { repo } = await seed();
     const onClose = vi.fn();
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={onClose} />, repo);
@@ -200,7 +212,7 @@ describe('Note list overlay', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('lists titled notes and plain entries together in one list, tags below', async () => {
+  it('[SRCH-001] lists titled notes and plain entries together in one list, tags below', async () => {
     const repo = testRepo();
     const titled = await repo.createNote('# a real note\n\n#work');
     const entry = await repo.createNote('journal line\n\n#work');
@@ -218,7 +230,7 @@ describe('Note list overlay', () => {
     expect(onTag).toHaveBeenCalledWith('work');
   });
 
-  it('answers only with tags once the query starts with #', async () => {
+  it('[SRCH-010] answers only with tags once the query starts with #', async () => {
     const repo = testRepo();
     await repo.createNote('a real note\n\n#work');
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
@@ -245,7 +257,7 @@ describe('palette with thousands of notes', () => {
     );
   }, 60_000);
 
-  it('draws one page and offers the rest, instead of every row', async () => {
+  it('[SRCH-014] draws one page and offers the rest, instead of every row', async () => {
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
 
     expect(await screen.findByText(`note ${COUNT - 1}`)).toBeTruthy();
@@ -253,7 +265,7 @@ describe('palette with thousands of notes', () => {
     expect(screen.getByText(`${COUNT - 50} more`)).toBeTruthy();
   });
 
-  it('loads the next page when more is clicked', async () => {
+  it('[SRCH-014] loads the next page when more is clicked', async () => {
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
 
     await screen.findByText(`note ${COUNT - 1}`);
@@ -263,7 +275,7 @@ describe('palette with thousands of notes', () => {
     expect(screen.getByText(`${COUNT - 100} more`)).toBeTruthy();
   });
 
-  it('finds the one needle among thousands and drops the rest', async () => {
+  it('[SRCH-002] finds the one needle among thousands and drops the rest', async () => {
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
 
     await screen.findByText(`note ${COUNT - 1}`);

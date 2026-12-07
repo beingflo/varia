@@ -21,7 +21,7 @@ const open = (repo: ReturnType<typeof testRepo>, engine: Engine) =>
   renderWithRepo(() => <SyncProvider engine={engine}><Export /></SyncProvider>, repo);
 
 describe('export tab', () => {
-  it('downloads a zip of markdown files', async () => {
+  it('[EXP-001] downloads a zip of markdown files', async () => {
     const repo = testRepo();
     const id = await repo.createNote('note');
     await repo.saveBody(id, '# Lab\n\ncoalesce');
@@ -37,7 +37,7 @@ describe('export tab', () => {
     expect(await screen.findByText('1 note exported')).toBeTruthy();
   });
 
-  it('downloads the plaintext account envelope', async () => {
+  it('[EXP-002] downloads the plaintext account envelope', async () => {
     const repo = testRepo();
     const id = await repo.createNote('note');
     await repo.saveBody(id, '# Lab');
@@ -53,7 +53,7 @@ describe('export tab', () => {
     expect(file.ops.length).toBeGreaterThan(0);
   });
 
-  it('refuses an account export while remote ops are quarantined', async () => {
+  it('[EXP-002] refuses an account export while remote ops are quarantined', async () => {
     const repo = testRepo();
     await repo.applyRemotePage([], 1, 'acct', [
       { id: 'bad', device: 'd', kind: 'note_snapshot', note_id: 'n', created: 1, ciphertext: 'AAAA' },
@@ -65,7 +65,7 @@ describe('export tab', () => {
     expect(download).not.toHaveBeenCalled();
   });
 
-  it('warns that an unsynced account file is incomplete', async () => {
+  it('[EXP-002] warns that an unsynced account file is incomplete', async () => {
     open(testRepo(), fakeEngine({ state: 'error', error: 'offline', pending: 3 }, true));
     expect(await screen.findByText(/3 changes have not synced/)).toBeTruthy();
   });

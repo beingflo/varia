@@ -4,7 +4,7 @@ import { withoutTagLine } from './ops';
 import type { Op, OpKind } from './types';
 
 describe('account export and import', () => {
-  it('restores every note, body and item from the op log alone', async () => {
+  it('[EXP-002] restores every note, body and item from the op log alone', async () => {
     const a = testRepo('dev-a');
     const noteId = await a.createNote('# Lab\n\ncoalesce the retries');
     const listId = await a.createNote('Work');
@@ -27,7 +27,7 @@ describe('account export and import', () => {
     expect(restored[0].done).toBe(1);
   });
 
-  it('merges a second import instead of duplicating', async () => {
+  it('[IMP-001] merges a second import instead of duplicating', async () => {
     const a = testRepo('dev-a');
     await a.createNote('once');
     const ops = await a.exportOps();
@@ -39,14 +39,14 @@ describe('account export and import', () => {
     expect(await b.listNotes()).toHaveLength(1);
   });
 
-  it('refuses a newer op kind instead of silently dropping it', async () => {
+  it('[IMP-001] refuses a newer op kind instead of silently dropping it', async () => {
     const b = testRepo('dev-b');
     const future: Op = { id: 'f1', device: 'd', kind: 'future' as OpKind, note_id: 'n', lamport: 1, created: 1, payload: {} };
     await expect(b.importAccount([future])).rejects.toThrow('needs a newer Varia');
     expect(await b.exportOps()).toHaveLength(0);
   });
 
-  it('exports live top-level notes with their items, and leaves deleted ones out', async () => {
+  it('[EXP-002] exports live top-level notes with their items, and leaves deleted ones out', async () => {
     const repo = testRepo();
     await repo.createNote('# kept');
     const doomed = await repo.createNote('# gone');

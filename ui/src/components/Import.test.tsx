@@ -19,7 +19,7 @@ function pick(input: HTMLInputElement, picked: File) {
 }
 
 describe('import notes section', () => {
-  it('reports the format, then writes the notes on confirm', async () => {
+  it('[IMP-003] reports the format, then writes the notes on confirm', async () => {
     const repo = testRepo();
     renderWithRepo(() => <ImportNotes />, repo);
     const button = screen.getByRole('button', { name: 'import' });
@@ -33,7 +33,7 @@ describe('import notes section', () => {
     await waitFor(async () => expect((await repo.listNotes()).map((n) => n.title).sort()).toEqual(['note 1', 'note 2']));
   });
 
-  it('says what is wrong with the file instead of importing it', async () => {
+  it('[IMP-001] says what is wrong with the file instead of importing it', async () => {
     const repo = testRepo();
     renderWithRepo(() => <ImportNotes />, repo);
     pick(screen.getByLabelText('import file') as HTMLInputElement, file({ notes: [{ body: 'no dates' }] }));
@@ -41,7 +41,7 @@ describe('import notes section', () => {
     expect(await repo.listNotes()).toHaveLength(0);
   });
 
-  it('imports the same file twice as two sets of notes, since every import mints ids', async () => {
+  it('[IMP-003] imports the same file twice as two sets of notes, since every import mints ids', async () => {
     const repo = testRepo();
     renderWithRepo(() => <ImportNotes />, repo);
     const input = screen.getByLabelText('import file') as HTMLInputElement;

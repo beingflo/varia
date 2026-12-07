@@ -28,7 +28,7 @@ async function seed() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('tag stream', () => {
-  it('shows the entries newest first, whole, their tag line muted at the end', async () => {
+  it('[TAG-005 TAG-001 TAG-002 TAG-009] shows the entries newest first, whole, their tag line muted at the end', async () => {
     clock();
     const { repo } = await seed();
     renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
@@ -42,7 +42,7 @@ describe('tag stream', () => {
     expect(screen.getByText('2 entries')).toBeTruthy(); // on the far side of the header
   });
 
-  it("shows a note's items read-only, two levels deep", async () => {
+  it("[TAG-007] shows a note's items read-only, two levels deep", async () => {
     clock();
     const repo = testRepo();
     const note = await repo.createNote('note');
@@ -61,7 +61,7 @@ describe('tag stream', () => {
     expect(document.querySelectorAll('input.item-text')).toHaveLength(0);
   });
 
-  it('hides done children and their children with them', async () => {
+  it('[TAG-007] hides done children and their children with them', async () => {
     clock();
     const repo = testRepo();
     const note = await repo.createNote('note');
@@ -80,7 +80,7 @@ describe('tag stream', () => {
     expect(document.querySelectorAll('.tag-item .item-more')).toHaveLength(0);
   });
 
-  it("puts each note's items under that note", async () => {
+  it("[TAG-007] puts each note's items under that note", async () => {
     clock();
     const repo = testRepo();
     const a = await repo.createNote('note');
@@ -104,7 +104,7 @@ describe('tag stream', () => {
     expect(cardB.textContent).not.toContain('a-item');
   });
 
-  it('marks deeper nesting and multi-line items', async () => {
+  it('[TAG-007] marks deeper nesting and multi-line items', async () => {
     clock();
     const repo = testRepo();
     const note = await repo.createNote('note');
@@ -124,7 +124,7 @@ describe('tag stream', () => {
     expect(screen.queryByText('fuji')).toBeNull();
   });
 
-  it('a plain click on a child stays put: the row is read-only', async () => {
+  it('[TAG-007] a plain click on a child stays put: the row is read-only', async () => {
     clock();
     const repo = testRepo();
     const note = await repo.createNote('note');
@@ -139,7 +139,7 @@ describe('tag stream', () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
-  it('⌘-click anywhere in an entry opens the parent note in a new tab', async () => {
+  it('[TAG-008] ⌘-click anywhere in an entry opens the parent note in a new tab', async () => {
     clock();
     const repo = testRepo();
     const note = await repo.createNote('note');
@@ -156,7 +156,7 @@ describe('tag stream', () => {
     expect(opened).toHaveBeenCalledWith(`/note/${note}`, '_blank', 'noopener,noreferrer');
   });
 
-  it('links an entry to its note, so a modified click can open a tab', async () => {
+  it('[TAG-003] links an entry to its note, so a modified click can open a tab', async () => {
     clock();
     const { repo, second } = await seed();
     const onOpen = vi.fn();
@@ -172,7 +172,7 @@ describe('tag stream', () => {
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: second }));
   });
 
-  it('files a new entry under the stream tag, and only ⌘S ends it', async () => {
+  it('[TAG-017 TAG-016] files a new entry under the stream tag, and only ⌘S ends it', async () => {
     clock();
     const { repo } = await seed();
     renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
@@ -194,7 +194,7 @@ describe('tag stream', () => {
     expect(entry.textContent).toBe('a fresh entry\n\nthe caret was the problem\n#work');
   });
 
-  it('keeps the tag line out of the document, so a background flush cannot cost the entry its tag', async () => {
+  it('[TAG-017 TAG-019] keeps the tag line out of the document, so a background flush cannot cost the entry its tag', async () => {
     clock();
     const { repo } = await seed();
     renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
@@ -222,7 +222,7 @@ describe('tag stream', () => {
     expect(await screen.findByText(/and then some/)).toBeTruthy();
   });
 
-  it('Escape drops a still-empty new entry but never one being written', async () => {
+  it('[TAG-020] Escape drops a still-empty new entry but never one being written', async () => {
     clock();
     const { repo } = await seed();
     renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
@@ -242,7 +242,7 @@ describe('tag stream', () => {
     expect(screen.getByLabelText('note body')).toBeTruthy();
   });
 
-  it('the tap discard control shows only while the draft is empty', async () => {
+  it('[TAG-020] the tap discard control shows only while the draft is empty', async () => {
     clock();
     const { repo } = await seed();
     renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
@@ -257,7 +257,7 @@ describe('tag stream', () => {
     expect(screen.queryByLabelText('discard draft')).toBeNull();
   });
 
-  it('⌘Enter saves the new entry like ⌘S', async () => {
+  it('[TAG-018] ⌘Enter saves the new entry like ⌘S', async () => {
     clock();
     const { repo } = await seed();
     renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
@@ -275,7 +275,7 @@ describe('tag stream', () => {
     await waitFor(() => expect(screen.queryByLabelText('note body')).toBeNull());
   });
 
-  it('shows one page of a thousand entries without waiting on the whole stream', async () => {
+  it('[TAG-006] shows one page of a thousand entries without waiting on the whole stream', async () => {
     const repo = testRepo();
     await repo.importNotes(
       Array.from({ length: 1000 }, (_, i) => ({
@@ -293,7 +293,7 @@ describe('tag stream', () => {
     expect(document.querySelectorAll('.tag-entry')).toHaveLength(50);
   }, 30_000);
 
-  it('pages with "load older" instead of rendering the whole history', async () => {
+  it('[TAG-006] pages with "load older" instead of rendering the whole history', async () => {
     clock();
     const repo = testRepo();
     for (let i = 0; i < 127; i++) {
@@ -313,7 +313,7 @@ describe('tag stream', () => {
 });
 
 describe('tag dashboard', () => {
-  it('shows the newest five as read-write columns, items included, and truncates the rest', async () => {
+  it('[TAG-010 TAG-011] shows the newest five as read-write columns, items included, and truncates the rest', async () => {
     clock();
     const repo = testRepo();
     for (let i = 0; i < 7; i++) {

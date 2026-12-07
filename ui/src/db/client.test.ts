@@ -33,7 +33,7 @@ const fakeOps = (count: number) =>
   }));
 
 describe('worker client', () => {
-  it('notifies this tab on a write, without waiting for its own broadcast', async () => {
+  it('[CLNT-004] notifies this tab on a write, without waiting for its own broadcast', async () => {
     const { worker, channel } = fakes();
     const repo = createClient(worker as unknown as Worker, channel as unknown as BroadcastChannel);
     const seen = vi.fn();
@@ -47,7 +47,7 @@ describe('worker client', () => {
 
   // The trap: a page of pulled ops applied one by one was one worker call, one commit and one view
   // refresh per op. A page must be one call and one notification.
-  it('applies a pulled page in a single worker call and a single notification', async () => {
+  it('[SYNC-043 SYNC-046] applies a pulled page in a single worker call and a single notification', async () => {
     const { worker, channel } = fakes();
     const repo = createClient(worker as unknown as Worker, channel as unknown as BroadcastChannel);
     const seen = vi.fn();
@@ -61,7 +61,7 @@ describe('worker client', () => {
     expect(channel.postMessage).toHaveBeenCalledTimes(1); // other tabs refresh once, not 200 times
   });
 
-  it('treats sync bookkeeping as no change at all', async () => {
+  it('[CLNT-004] treats sync bookkeeping as no change at all', async () => {
     const { worker, channel } = fakes();
     const repo = createClient(worker as unknown as Worker, channel as unknown as BroadcastChannel);
     const seen = vi.fn();
@@ -78,7 +78,7 @@ describe('worker client', () => {
     expect(channel.postMessage).not.toHaveBeenCalled();
   });
 
-  it('refreshes views on a pulled page without treating it as a local write', async () => {
+  it('[SYNC-037] refreshes views on a pulled page without treating it as a local write', async () => {
     const { worker, channel } = fakes();
     worker.applyResult = 2;
     const repo = createClient(worker as unknown as Worker, channel as unknown as BroadcastChannel);
@@ -96,7 +96,7 @@ describe('worker client', () => {
     expect(channel.postMessage).toHaveBeenCalledWith('applyRemotePage');
   });
 
-  it('notifies on writes from other tabs, and never on reads', async () => {
+  it('[CLNT-004] notifies on writes from other tabs, and never on reads', async () => {
     const { worker, channel } = fakes();
     const repo = createClient(worker as unknown as Worker, channel as unknown as BroadcastChannel);
     const seen = vi.fn();

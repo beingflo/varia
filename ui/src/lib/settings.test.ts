@@ -4,7 +4,7 @@ import { tagDashboard, toggleTagView } from './settings';
 afterEach(() => localStorage.clear());
 
 describe('per-tag view', () => {
-  it('opens as the reader by default and remembers the dashboard per tag', () => {
+  it('[TAG-013] opens as the reader by default and remembers the dashboard per tag', () => {
     expect(tagDashboard('work')).toBe(false);
 
     toggleTagView('work');

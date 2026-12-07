@@ -64,6 +64,7 @@ fn payload(tag: u8) -> Vec<u8> {
     vec![tag; 28]
 }
 
+/// SVC-005
 #[tokio::test]
 async fn healthz_is_open() {
     let request = Request::get("/healthz").body(Body::empty()).unwrap();
@@ -71,6 +72,7 @@ async fn healthz_is_open() {
     assert_eq!(status, StatusCode::OK);
 }
 
+/// SVC-012 SVC-001 SYNC-015 SYNC-034 SVC-036
 #[tokio::test]
 async fn signup_is_rate_limited_per_ip() {
     let app = app();
@@ -111,6 +113,7 @@ async fn signup_is_rate_limited_per_ip() {
     assert_eq!(status, StatusCode::OK);
 }
 
+/// SYNC-019
 #[tokio::test]
 async fn rejects_a_missing_or_wrong_token() {
     let app = app();
@@ -125,6 +128,7 @@ async fn rejects_a_missing_or_wrong_token() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
+/// SVC-007 SVC-002 SVC-035
 #[tokio::test]
 async fn pushes_are_ordered_and_pulled_once_per_cursor() {
     let app = app();
@@ -152,6 +156,7 @@ async fn pushes_are_ordered_and_pulled_once_per_cursor() {
     assert_eq!(body["cursor"], 2);
 }
 
+/// SYNC-049
 #[tokio::test]
 async fn a_push_from_behind_still_gets_the_ops_in_between() {
     let app = app();
@@ -167,6 +172,7 @@ async fn a_push_from_behind_still_gets_the_ops_in_between() {
     assert!(body["cursor"].as_i64().unwrap() >= 3);
 }
 
+/// SVC-006 SVC-034
 #[tokio::test]
 async fn a_retried_push_is_ignored() {
     let app = app();
@@ -181,6 +187,7 @@ async fn a_retried_push_is_ignored() {
     assert_eq!(body["usage_bytes"], 28);
 }
 
+/// SVC-008
 #[tokio::test]
 async fn pull_reports_the_head_so_a_client_can_notice_a_lost_log() {
     let app = app();
@@ -198,6 +205,7 @@ async fn pull_reports_the_head_so_a_client_can_notice_a_lost_log() {
     assert_eq!(body["ops"].as_array().unwrap().len(), 0);
 }
 
+/// SVC-006
 #[tokio::test]
 async fn identity_is_the_op_id_and_never_the_device() {
     let app = app();
@@ -220,6 +228,7 @@ async fn identity_is_the_op_id_and_never_the_device() {
     assert_eq!(ops[1]["id"], "op-1");
 }
 
+/// SVC-007
 #[tokio::test]
 async fn pull_reports_more_and_pages_by_cursor() {
     let app = app_with(Config { pull_limit: 2, ..Config::default() });
@@ -238,6 +247,7 @@ async fn pull_reports_more_and_pages_by_cursor() {
     assert_eq!(second["cursor"], 3);
 }
 
+/// SVC-013 SVC-032 SVC-038 SYNC-032
 #[tokio::test]
 async fn a_full_account_accepts_a_prefix_and_still_pulls() {
     let app = app_with(Config { cap_bytes: 40, ..Config::default() }); // room for one 28-byte op
@@ -262,6 +272,7 @@ async fn a_full_account_accepts_a_prefix_and_still_pulls() {
     assert_eq!(body["usage_bytes"], 28);
 }
 
+/// SVC-014 SYNC-031
 #[tokio::test]
 async fn rejects_a_push_with_too_many_ops() {
     let app = app_with(Config { max_ops: 2, ..Config::default() });
@@ -278,6 +289,7 @@ async fn rejects_a_push_with_too_many_ops() {
     assert_eq!(body["ops"].as_array().unwrap().len(), 0);
 }
 
+/// SVC-012 SYNC-033
 #[tokio::test]
 async fn sync_is_rate_limited_per_token() {
     let app = app_with(Config { sync_burst: 2.0, sync_per_min: 0.0, ..Config::default() });
@@ -293,6 +305,7 @@ async fn sync_is_rate_limited_per_token() {
     assert_eq!(body["error"], "rate_limited");
 }
 
+/// SVC-037
 #[tokio::test]
 async fn validates_the_envelope_before_storing_anything() {
     let app = app_with(Config { max_op_bytes: 40, ..Config::default() });
@@ -319,6 +332,7 @@ async fn validates_the_envelope_before_storing_anything() {
     assert_eq!(body["usage_bytes"], 0);
 }
 
+/// SVC-003 CLNT-008
 #[tokio::test]
 async fn serves_the_ui_with_an_spa_fallback() {
     let dir = tempfile::tempdir().unwrap();

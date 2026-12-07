@@ -20,32 +20,32 @@ const dot = (engine: Engine) => {
 };
 
 describe('sync dot', () => {
-  it('is green after a good sync', () => {
+  it('[SYNC-007] is green after a good sync', () => {
     const el = dot(fake({ state: 'idle', last: Date.now() - 60_000 }))!;
     expect(el.classList.contains('ok')).toBe(true);
     expect(el.getAttribute('aria-label')).toBe('synced');
     expect(el.getAttribute('title')).toBeNull();
   });
 
-  it('pulses while a sync runs', () => {
+  it('[SYNC-007] pulses while a sync runs', () => {
     const el = dot(fake({ state: 'syncing' }))!;
     expect(el.classList.contains('syncing')).toBe(true);
   });
 
-  it('goes hollow when the last attempt failed, and names the reason', () => {
+  it('[SYNC-007] goes hollow when the last attempt failed, and names the reason', () => {
     const el = dot(fake({ state: 'error', error: 'offline' }))!;
     expect(el.classList.contains('failed')).toBe(true);
     expect(el.getAttribute('aria-label')).toBe('sync failed: offline');
   });
 
-  it('is not green or synced while remote ops are quarantined', () => {
+  it('[SYNC-007] is not green or synced while remote ops are quarantined', () => {
     const el = dot(fake({ state: 'idle', last: Date.now(), skipped: 2 }))!;
     expect(el.classList.contains('ok')).toBe(false);
     expect(el.classList.contains('failed')).toBe(true);
     expect(el.getAttribute('aria-label')).toBe('sync incomplete: 2 ops need repair');
   });
 
-  it('is absent when sync is off', () => {
+  it('[SYNC-007] is absent when sync is off', () => {
     expect(dot(fake({}, false))).toBeNull();
   });
 });

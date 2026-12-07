@@ -64,7 +64,7 @@ const joinButton = () => screen.getByRole('button', { name: 'join this device' }
 const createButton = () => screen.getByRole('button', { name: 'create a new account' });
 
 describe('sync overlay', () => {
-  it('keeps join disabled until both secrets are pasted, then enrols', async () => {
+  it('[SYNC-011] keeps join disabled until both secrets are pasted, then enrols', async () => {
     const { engine } = fakeEngine();
     open(engine);
 
@@ -81,7 +81,7 @@ describe('sync overlay', () => {
     expect(engine.signup).not.toHaveBeenCalled();
   });
 
-  it('shows token and key separately after signup, and never the key again', async () => {
+  it('[SYNC-012] shows token and key separately after signup, and never the key again', async () => {
     const { engine } = fakeEngine();
     open(engine);
 
@@ -100,7 +100,7 @@ describe('sync overlay', () => {
     expect(screen.getByText(TOKEN)).toBeTruthy();
   });
 
-  it('returns to the form after unlinking, in two steps', async () => {
+  it('[SYNC-013] returns to the form after unlinking, in two steps', async () => {
     const { engine, setEnrolled, setToken } = fakeEngine();
     setEnrolled(true);
     setToken(TOKEN);
@@ -114,7 +114,7 @@ describe('sync overlay', () => {
     expect(await screen.findByRole('button', { name: 'join this device' })).toBeTruthy();
   });
 
-  it('purges the local database in two steps, after stopping sync', async () => {
+  it('[SYNC-014] purges the local database in two steps, after stopping sync', async () => {
     const { engine, setEnrolled } = fakeEngine();
     setEnrolled(true);
     // jsdom's location is not configurable: replace the whole object for the length of the test.
@@ -135,7 +135,7 @@ describe('sync overlay', () => {
     expect(await repo.listNotes({})).toEqual([]);
   });
 
-  it('does not start a sync just because the settings tab opened', async () => {
+  it('[SYNC-002] does not start a sync just because the settings tab opened', async () => {
     const { engine, setEnrolled, setToken } = fakeEngine({}, { state: 'idle', last: Date.now(), pending: 3 });
     setEnrolled(true);
     setToken(TOKEN);

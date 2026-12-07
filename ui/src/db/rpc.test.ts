@@ -26,7 +26,7 @@ function recorder() {
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe('leader router', () => {
-  it("answers a follower's request from the leader", async () => {
+  it("[CLNT-001] answers a follower's request from the leader", async () => {
     const connect = bus();
     const leader = createRouter({ id: 'L', channel: connect(), writes: new Set(), send: vi.fn() });
     const sent = vi.fn();
@@ -40,7 +40,7 @@ describe('leader router', () => {
     expect(sent).toHaveBeenCalledWith(1, ['a'], undefined);
   });
 
-  it('ignores a reply addressed to another tab', async () => {
+  it('[CLNT-001] ignores a reply addressed to another tab', async () => {
     const { channel } = recorder();
     const sent = vi.fn();
     const router = createRouter({ id: 'F', channel, writes: new Set(), send: sent });
@@ -51,7 +51,7 @@ describe('leader router', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
-  it('resends reads and rejects writes after the leader changes', () => {
+  it('[CLNT-001] resends reads and rejects writes after the leader changes', () => {
     const { channel, posted } = recorder();
     const sent = vi.fn();
     const router = createRouter({ id: 'F', channel, writes: new Set(['saveBody']), send: sent });
@@ -68,7 +68,7 @@ describe('leader router', () => {
     expect(sent).toHaveBeenCalledWith(2, undefined, expect.stringContaining('leader changed'));
   });
 
-  it('waits for a leader before a follower sends anything', () => {
+  it('[CLNT-001] waits for a leader before a follower sends anything', () => {
     const { channel, posted } = recorder();
     const router = createRouter({ id: 'F', channel, writes: new Set(), send: vi.fn() });
     router.request(1, 'listNotes', []);
@@ -79,7 +79,7 @@ describe('leader router', () => {
     expect(posted.filter((m) => 'from' in m)).toHaveLength(1);
   });
 
-  it('re-announces itself to a tab that started after the leader broadcast', async () => {
+  it('[CLNT-001] re-announces itself to a tab that started after the leader broadcast', async () => {
     const connect = bus();
     const leader = createRouter({ id: 'L', channel: connect(), writes: new Set(), send: vi.fn() });
     leader.becomeLeader({ listNotes: () => ['a'] });
@@ -93,7 +93,7 @@ describe('leader router', () => {
     expect(sent).toHaveBeenCalledWith(1, ['a'], undefined);
   });
 
-  it('fails everything waiting when the database never opens', () => {
+  it('[CLNT-001] fails everything waiting when the database never opens', () => {
     const { channel } = recorder();
     const sent = vi.fn();
     const router = createRouter({ id: 'F', channel, writes: new Set(), send: sent });

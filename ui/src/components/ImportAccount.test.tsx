@@ -39,7 +39,7 @@ const open = (repo: ReturnType<typeof testRepo>, engine: Engine) =>
   renderWithRepo(() => <SyncProvider engine={engine}><ImportAccount /></SyncProvider>, repo);
 
 describe('import account section', () => {
-  it('restores an exported log into the database', async () => {
+  it('[IMP-001] restores an exported log into the database', async () => {
     const { id, json } = await accountFile();
     const repo = testRepo('dev-b');
     const reload = stubReload();
@@ -54,14 +54,14 @@ describe('import account section', () => {
     await waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 2500 });
   });
 
-  it('reports a file that is not an account export', async () => {
+  it('[IMP-001] reports a file that is not an account export', async () => {
     const repo = testRepo('dev-b');
     open(repo, fakeEngine());
     pick(screen.getByLabelText('account export file') as HTMLInputElement, '{"format":"other"}');
     expect(await screen.findByText(/not a varia account/)).toBeTruthy();
   });
 
-  it('asks before pushing a restored log into an already-linked account', async () => {
+  it('[IMP-002] asks before pushing a restored log into an already-linked account', async () => {
     const { json } = await accountFile();
     const repo = testRepo('dev-b');
     stubReload();

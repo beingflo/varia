@@ -42,13 +42,13 @@ function snapshot(
 }
 
 describe('database setup', () => {
-  it('keeps the device id across opens and initialises no notes', () => {
+  it('[DATA-052] keeps the device id across opens and initialises no notes', () => {
     const db = nodeDb();
     expect(repo.openDb(db)).toBe(repo.openDb(db));
     expect(repo.listNotes(db)).toEqual([]);
   });
 
-  it('migrates a populated v1 database without losing its op log', () => {
+  it('[DATA-027] migrates a populated v1 database without losing its op log', () => {
     const db = fresh();
     const id = repo.createNote(db, 'kept across migration');
     const ops = repo.exportOps(db);
@@ -62,7 +62,7 @@ describe('database setup', () => {
     expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(5);
   });
 
-  it('adds the display indexes and backfills rank_updated when migrating a v2 database', () => {
+  it('[DATA-026] adds the display indexes and backfills rank_updated when migrating a v2 database', () => {
     const db = fresh();
     repo.importNotes(db, [
       { createdAt: 1000, modifiedAt: 1000, body: 'older' },
@@ -89,7 +89,7 @@ describe('database setup', () => {
     expect(repo.listNotes(db).map((n) => n.title)).toEqual(['older', 'newer', 'oldest']);
   });
 
-  it('seeks the child index for a parent lookup instead of scanning every note', () => {
+  it('[DATA-026] seeks the child index for a parent lookup instead of scanning every note', () => {
     const db = fresh();
     const plan = db
       .all<{ detail: string }>('EXPLAIN QUERY PLAN SELECT max(updated) FROM note WHERE container = ? AND deleted = 0')
@@ -98,7 +98,7 @@ describe('database setup', () => {
     expect(plan).toContain('note_container_deleted_updated');
   });
 
-  it('refuses a newer schema without modifying it', () => {
+  it('[DATA-027] refuses a newer schema without modifying it', () => {
     const db = fresh();
     db.exec('PRAGMA user_version = 99');
     expect(() => repo.openDb(db)).toThrow('newer than this Varia');
@@ -107,7 +107,7 @@ describe('database setup', () => {
 });
 
 describe('import', () => {
-  it('writes an ordinary note per entry, with a fresh id and the old dates', () => {
+  it('[IMP-003] writes an ordinary note per entry, with a fresh id and the old dates', () => {
     const db = fresh();
     const dates = { createdAt: 1_633_823_136_000, modifiedAt: 1_640_000_000_000 };
     expect(repo.importNotes(db, [{ ...dates, body: '## Old note\n\nbody' }, { ...dates, body: '# Second' }])).toBe(2);
@@ -123,7 +123,7 @@ describe('import', () => {
     expect(repo.heads(db, note.id)).toHaveLength(1);
   });
 
-  it('adds the same file again as new notes: a fresh id per import', () => {
+  it('[IMP-003] adds the same file again as new notes: a fresh id per import', () => {
     const db = fresh();
     const note = { createdAt: 1, modifiedAt: 1, body: '## one' };
     repo.importNotes(db, [note]);
@@ -133,7 +133,7 @@ describe('import', () => {
 });
 
 describe('notes', () => {
-  it('exists once it has a version, with a title from the first body line', () => {
+  it('[DATA-003] exists once it has a version, with a title from the first body line', () => {
     const db = fresh();
     const id = repo.createNote(db, '\n# Groceries\nmilk');
     const note = repo.getNote(db, id)!;
@@ -142,14 +142,14 @@ describe('notes', () => {
     expect(repo.listNotes(db).map((n) => n.id)).toEqual([id]);
   });
 
-  it('writes nothing when the body did not change', () => {
+  it('[EDIT-018] writes nothing when the body did not change', () => {
     const db = fresh();
     const id = repo.createNote(db, 'a');
     expect(repo.saveBody(db, id, 'a')).toBe(false);
     expect(repo.versions(db, id)).toHaveLength(1);
   });
 
-  it('refuses a change too large to ever sync, instead of queuing an op the server would reject', () => {
+  it('[SYNC-042] refuses a change too large to ever sync, instead of queuing an op the server would reject', () => {
     const db = fresh();
     const id = repo.createNote(db, 'small');
     expect(() => repo.saveBody(db, id, 'x'.repeat(4_500_001))).toThrow('too large to sync');
@@ -157,7 +157,7 @@ describe('notes', () => {
     expect(repo.unpushed(db).map((op) => op.kind)).toEqual(['note_snapshot']);
   });
 
-  it('keeps outbox order at insert order, so a clock step back cannot push a delta before its parent', () => {
+  it('[SYNC-040] keeps outbox order at insert order, so a clock step back cannot push a delta before its parent', () => {
     const db = fresh();
     const real = Date.now();
     const id = repo.createNote(db, 'x'.repeat(300));
@@ -167,7 +167,7 @@ describe('notes', () => {
     expect(repo.unpushed(db).map((op) => op.kind)).toEqual(['note_snapshot', 'note_delta']);
   });
 
-  it('chains versions by parent and keeps a competing branch', () => {
+  it('[DATA-043 DATA-048] chains versions by parent and keeps a competing branch', () => {
     const db = fresh();
     const id = repo.createNote(db, 'one');
     repo.saveBody(db, id, 'two');
@@ -180,7 +180,7 @@ describe('notes', () => {
     expect(repo.getNote(db, id)!.body).toBe('theirs');
   });
 
-  it('ignores a snapshot that loses the lamport race', () => {
+  it('[DATA-004 DATA-025 DATA-044] ignores a snapshot that loses the lamport race', () => {
     const db = fresh();
     const id = repo.createNote(db, 'one');
     repo.saveBody(db, id, 'newer');
@@ -189,11 +189,11 @@ describe('notes', () => {
     expect(repo.versions(db, id)).toHaveLength(3);
   });
 
-  it('finds no note to show on an empty database', () => {
+  it('[DATA-003] finds no note to show on an empty database', () => {
     expect(repo.randomNote(fresh())).toBeUndefined();
   });
 
-  it('picks a random live top-level note, never an item, a done or a deleted one', () => {
+  it('[CLNT-015] picks a random live top-level note, never an item, a done or a deleted one', () => {
     const db = fresh();
     const alpha = repo.createNote(db, 'alpha');
     const beta = repo.createNote(db, 'beta');
@@ -210,7 +210,7 @@ describe('notes', () => {
 });
 
 describe('tags and reserved state', () => {
-  it('derives the tag line into note_tag on save, and drops it again when it goes', () => {
+  it('[DATA-031] derives the tag line into note_tag on save, and drops it again when it goes', () => {
     const db = fresh();
     const id = repo.createNote(db, 'entry\n\n#work #urgent');
     expect(repo.tagsOf(db, id)).toEqual(['urgent', 'work']);
@@ -220,13 +220,13 @@ describe('tags and reserved state', () => {
     expect(repo.tagsOf(db, id)).toEqual([]);
   });
 
-  it('derives a pulled snapshot too, not just a local save', () => {
+  it('[DATA-031] derives a pulled snapshot too, not just a local save', () => {
     const db = fresh();
     snapshot(db, 'n1', 'pulled entry\n\n#urgent #work', 2);
     expect(repo.tagsOf(db, 'n1')).toEqual(['urgent', 'work']);
   });
 
-  it('does not invent a tag from a heading or a sentence that ends in one', () => {
+  it('[DATA-029] does not invent a tag from a heading or a sentence that ends in one', () => {
     const db = fresh();
     const id = repo.createNote(db, '#work is not a title tag');
     expect(repo.tagsOf(db, id)).toEqual([]);
@@ -234,7 +234,7 @@ describe('tags and reserved state', () => {
     expect(repo.tagsOf(db, id)).toEqual([]);
   });
 
-  it('checks off and unchecks each as one version, cleaning the tag line', () => {
+  it('[DATA-032 DATA-005] checks off and unchecks each as one version, cleaning the tag line', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'Buy milk');
@@ -251,7 +251,7 @@ describe('tags and reserved state', () => {
     expect(repo.getNote(db, item)!.done).toBe(0);
   });
 
-  it('keeps other tags when checking off, and removes the line when it empties', () => {
+  it('[DATA-032] keeps other tags when checking off, and removes the line when it empties', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'Buy milk');
@@ -262,7 +262,7 @@ describe('tags and reserved state', () => {
     expect(repo.getNote(db, item)!.body).toBe('Buy milk\n\n#work #urgent');
   });
 
-  it('deletes and restores each as one version', () => {
+  it('[DATA-032] deletes and restores each as one version', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'Buy milk');
@@ -276,7 +276,7 @@ describe('tags and reserved state', () => {
     expect(repo.items(db, list, true).map((i) => i.body)).toEqual(['Buy milk']);
   });
 
-  it('archives a top-level note when #done is typed on its tag line', () => {
+  it('[DATA-035] archives a top-level note when #done is typed on its tag line', () => {
     const db = fresh();
     const id = repo.createNote(db, 'an entry');
     repo.saveBody(db, id, 'an entry\n\n#done');
@@ -287,7 +287,7 @@ describe('tags and reserved state', () => {
 });
 
 describe('items', () => {
-  it('adds items in creation order and hides done ones by default', () => {
+  it('[DATA-038 ITEM-017] adds items in creation order and hides done ones by default', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const a = repo.addItem(db, list, 'first');
@@ -299,7 +299,7 @@ describe('items', () => {
     expect(repo.listNotes(db)[0].open_items).toBe(1);
   });
 
-  it('clears done from every item down the chain, and reports whether it wrote', () => {
+  it('[DATA-033 DATA-022] clears done from every item down the chain, and reports whether it wrote', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Pack');
     const clothes = repo.addItem(db, list, 'clothes');
@@ -317,7 +317,7 @@ describe('items', () => {
     expect(repo.clearDone(db, list)).toBe(false); // a second pass writes nothing
   });
 
-  it('edits only the first line, preserving the rest and the tag line', () => {
+  it('[ITEM-005] edits only the first line, preserving the rest and the tag line', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'Buy milk');
@@ -326,7 +326,7 @@ describe('items', () => {
     expect(repo.getNote(db, item)!.body).toBe('Buy oat milk\nsecond line\n\n#work');
   });
 
-  it('emptying a row deletes the item', () => {
+  it('[ITEM-016] emptying a row deletes the item', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'typo');
@@ -335,7 +335,7 @@ describe('items', () => {
     expect(repo.getNote(db, item)!.deleted).toBe(1);
   });
 
-  it('orders by the first version, lamport then device', () => {
+  it('[DATA-038 DATA-023] orders by the first version, lamport then device', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     snapshot(db, 'later', 'later', 9, { in: list });
@@ -343,7 +343,7 @@ describe('items', () => {
     expect(repo.items(db, list, true).map((i) => i.id)).toEqual(['earlier', 'later']);
   });
 
-  it('reads two levels in one call, each with its own child count', () => {
+  it('[DATA-039] reads two levels in one call, each with its own child count', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const child = repo.addItem(db, list, 'fruit');
@@ -358,7 +358,7 @@ describe('items', () => {
     expect(tree.children[0].child_count).toBe(1);
   });
 
-  it('reads many notes\' trees in one call, for a view that draws several at once', () => {
+  it('[DATA-039] reads many notes\' trees in one call, for a view that draws several at once', () => {
     const db = fresh();
     const a = repo.createNote(db, 'A');
     const b = repo.createNote(db, 'B');
@@ -371,7 +371,7 @@ describe('items', () => {
     expect(tree.children.map((i) => i.body)).toEqual(['b2']);
   });
 
-  it('leaves done rows out of a tree read unless asked for them', () => {
+  it('[DATA-034] leaves done rows out of a tree read unless asked for them', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     repo.addItem(db, list, 'open');
@@ -384,7 +384,7 @@ describe('items', () => {
 });
 
 describe('inherited state down the container chain', () => {
-  it('hides items of a deleted container, lists them in the stream, and returns on restore', () => {
+  it('[DATA-034] hides items of a deleted container, lists them in the stream, and returns on restore', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'Buy milk');
@@ -403,7 +403,7 @@ describe('inherited state down the container chain', () => {
     expect(repo.getNote(db, item)!.deleted).toBe(0);
   });
 
-  it('follows the chain for done too, so archiving a list marks its open items', () => {
+  it('[DATA-033] follows the chain for done too, so archiving a list marks its open items', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'Buy milk');
@@ -418,12 +418,12 @@ describe('inherited state down the container chain', () => {
 });
 
 describe('structure', () => {
-  it('refuses an item on a blank note that has no version', () => {
+  it('[DATA-036] refuses an item on a blank note that has no version', () => {
     const db = fresh();
     expect(() => repo.addItem(db, 'no-such-note', 'x')).toThrow(/no version/);
   });
 
-  it('commits the container before its first item', () => {
+  it('[DATA-036] commits the container before its first item', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'first');
@@ -432,13 +432,13 @@ describe('structure', () => {
     expect(listVersion.lamport).toBeLessThan(itemVersion.lamport);
   });
 
-  it('shows an item with a missing container as top-level instead of hiding it', () => {
+  it('[DATA-037] shows an item with a missing container as top-level instead of hiding it', () => {
     const db = fresh();
     snapshot(db, 'orphan', 'lost item', 4, { in: 'ghost-container' });
     expect(repo.listNotes(db).map((n) => n.id)).toEqual(['orphan']);
   });
 
-  it('refuses a container that would make a loop, treating the note as top-level', () => {
+  it('[DATA-037] refuses a container that would make a loop, treating the note as top-level', () => {
     const db = fresh();
     const a = repo.createNote(db, 'A');
     const b = repo.addItem(db, a, 'B');
@@ -450,7 +450,7 @@ describe('structure', () => {
 });
 
 describe('the reader follows `in` to move a note', () => {
-  it('moves the note when a winning version changes its container', () => {
+  it('[DATA-004 DATA-002 DATA-021] moves the note when a winning version changes its container', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const other = repo.createNote(db, 'Other');
@@ -468,7 +468,7 @@ describe('the reader follows `in` to move a note', () => {
 });
 
 describe('concurrency across two devices', () => {
-  it('checks off different items with no conflict', () => {
+  it('[SYNC-054] checks off different items with no conflict', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const a = repo.addItem(db, list, 'a');
@@ -481,7 +481,7 @@ describe('concurrency across two devices', () => {
     expect(repo.heads(db, a)).toHaveLength(1);
   });
 
-  it('adds items to the same list without touching the container', () => {
+  it('[DATA-049 SYNC-059] adds items to the same list without touching the container', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const before = repo.getNote(db, list)!.lamport;
@@ -491,7 +491,7 @@ describe('concurrency across two devices', () => {
     expect(repo.items(db, list, true)).toHaveLength(2);
   });
 
-  it('checks the same item on two devices into two identical heads, not a conflict', () => {
+  it('[DATA-045] checks the same item on two devices into two identical heads, not a conflict', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'Buy milk');
@@ -503,7 +503,7 @@ describe('concurrency across two devices', () => {
     expect(repo.getNote(db, item)!.done).toBe(1);
   });
 
-  it('forks on an edit racing a check-off, and the later one wins', () => {
+  it('[SYNC-057 DATA-047 SYNC-058] forks on an edit racing a check-off, and the later one wins', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Work');
     const item = repo.addItem(db, list, 'Buy milk');
@@ -517,7 +517,7 @@ describe('concurrency across two devices', () => {
 });
 
 describe('search', () => {
-  it('shows an item hit with its container, and excludes done and deleted ones', () => {
+  it('[DATA-040 DATA-041 DATA-042] shows an item hit with its container, and excludes done and deleted ones', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Groceries');
     const item = repo.addItem(db, list, 'buy cacao');
@@ -535,7 +535,7 @@ describe('search', () => {
     expect(repo.searchNotes(db, { q: 'cacao' }).hits).toEqual([]);
   });
 
-  it('lists top-level notes as one set, and items as their own', () => {
+  it('[DATA-040] lists top-level notes as one set, and items as their own', () => {
     const db = fresh();
     const titled = repo.createNote(db, '# Heading\n\ntext about coalesce');
     const entry = repo.createNote(db, 'a line about coalesce\n\n#work');
@@ -549,7 +549,7 @@ describe('search', () => {
     expect(ids('items')).toEqual([item]);
   });
 
-  it('caps the list but says how many matched', () => {
+  it('[SRCH-014] caps the list but says how many matched', () => {
     const db = fresh();
     for (let i = 0; i < 3; i += 1) repo.createNote(db, `note ${i} about coalesce`);
     const page = repo.searchNotes(db, { q: 'coalesce', limit: 2 });
@@ -557,7 +557,7 @@ describe('search', () => {
     expect(page.total).toBe(3);
   });
 
-  it('ranks a parent by its newest live child, and drops it again when the child is removed', () => {
+  it('[DATA-024] ranks a parent by its newest live child, and drops it again when the child is removed', () => {
     const db = fresh();
     repo.importNotes(db, [
       { createdAt: 1000, modifiedAt: 1000, body: 'older' },
@@ -576,7 +576,7 @@ describe('search', () => {
     expect(repo.listNotes(db).map((n) => n.title)).toEqual(['newer', 'older']);
   });
 
-  it('flags a hit that has a live child, and clears it when the child is removed', () => {
+  it('[SRCH-007] flags a hit that has a live child, and clears it when the child is removed', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Groceries');
     repo.createNote(db, 'plain');
@@ -591,7 +591,7 @@ describe('search', () => {
     expect(flag('Groceries')).toBe(0);
   });
 
-  it('ranks a title match above a newer body-only match', () => {
+  it('[SRCH-008] ranks a title match above a newer body-only match', () => {
     const db = fresh();
     repo.importNotes(db, [
       { createdAt: 1000, modifiedAt: 1000, body: '# coalesce heading\n\nnothing' },
@@ -614,7 +614,7 @@ describe('rank by newest child', () => {
   /** `snapshot` dates a version `base + lamport`, so each case has a known number. */
   const at = (lamport: number) => 1_700_000_000_000 + lamport;
 
-  it('ranks a parent by its newest live child, never by a grandchild', () => {
+  it('[DATA-024] ranks a parent by its newest live child, never by a grandchild', () => {
     const db = fresh();
     snapshot(db, 'P', 'parent', 1);
     snapshot(db, 'C', 'child', 10, { in: 'P' });
@@ -624,7 +624,7 @@ describe('rank by newest child', () => {
     expect(rank(db, 'P')).toBe(at(10)); // only the direct child; the grandchild never reaches up
   });
 
-  it('takes the maximum over several children, then falls back as they are deleted', () => {
+  it('[DATA-024] takes the maximum over several children, then falls back as they are deleted', () => {
     const db = fresh();
     snapshot(db, 'P', 'parent', 1);
     snapshot(db, 'A', 'one', 10, { in: 'P' });
@@ -637,7 +637,7 @@ describe('rank by newest child', () => {
     expect(rank(db, 'P')).toBe(at(1)); // no live child left, back to its own date
   });
 
-  it('restores a deleted child back into its parent rank', () => {
+  it('[DATA-024] restores a deleted child back into its parent rank', () => {
     const db = fresh();
     snapshot(db, 'P', 'parent', 1);
     snapshot(db, 'C', 'child\n\n#deleted', 10, { in: 'P' });
@@ -647,14 +647,14 @@ describe('rank by newest child', () => {
     expect(rank(db, 'P')).toBe(at(20));
   });
 
-  it('counts a checked-off child: done is activity, not deletion', () => {
+  it('[DATA-024] counts a checked-off child: done is activity, not deletion', () => {
     const db = fresh();
     snapshot(db, 'P', 'parent', 1);
     snapshot(db, 'C', 'child\n\n#done', 10, { in: 'P' });
     expect(rank(db, 'P')).toBe(at(10));
   });
 
-  it('leaves the rank alone when a superseded version loses', () => {
+  it('[DATA-024] leaves the rank alone when a superseded version loses', () => {
     const db = fresh();
     snapshot(db, 'P', 'parent', 1);
     snapshot(db, 'C', 'child', 10, { in: 'P' });
@@ -663,7 +663,7 @@ describe('rank by newest child', () => {
     expect(rank(db, 'P')).toBe(at(10));
   });
 
-  it('ranks a parent whose child arrived first, and moves the rank with the child', () => {
+  it('[DATA-024] ranks a parent whose child arrived first, and moves the rank with the child', () => {
     const db = fresh();
     // The child lands before its container exists, as a pull can deliver it.
     snapshot(db, 'C', 'child', 10, { in: 'P' });
@@ -682,7 +682,7 @@ describe('rank by newest child', () => {
 });
 
 describe('op log', () => {
-  it('grows monotonically and queues unpushed ops', () => {
+  it('[DATA-015] grows monotonically and queues unpushed ops', () => {
     const db = fresh();
     const id = repo.createNote(db, 'a');
     repo.saveBody(db, id, 'b');
@@ -694,7 +694,7 @@ describe('op log', () => {
     expect(repo.unpushed(db)).toEqual([]);
   });
 
-  it('replays a foreign log into a fresh database, including its items', () => {
+  it('[DATA-019 DATA-020 DATA-028] replays a foreign log into a fresh database, including its items', () => {
     const source = fresh('dev-a');
     const list = repo.createNote(source, 'shared');
     repo.addItem(source, list, 'one');
@@ -711,7 +711,7 @@ describe('op log', () => {
     expect(repo.debugRows(target, 'op').total).toBe(log.length);
   });
 
-  it('skips an op kind it does not know, and does not mark it seen', () => {
+  it('[DATA-006] skips an op kind it does not know, and does not mark it seen', () => {
     const db = fresh();
     const noteId = repo.createNote(db, 'future');
     const fromTheFuture = {
@@ -730,7 +730,7 @@ describe('op log', () => {
     expect(repo.listNotes(db)).toHaveLength(1);
   });
 
-  it('forgets the pull position once when the client knows kinds the last one did not', () => {
+  it('[SYNC-050] forgets the pull position once when the client knows kinds the last one did not', () => {
     const db = fresh();
     const older = ['note_snapshot'];
     const newer = ['note_snapshot', 'note_delta'];
@@ -744,7 +744,7 @@ describe('op log', () => {
     expect(repo.syncCursor(db, 'acct-a', newer)).toBe(3);
   });
 
-  it('records the pull cursor with the account it belongs to', () => {
+  it('[SYNC-047] records the pull cursor with the account it belongs to', () => {
     const db = fresh();
     expect(repo.applyRemotePage(db, [], 7, 'acct-a')).toBe(0);
     expect(repo.syncCursor(db, 'acct-a')).toBe(7);
@@ -753,7 +753,7 @@ describe('op log', () => {
     expect(repo.syncCursor(db, 'acct-a')).toBe(7);
   });
 
-  it('returns a version with its parent body, and null for a root', () => {
+  it('[DATA-046 HIST-002] returns a version with its parent body, and null for a root', () => {
     const db = fresh();
     const id = repo.createNote(db, 'first');
     repo.saveBody(db, id, 'second');
@@ -762,7 +762,7 @@ describe('op log', () => {
     expect(repo.versionPair(db, id, first.id)).toEqual({ body: 'first', parentBody: null });
   });
 
-  it('purges every note and its history, keeping the device and the schema', () => {
+  it('[SYNC-014] purges every note and its history, keeping the device and the schema', () => {
     const db = fresh('dev-keep');
     const note = repo.createNote(db, 'a body');
     const list = repo.createNote(db, 'chores');
@@ -775,7 +775,7 @@ describe('op log', () => {
     expect(repo.versions(db, note)).toEqual([]);
   });
 
-  it('identifies ops by a random id, so twins with the same device id cannot collide', () => {
+  it('[DATA-001] identifies ops by a random id, so twins with the same device id cannot collide', () => {
     const twinA = fresh('same-device');
     const twinB = fresh('same-device');
     const noteA = repo.createNote(twinA, 'a');
@@ -791,7 +791,7 @@ describe('op log', () => {
 });
 
 describe('debug reads', () => {
-  it('lists every table with a count and pages version rows newest first', () => {
+  it('[DBG-001] lists every table with a count and pages version rows newest first', () => {
     const db = fresh();
     const id = repo.createNote(db, 'one');
     repo.saveBody(db, id, 'two');
@@ -803,14 +803,14 @@ describe('debug reads', () => {
     expect(first.columns).toContain('container');
   });
 
-  it('refuses tables it does not know', () => {
+  it('[DBG-002] refuses tables it does not know', () => {
     const db = fresh();
     expect(() => repo.debugRows(db, 'sqlite_master')).toThrow(/unknown table/);
   });
 });
 
 describe('a few hundred items stay fast', () => {
-  it('adds and lists in well under a second', () => {
+  it('[TEST-004] adds and lists in well under a second', () => {
     const db = fresh();
     const list = repo.createNote(db, 'Big list');
     const started = performance.now();

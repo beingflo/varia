@@ -42,7 +42,7 @@ async function expectCommittedItem(page: Page, text: string) {
   await other.close();
 }
 
-test('keeps the open note in the url across a reload', async ({ page }) => {
+test('[CLNT-006] keeps the open note in the url across a reload', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   expect(new URL(page.url()).pathname).toBe('/');
@@ -63,7 +63,7 @@ test('keeps the open note in the url across a reload', async ({ page }) => {
   await expectBody(page, 'linked note');
   await expect(page.getByLabel('survives a reload', { exact: true })).toBeVisible();
 });
-test('cmd+option+r opens a random live note', async ({ page }) => {
+test('[CLNT-015] cmd+option+r opens a random live note', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('# a memory\n\nthe only note');
@@ -77,7 +77,7 @@ test('cmd+option+r opens a random live note', async ({ page }) => {
   await expect.poll(() => bodyText(page), { timeout: 5000 }).toContain('the only note');
 });
 
-test('a ?q= bookmark opens the palette prefilled, focused and filtered', async ({ page }) => {
+test('[CLNT-009] a ?q= bookmark opens the palette prefilled, focused and filtered', async ({ page }) => {
   await page.goto('/');
   await ready(page);
 
@@ -101,7 +101,7 @@ test('a ?q= bookmark opens the palette prefilled, focused and filtered', async (
   await expect.poll(() => new URL(page.url()).search).toBe('');
 });
 
-test('cmd+/ opens help and settings, and cmd+shift+s syncs without opening anything', async ({ page }) => {
+test('[CLNT-013] cmd+/ opens help and settings, and cmd+shift+s syncs without opening anything', async ({ page }) => {
   await page.goto('/');
   await ready(page);
 
@@ -123,7 +123,7 @@ test('cmd+/ opens help and settings, and cmd+shift+s syncs without opening anyth
   await expect(page.getByRole('tab', { name: 'help' })).toHaveCount(0);
 });
 
-test('exports a markdown zip and a restorable account file from the settings tabs', async ({ page }) => {
+test('[EXP-001] exports a markdown zip and a restorable account file from the settings tabs', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('# Exported note\n\nthe body');
@@ -155,7 +155,7 @@ test('exports a markdown zip and a restorable account file from the settings tab
   await expect(page.getByLabel('import file')).toBeVisible();
 });
 
-test('lands on an empty note and saves it only on command', async ({ page }) => {
+test('[EDIT-007] lands on an empty note and saves it only on command', async ({ page }) => {
   await page.goto('/');
   await ready(page);
 
@@ -174,7 +174,7 @@ test('lands on an empty note and saves it only on command', async ({ page }) => 
   await expect(editor(page)).toBeFocused();
 });
 
-test('does not save while typing', async ({ page }) => {
+test('[EDIT-017] does not save while typing', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('saved once');
@@ -196,7 +196,7 @@ test('does not save while typing', async ({ page }) => {
   await expectBody(page, 'saved once, then typed more');
 });
 
-test('saves on blur', async ({ page }) => {
+test('[EDIT-016] saves on blur', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('saved by blur');
@@ -205,7 +205,7 @@ test('saves on blur', async ({ page }) => {
   await expect(page.locator('.notes li', { hasText: 'saved by blur' })).toBeVisible();
 });
 
-test('opens a note above its tag line, so typing cannot eat the tags', async ({ page }) => {
+test('[EDIT-013] opens a note above its tag line, so typing cannot eat the tags', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('# Lab notes\n\nthe retry loop\n\n#work');
@@ -228,7 +228,7 @@ test('opens a note above its tag line, so typing cannot eat the tags', async ({ 
     .toEqual(['# Lab notes', 'the retry loop and more', '#work']);
 });
 
-test('draws an arrow for a typed ->, but leaves code alone', async ({ page }) => {
+test('[EDIT-019] draws an arrow for a typed ->, but leaves code alone', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await page.keyboard.type('the retry loop -> the fix');
@@ -244,7 +244,7 @@ test('draws an arrow for a typed ->, but leaves code alone', async ({ page }) =>
     .toBe('code -> x');
 });
 
-test('a click under the text lands the caret at the end', async ({ page }) => {
+test('[ITEM-013] a click under the text lands the caret at the end', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('short');
@@ -255,7 +255,7 @@ test('a click under the text lands the caret at the end', async ({ page }) => {
   await expectBody(page, 'short and more');
 });
 
-test('starts a new note from anywhere and searches the list', async ({ page }) => {
+test('[CLNT-015] starts a new note from anywhere and searches the list', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('first note');
@@ -275,7 +275,7 @@ test('starts a new note from anywhere and searches the list', async ({ page }) =
   await expectBody(page, 'second note');
 });
 
-test('deletes the open note', async ({ page }) => {
+test('[TOUCH-004] deletes the open note', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('doomed');
@@ -287,7 +287,7 @@ test('deletes the open note', async ({ page }) => {
   await expect(page.getByText('nothing yet')).toBeVisible();
 });
 
-test('reads an old version in the pane without writing one', async ({ page }) => {
+test('[HIST-001] reads an old version in the pane without writing one', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('first draft');
@@ -323,7 +323,7 @@ async function listWith(page: Page, title: string, items: string[]) {
   return add;
 }
 
-test('adds items in creation order, each a note of its own', async ({ page }) => {
+test('[ITEM-009] adds items in creation order, each a note of its own', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   const add = await listWith(page, 'work', ['buy milk', 'book dentist']);
@@ -333,7 +333,7 @@ test('adds items in creation order, each a note of its own', async ({ page }) =>
   await expectBody(page, 'work');
 });
 
-test('fills the page on an empty note and shrinks to content once it has items', async ({ page }) => {
+test('[ITEM-001] fills the page on an empty note and shrinks to content once it has items', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('work');
@@ -360,7 +360,7 @@ test('fills the page on an empty note and shrinks to content once it has items',
   expect(gap).toBeLessThan(30);
 });
 
-test('creates the row in the same frame the add field clears', async ({ page }) => {
+test('[ITEM-019] creates the row in the same frame the add field clears', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('work');
@@ -390,7 +390,7 @@ test('creates the row in the same frame the add field clears', async ({ page }) 
   expect(await page.evaluate(() => (window as unknown as { __gap: number }).__gap)).toBe(0);
 });
 
-test('keeps the add row clear of the bottom edge as the list grows', async ({ page }) => {
+test('[ITEM-020] keeps the add row clear of the bottom edge as the list grows', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('work');
@@ -416,7 +416,7 @@ test('keeps the add row clear of the bottom edge as the list grows', async ({ pa
     .toBeGreaterThan(height * 0.15);
 });
 
-test('walks the item rows with the arrow keys, editor to items and back', async ({ page }) => {
+test('[ITEM-004] walks the item rows with the arrow keys, editor to items and back', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'work', ['one', 'two', 'three']);
@@ -446,7 +446,7 @@ test('walks the item rows with the arrow keys, editor to items and back', async 
   await expect(editor(page)).toBeFocused();
 });
 
-test('opening a note with items from the list lands in the add row', async ({ page }) => {
+test('[ITEM-011] opening a note with items from the list lands in the add row', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'Groceries', ['buy cacao']);
@@ -459,7 +459,7 @@ test('opening a note with items from the list lands in the add row', async ({ pa
   await expect(page.getByLabel('new item')).toBeFocused();
 });
 
-test('an empty add row writes nothing', async ({ page }) => {
+test('[ITEM-010] an empty add row writes nothing', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('work');
@@ -473,7 +473,7 @@ test('an empty add row writes nothing', async ({ page }) => {
   await expect(add).toBeFocused();
 });
 
-test('checks an item off and back, with a show-done toggle', async ({ page }) => {
+test('[ITEM-003] checks an item off and back, with a show-done toggle', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'work', ['buy milk']);
@@ -486,7 +486,7 @@ test('checks an item off and back, with a show-done toggle', async ({ page }) =>
   await expect(page.getByLabel('buy milk', { exact: true })).toBeVisible();
 });
 
-test('cmd+s in an item row is its Enter: commit and carry on', async ({ page }) => {
+test('[ITEM-004] cmd+s in an item row is its Enter: commit and carry on', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'work', ['buy milk']);
@@ -512,7 +512,7 @@ test('cmd+s in an item row is its Enter: commit and carry on', async ({ page }) 
   await expect(page.getByLabel('eggs', { exact: true })).toBeVisible();
 });
 
-test('deletes an item into the deleted stream and restores it through the note', async ({ page }) => {
+test('[ITEM-016] deletes an item into the deleted stream and restores it through the note', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'work', ['buy milk']);
@@ -534,7 +534,7 @@ test('deletes an item into the deleted stream and restores it through the note',
   await expect(page.getByText('deleted')).toHaveCount(0);
 });
 
-test('cmd+click on a tag-stream entry opens the parent note in a new tab', async ({ page, context }) => {
+test('[TAG-008] cmd+click on a tag-stream entry opens the parent note in a new tab', async ({ page, context }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('shopping\n\n#work');
@@ -561,7 +561,7 @@ test('cmd+click on a tag-stream entry opens the parent note in a new tab', async
   await popup.close();
 });
 
-test('opens an item as a full note and walks back to its container', async ({ page }) => {
+test('[ITEM-016] opens an item as a full note and walks back to its container', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'work', ['buy milk']);
@@ -576,7 +576,7 @@ test('opens an item as a full note and walks back to its container', async ({ pa
   await expect(page.getByLabel('buy milk', { exact: true })).toBeVisible();
 });
 
-test('cmd+click on an item opens it in a new tab', async ({ page, context }) => {
+test('[ITEM-016] cmd+click on an item opens it in a new tab', async ({ page, context }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'work', ['buy milk']);
@@ -594,7 +594,7 @@ test('cmd+click on an item opens it in a new tab', async ({ page, context }) => 
   await popup.close();
 });
 
-test('shows a multi-line item as its first line with a marker', async ({ page }) => {
+test('[ITEM-005] shows a multi-line item as its first line with a marker', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'work', ['first line']);
@@ -608,7 +608,7 @@ test('shows a multi-line item as its first line with a marker', async ({ page })
   await expect(page.getByText('…')).toBeVisible();
 });
 
-test("shows a child note's items inline, two levels deep", async ({ page }) => {
+test("[ITEM-006] shows a child note's items inline, two levels deep", async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'Groceries', ['fruit']);
@@ -649,7 +649,7 @@ test("shows a child note's items inline, two levels deep", async ({ page }) => {
   await expect(page.getByLabel('apple', { exact: true })).toHaveCount(0);
 });
 
-test('archives a list, its items inherit done, and the done stream lists them', async ({ page }) => {
+test('[ITEM-003] archives a list, its items inherit done, and the done stream lists them', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'work', ['buy milk']);
@@ -668,7 +668,7 @@ test('archives a list, its items inherit done, and the done stream lists them', 
   await expect(page.getByText('done with container')).toBeVisible();
 });
 
-test('searches an item and opens its container with the item focused', async ({ page }) => {
+test('[SRCH-005] searches an item and opens its container with the item focused', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await listWith(page, 'Groceries', ['buy cacao']);
@@ -683,7 +683,7 @@ test('searches an item and opens its container with the item focused', async ({ 
   await expect(page.getByLabel('buy cacao', { exact: true })).toBeFocused();
 });
 
-test('/todo + Enter removes the line and opens the item section', async ({ page }) => {
+test('[ITEM-007] /todo + Enter removes the line and opens the item section', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('Groceries\n/todo');
@@ -698,7 +698,7 @@ test('/todo + Enter removes the line and opens the item section', async ({ page 
   await expect(page.getByLabel('buy milk', { exact: true })).toBeVisible();
 });
 
-test('cmd+shift+E on a blank note asks for a first line and writes nothing', async ({ page }) => {
+test('[ITEM-008] cmd+shift+E on a blank note asks for a first line and writes nothing', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await page.keyboard.press(`${MOD}+Shift+E`);
@@ -707,7 +707,7 @@ test('cmd+shift+E on a blank note asks for a first line and writes nothing', asy
   await openList(page);
   await expect(page.getByText('nothing yet')).toBeVisible();
 });
-test('ctrl+j and ctrl+k move the selection without closing the list', async ({ page }) => {
+test('[SRCH-011] ctrl+j and ctrl+k move the selection without closing the list', async ({ page }) => {
   await page.goto('/');
   await ready(page);
 
@@ -735,7 +735,7 @@ test('ctrl+j and ctrl+k move the selection without closing the list', async ({ p
   await expectBody(page, 'beta');
 });
 
-test('keeps both notes when a new one is started right after saving', async ({ page }) => {
+test('[EDIT-016] keeps both notes when a new one is started right after saving', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('alpha');
@@ -750,7 +750,7 @@ test('keeps both notes when a new one is started right after saving', async ({ p
   await expect(page.locator('.notes li', { hasText: 'beta' })).toBeVisible();
 });
 
-test('fits an empty note in the viewport without scrolling', async ({ page }) => {
+test('[ITEM-001] fits an empty note in the viewport without scrolling', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
@@ -758,7 +758,7 @@ test('fits an empty note in the viewport without scrolling', async ({ page }) =>
   await expect(editor(page)).toBeInViewport();
 });
 
-test('reveals the opened note already loaded, never the previous one', async ({ page }) => {
+test('[EDIT-006] reveals the opened note already loaded, never the previous one', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('alpha body');
@@ -798,7 +798,7 @@ test('reveals the opened note already loaded, never the previous one', async ({ 
   expect(revealed).toBe('alpha body');
 });
 
-test('an empty add row writes nothing and keeps the caret', async ({ page }) => {
+test('[ITEM-010] an empty add row writes nothing and keeps the caret', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('work');
@@ -810,7 +810,7 @@ test('an empty add row writes nothing and keeps the caret', async ({ page }) => 
   await expect(page.locator('.items li')).toHaveCount(0);
   await expect(add).toBeFocused();
 });
-test('continues markdown lists, nests with tab, and steps out one level at a time', async ({ page }) => {
+test('[EDIT-009] continues markdown lists, nests with tab, and steps out one level at a time', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('- one');
@@ -836,7 +836,7 @@ test('continues markdown lists, nests with tab, and steps out one level at a tim
   await expectBody(page, '- one\n  - two\n- three\nplain');
 });
 
-test('checks a markdown task item by clicking its box, wherever the note is scrolled', async ({ page }) => {
+test('[EDIT-011] checks a markdown task item by clicking its box, wherever the note is scrolled', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   // Long enough that the item is only reachable by scrolling.
@@ -881,7 +881,7 @@ test('checks a markdown task item by clicking its box, wherever the note is scro
   expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(before);
 });
 
-test('continues numbered lists and counts up', async ({ page }) => {
+test('[EDIT-009] continues numbered lists and counts up', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('1. first');
@@ -890,7 +890,7 @@ test('continues numbered lists and counts up', async ({ page }) => {
   await expectBody(page, '1. first\n2. second');
 });
 
-test('keeps the caret the same height on empty and filled lines', async ({ page }) => {
+test('[EDIT-004] keeps the caret the same height on empty and filled lines', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('text');
@@ -904,7 +904,7 @@ test('keeps the caret the same height on empty and filled lines', async ({ page 
   expect(await caretHeight()).toBe(onText);
 });
 
-test('keeps markdown markers in the text colour', async ({ page }) => {
+test('[EDIT-005] keeps markdown markers in the text colour', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('# heading\n\n- item');
@@ -918,7 +918,7 @@ test('keeps markdown markers in the text colour', async ({ page }) => {
   expect(colours.marker).toBe(colours.text);
 });
 
-test('renders and highlights fenced code blocks, and marks inline code', async ({ page }) => {
+test('[EDIT-001] renders and highlights fenced code blocks, and marks inline code', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('# Title\n\n```js\nconst answer = 42;\n```\n\n```\nplain fence\n```\n\nand `inline` here');
@@ -959,7 +959,7 @@ test('renders and highlights fenced code blocks, and marks inline code', async (
   expect(sizes.withLanguage).toBe(sizes.without);
 });
 
-test('opens a long note at the top with the caret at the end', async ({ page }) => {
+test('[EDIT-013] opens a long note at the top with the caret at the end', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   const long = Array.from({ length: 80 }, (_, i) => `line ${i + 1} of a long note`).join('\n');
@@ -985,7 +985,7 @@ test('opens a long note at the top with the caret at the end', async ({ page }) 
   expect(inLastLine).toBe(true); // caret at the end of the note
 });
 
-test('grows the editor instead of scrolling inside it', async ({ page }) => {
+test('[EDIT-002] grows the editor instead of scrolling inside it', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   const long = Array.from({ length: 60 }, (_, i) => `line ${i + 1} of a note long enough to overflow`).join('\n');
@@ -1002,7 +1002,7 @@ test('grows the editor instead of scrolling inside it', async ({ page }) => {
   expect(info.pageScrolls).toBe(true);
 });
 
-test('shrinks the editor back down when a new note starts', async ({ page }) => {
+test('[ITEM-001] shrinks the editor back down when a new note starts', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   const long = Array.from({ length: 60 }, (_, i) => `line ${i + 1} of a note long enough to overflow`).join('\n');
@@ -1019,7 +1019,7 @@ test('shrinks the editor back down when a new note starts', async ({ page }) => 
     .toBeLessThan(800);
 });
 
-test('centres the writing column on wide windows', async ({ page }) => {
+test('[EDIT-003] centres the writing column on wide windows', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/');
   await ready(page);
@@ -1031,7 +1031,7 @@ test('centres the writing column on wide windows', async ({ page }) => {
   expect(Math.abs(columnCentre - windowCentre)).toBeLessThan(2);
 });
 
-test('a second tab sees writes without a reload', async ({ page, context }) => {
+test('[CLNT-004] a second tab sees writes without a reload', async ({ page, context }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('from tab one');
@@ -1049,7 +1049,7 @@ test('a second tab sees writes without a reload', async ({ page, context }) => {
   await expect(second.getByText('from tab one, edited')).toBeVisible({ timeout: 10_000 });
 });
 
-test('another tab takes over the database after the leader closes', async ({ page, context }) => {
+test('[CLNT-001] another tab takes over the database after the leader closes', async ({ page, context }) => {
   // The first tab owns the database lock; the second forwards its calls to it.
   await page.goto('/');
   await ready(page);
@@ -1076,7 +1076,7 @@ test('another tab takes over the database after the leader closes', async ({ pag
   await expect(second.locator('section.overlay').getByText('written after takeover')).toBeVisible({ timeout: 15_000 });
 });
 
-test('debug overlay reads the database and leaves the app untouched', async ({ page }) => {
+test('[DBG-001] debug overlay reads the database and leaves the app untouched', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await editor(page).fill('a note for the overlay');

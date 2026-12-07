@@ -27,7 +27,7 @@ const depthOf = (db: Db, versionId: string): number =>
   db.get<{ depth: number }>('SELECT depth FROM version WHERE id = ?', [versionId])!.depth;
 
 describe('note_delta apply', () => {
-  it('rebuilds the body, stores the version depth and re-derives tags and title', () => {
+  it('[DATA-013] rebuilds the body, stores the version depth and re-derives tags and title', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'x'.repeat(1100) + '\n\n#work';
@@ -44,7 +44,7 @@ describe('note_delta apply', () => {
     expect(depthOf(db, 'v2')).toBe(1);
   });
 
-  it('keeps a delta out of the log when its parent has not arrived, then applies on repair', () => {
+  it('[SYNC-041 DATA-017] keeps a delta out of the log when its parent has not arrived, then applies on repair', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'a'.repeat(2000);
@@ -65,7 +65,7 @@ describe('note_delta apply', () => {
     expect(repo.getNote(db, note)!.body).toBe(next);
   });
 
-  it('refuses a hash mismatch and never writes the version', () => {
+  it('[DATA-012] refuses a hash mismatch and never writes the version', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'a'.repeat(2000);
@@ -82,7 +82,7 @@ describe('note_delta apply', () => {
     warn.mockRestore();
   });
 
-  it('applies a delta whose parent is in the same page, in order', () => {
+  it('[SYNC-041] applies a delta whose parent is in the same page, in order', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'a'.repeat(2000);
@@ -96,7 +96,7 @@ describe('note_delta apply', () => {
     expect(repo.getNote(db, note)!.body).toBe(next);
   });
 
-  it('skips a delta for a client that does not know the kind, and heals when it does', () => {
+  it('[DATA-006] skips a delta for a client that does not know the kind, and heals when it does', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'a'.repeat(2000);
@@ -113,7 +113,7 @@ describe('note_delta apply', () => {
     expect(repo.getNote(db, note)!.body).toBe(next);
   });
 
-  it('refuses a delta whose parent version belongs to another note', () => {
+  it('[DATA-013] refuses a delta whose parent version belongs to another note', () => {
     const db = fresh();
     const parent = 'a'.repeat(2000);
     snapshot(db, 'n1', 'v1', parent, 2);
@@ -129,7 +129,7 @@ describe('note_delta apply', () => {
     warn.mockRestore();
   });
 
-  it('a losing-lamport delta stores its version but cannot overwrite the note body', () => {
+  it('[DATA-004] a losing-lamport delta stores its version but cannot overwrite the note body', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'a'.repeat(2000);
@@ -145,7 +145,7 @@ describe('note_delta apply', () => {
     expect(repo.getNote(db, note)!.body).toBe(parent + 'winner');
   });
 
-  it('does not apply the same delta twice', () => {
+  it('[DATA-016] does not apply the same delta twice', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'a'.repeat(2000);
@@ -161,7 +161,7 @@ describe('note_delta apply', () => {
     expect(db.all('SELECT id FROM version WHERE note_id = ?', [note])).toHaveLength(2);
   });
 
-  it('skips a delta that arrives before its parent inside one page, then applies on repair', () => {
+  it('[SYNC-041] skips a delta that arrives before its parent inside one page, then applies on repair', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'a'.repeat(2000);
@@ -181,7 +181,7 @@ describe('note_delta apply', () => {
 });
 
 describe('note_delta chains', () => {
-  it('caps at 20 deltas and resets depth with a snapshot', () => {
+  it('[DATA-014] caps at 20 deltas and resets depth with a snapshot', () => {
     const db = fresh();
     let body = 'x'.repeat(2000);
     const note = repo.createNote(db, body);
@@ -199,7 +199,7 @@ describe('note_delta chains', () => {
     expect(versions.map((v) => v.depth)).toEqual([0, ...Array.from({ length: 20 }, (_, i) => i + 1), 0]);
   });
 
-  it('starts a fresh delta chain after the resetting snapshot', () => {
+  it('[DATA-014] starts a fresh delta chain after the resetting snapshot', () => {
     const db = fresh();
     let body = 'x'.repeat(2000);
     const note = repo.createNote(db, body);
@@ -220,7 +220,7 @@ describe('note_delta chains', () => {
     expect(depths.slice(-3)).toEqual([0, 1, 2]);
   });
 
-  it('two deltas from one parent are one depth each, and a snapshot resets', () => {
+  it('[DATA-014] two deltas from one parent are one depth each, and a snapshot resets', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'a'.repeat(2000);
@@ -246,7 +246,7 @@ describe('note_delta chains', () => {
     expect(depthOf(db, 'v-snap')).toBe(0);
   });
 
-  it('two devices converge on the same tree from one parent', () => {
+  it('[SYNC-055] two devices converge on the same tree from one parent', () => {
     const a = fresh('dev-a');
     const b = fresh('dev-b');
     const note = 'n1';
@@ -269,7 +269,7 @@ describe('note_delta chains', () => {
 });
 
 describe('note_delta export/import', () => {
-  it('round-trips a log containing deltas', () => {
+  it('[DATA-008] round-trips a log containing deltas', () => {
     const source = fresh('dev-a');
     let body = 'start ' + 'x'.repeat(2000);
     const note = repo.createNote(source, body);
