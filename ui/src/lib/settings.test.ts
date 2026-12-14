@@ -1,20 +1,20 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { tagDashboard, toggleTagView } from './settings';
+import { streamDashboard, toggleStreamView } from './settings';
 
 afterEach(() => localStorage.clear());
 
-describe('per-tag view', () => {
-  it('[TAG-013] opens as the reader by default and remembers the dashboard per tag', () => {
-    expect(tagDashboard('work')).toBe(false);
+describe('per-stream view', () => {
+  it('[TAG-013] opens as the reader by default and remembers the dashboard per stream', () => {
+    expect(streamDashboard('work')).toBe(false);
 
-    toggleTagView('work');
-    expect(tagDashboard('work')).toBe(true);
-    expect(localStorage.getItem('varia:tag-view:work')).toBe('dashboard');
-    // The choice is per tag, not global.
-    expect(tagDashboard('home')).toBe(false);
+    toggleStreamView('work');
+    expect(streamDashboard('work')).toBe(true);
+    expect(localStorage.getItem('varia:stream-view:work')).toBe('dashboard');
+    // The choice is per stream, not global.
+    expect(streamDashboard('home')).toBe(false);
 
-    toggleTagView('work');
-    expect(tagDashboard('work')).toBe(false);
-    expect(localStorage.getItem('varia:tag-view:work')).toBe('stream');
+    toggleStreamView('work');
+    expect(streamDashboard('work')).toBe(false);
+    expect(localStorage.getItem('varia:stream-view:work')).toBe('stream');
   });
 });

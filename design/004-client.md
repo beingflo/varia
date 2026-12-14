@@ -22,8 +22,10 @@ earns its place.
 
 ## Deep links
 
-- **CLNT-006** The open view is in the address bar as `/note/<id>` or `/tag/<name>` and is
-  reopened on load, so a reload or a bookmark lands on the same place.
+- **CLNT-006** The open view is in the address bar as `/note/<id>` or `/stream?f=<filter>`
+  and is reopened on load, so a reload or a bookmark lands on the same place.
+  - A stream's `f` is its filter, so a filtered stream is a bookmark too; the tag stream is just a
+    filter of `#<name>` and has no route of its own.
 - **CLNT-007** A url change is a move: a blank draft or a draft that gains its id replaces the
   entry, and every other move pushes it so Back undoes it.
 - **CLNT-008** The host serves `index.html` for unknown paths; a static host needs the
@@ -33,10 +35,12 @@ earns its place.
 - **CLNT-010** The `q` param is read once and dropped from the url in the same load, so a
   reload or Back does not reopen the palette over whatever came next.
 
-## Tag view
+## Stream view
 
-A tag is a stream, not a note type: `/tag/<name>` lists the text notes whose tag line names it.
-Nothing is stored for the view.
+A stream is every note in chronological order, newest first: `/stream` with no filter lists the
+notes; the filter narrows them. A `#tag` in the filter is the tag operator — the old `/tag/<name>`
+stream is the filter `#name` — and `#done` / `#deleted` are the reserved visibility streams. Nothing
+is stored for the view.
 
 - **TAG-001** An entry is the note's body as text, in the app's font with `pre-wrap`; no
   Markdown is interpreted and there is no CodeMirror.
@@ -47,28 +51,31 @@ Nothing is stored for the view.
 - **TAG-004** _(manual: layout, checked by eye)_ The stream is an 88rem centred column, the timestamp in its right gutter;
   on a phone it is the screen minus its padding.
 - **TAG-005** Entries are ordered newest first by `created`, never `updated`.
-- **TAG-006** 25 entries a page, then a `load older` button; the render is text, not
+  - Filtering does not reorder: the stream has no title boost, unlike the palette (`SRCH-008`).
+- **TAG-006** 50 entries a page, then a `load older` button; the render is text, not
   editors, so no virtualisation.
 - **TAG-007** A note's open items are drawn read-only under its entry, two levels deep;
   opening the entry is how you edit them.
 - **TAG-008** A modified click anywhere on an entry opens its note in a new tab.
-- **TAG-009** The header is the tag's name without its `#` on the left and the entry
-  count in the far corner; the view has no button.
-- **TAG-010** A tag can open as a dashboard instead: the newest five notes as read-write
+- **TAG-009** The header is the filter field on the left and the entry count in the far
+  corner; the view has no button.
+- **TAG-010** A stream can open as a dashboard instead: its newest five notes as read-write
   columns, oldest left and newest right, each whole (editor and items), all as tall as the
-  tallest, the page scrolling as one.
+  tallest, the page scrolling as one. The dashboard shows the same notes as the reader: the whole
+  filter (tags and text) applies.
 - **TAG-011** The dashboard shows at most five notes and has no `load older` and no new
   entry.
 - **TAG-012** The view-level commands (`⌘S`, `⌘⇧E`, `⌘⌥A`) act on the focused column,
   not on all of them; the dashboard has no history.
-- **TAG-013** The stream/dashboard choice is per tag and per device in `localStorage`, the
+- **TAG-013** The stream/dashboard choice is per stream and per device in `localStorage`, the
   reader by default, and never in the url.
-- **TAG-014** `⌘⇧L` flips the current tag between the reader and the dashboard.
+- **TAG-014** `⌘⇧L` flips the current stream between the reader and the dashboard, with
+  or without a tag in its filter.
 - **TAG-015** A phone always gets the reader.
 - **TAG-016** `⌘J` (on a phone, the bar's `new entry` then `save`) opens one editable draft
-  at the top of the stream.
-- **TAG-017** The note on disk is the draft's text plus a tag line with the stream's
-  tag; the document never holds that line, so the caret cannot land after it.
+  at the top of the stream, filed under the filter's tag or no tag when it names none.
+- **TAG-017** The note on disk is the draft's text plus a tag line with the filter's
+  tag, when the filter names one; the document never holds that line, so the caret cannot land after it.
 - **TAG-018** Only `⌘S` (or `⌘↵`) ends the draft, and only after the flush, so the entry is
   on disk before it turns read-only.
 - **TAG-019** A background flush (sync, tab hidden) saves silently and leaves the draft
@@ -77,6 +84,13 @@ Nothing is stored for the view.
   phone's dismiss control); once anything is typed, Escape does nothing.
 - **TAG-021** _(manual: browser-only)_ Once an entry exists it is edited as an ordinary note; the tag line is in the
   body and keeping it last is the writer's business.
+- **TAG-022** A body longer than 50 lines is clipped to its first 50, with a `show full note`
+  control that expands it in place; opening the note is a separate move.
+- **TAG-023** `/` moves the caret to the filter field from anywhere on the page that is not
+  already holding text; Enter and Escape both commit the typed filter at once and drop its focus.
+- **TAG-024** The filter shares the search grammar: every `#tag` is a tag operator (own or inherited,
+  prefix-matched), the other words are body terms, and every one of them must match. The operators
+  are also what `⌘J` files the new entry under.
 
 ## Search
 
@@ -96,8 +110,12 @@ below.
 - **SRCH-008** A row whose title holds the text ranks above one that matches only in
   the body; each group keeps newest-first and the matched text in a title is tinted.
 - **SRCH-009** Items are held back until the query is three characters.
-- **SRCH-010** Tags sit below the list, ten at a time, prefix match, a leading `#` asks for
-  tags only.
+- **SRCH-010** Tags sit below the list, ten at a time, prefix-matched to the tag being typed
+  (`#wo` suggests `work`), and one opens its stream.
+- **SRCH-016** A `#tag` in the query is an operator, not text: it narrows the list to the notes
+  carrying that tag (own or inherited, prefix-matched), and every tag and every remaining word must
+  match. `bla #work blu #projects` is `bla` + `blu` in the body and both tags. The operators are the
+  grammar the stream's filter shares (`design/004` Stream view).
 - **SRCH-011** The cursor walks the order shown, and a key pressed while the list still
   belongs to the previous query settles it instead of acting on stale rows.
 - **SRCH-012** The row for the open note is marked.
@@ -319,7 +337,7 @@ buttons.
 
 ## UI rules
 
-- **CLNT-015** `Cmd/Ctrl-K` opens search, `Cmd/Ctrl-N` a new note, `⌥⌘R` a random live
+- **CLNT-015** `Cmd/Ctrl-K` opens search, `⌘⇧K` the stream, `Cmd/Ctrl-N` a new note, `⌥⌘R` a random live
   note, `⌘⇧H`/`⌥⌘H` versions, and `Esc` returns to the list; a letter whose character an Option key
   turned into a symbol still matches by its physical key.
 - **CLNT-016** _(manual: layout, checked by eye)_ Everything tappable is keyboard-reachable, checkboxes are real checkboxes with

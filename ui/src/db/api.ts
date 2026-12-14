@@ -6,6 +6,8 @@ import type {
 /** `sort: 'created'` is a journal's chronology; the default stays "what did I touch last". */
 export type NoteFilter = {
   tag?: string;
+  /** Tag operators; the note matches all of them (own or inherited), prefix-matched. */
+  tags?: string[];
   /** Search terms; only `searchNotes` reads it. */
   q?: string;
   /** A substring that ranks title matches above the rest; only `searchNotes` reads it. */

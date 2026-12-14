@@ -248,15 +248,34 @@ describe('Note list overlay', () => {
     expect(onTag).toHaveBeenCalledWith('work');
   });
 
-  it('[SRCH-010] answers only with tags once the query starts with #', async () => {
+  it('[SRCH-016] `#tag` narrows the list to the notes carrying the tag, prefix-matched', async () => {
     const repo = testRepo();
     await repo.createNote('a real note\n\n#work');
+    await repo.createNote('unrelated\n\n#home');
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
     await screen.findByText('a real note');
 
     fireEvent.input(screen.getByLabelText('search notes'), { target: { value: '#wo' } });
-    expect(await screen.findByText('#work')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText('a real note')).toBeNull());
+    // The tag operator is an operator, not a tags-only mode: work's note stays, home's goes.
+    expect(await screen.findByText('a real note')).toBeTruthy();
+    expect(await screen.findByText('#work')).toBeTruthy(); // and the tag is still suggested
+    await waitFor(() => expect(screen.queryByText('unrelated')).toBeNull());
+  });
+
+  it('[SRCH-016] requires every tag and term: `bla #work blu #projects`', async () => {
+    const repo = testRepo();
+    await repo.createNote('bla blu\n\n#work #projects');
+    await repo.createNote('bla blu\n\n#work');
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+    await screen.findAllByText(textIs('bla blu'));
+
+    fireEvent.input(screen.getByLabelText('search notes'), {
+      target: { value: 'bla #work blu #projects' },
+    });
+    // Both notes match the terms; only the one carrying both tags survives.
+    await waitFor(() => expect(document.querySelectorAll('.notes li a[href="/"]')).toHaveLength(1));
+    const notes = await repo.searchNotes({ q: 'bla blu', tags: ['work', 'projects'], section: 'top' });
+    expect(notes.total).toBe(1);
   });
 });
 

@@ -47,7 +47,7 @@ describe('Mobile bar', () => {
     const save = vi.fn();
     // A save is the flush broadcast first, then the views that react to it having happened.
     const off = onCommand('save', save);
-    render(() => <Rail kind="tag" />);
+    render(() => <Rail kind="stream" />);
 
     fireEvent.click(screen.getByLabelText('save'));
 

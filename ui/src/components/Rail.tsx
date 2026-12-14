@@ -75,7 +75,7 @@ const ACTIONS: Record<BarKind, Action[]> = {
     { command: 'delete', icon: ICON.trash, label: 'delete note' },
     { command: 'settings', icon: ICON.settings, label: 'settings' },
   ],
-  tag: [
+  stream: [
     { command: 'list', icon: ICON.list, label: 'search' },
     { command: 'new-entry', icon: ICON.plus, label: 'new entry' },
     { command: 'save', icon: ICON.save, label: 'save' },
@@ -83,7 +83,7 @@ const ACTIONS: Record<BarKind, Action[]> = {
   ],
 };
 
-export type BarKind = 'note' | 'tag';
+export type BarKind = 'note' | 'stream';
 
 /** The command rail: at the top right on a screen with a keyboard (hideable), pinned for a thumb. */
 export default function Rail(props: { kind: BarKind; deleted?: string; onUndoDelete?: () => void; hasItems?: boolean; off?: boolean }) {

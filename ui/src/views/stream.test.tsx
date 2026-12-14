@@ -4,7 +4,7 @@ import { testRepo } from '../db/inProcess';
 import { runCommand } from '../lib/commands';
 import { flushAll } from '../lib/flush';
 import { renderWithRepo } from '../test-utils';
-import TagView from './TagView';
+import StreamView from './StreamView';
 import DashboardView from './DashboardView';
 
 // CodeMirror needs a real browser; the tests use the same props on a textarea.
@@ -31,14 +31,14 @@ describe('tag stream', () => {
   it('[TAG-005 TAG-001 TAG-002 TAG-009] shows the entries newest first, whole, their tag line muted at the end', async () => {
     clock();
     const { repo } = await seed();
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
 
     const entries = await screen.findAllByText(/retry loop|sync with X/);
     expect(entries[0].textContent).toContain('the retry loop was the bug');
     // The tag line is part of the entry, drawn apart so it can be muted.
     expect(entries[1].querySelector('.tag-foot')?.textContent).toBe('#work');
     expect(entries[1].textContent).toBe('sync with X about the parser\n\ntried a bigger buffer\n#work');
-    expect(screen.getByText('work')).toBeTruthy();
+    expect((screen.getByLabelText('filter notes') as HTMLInputElement).value).toBe('#work');
     expect(screen.getByText('2 entries')).toBeTruthy(); // on the far side of the header
   });
 
@@ -50,7 +50,7 @@ describe('tag stream', () => {
     const child = await repo.addItem(note, 'fruit');
     const grand = await repo.addItem(child, 'apple');
     await repo.addItem(grand, 'fuji');
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
 
     await screen.findByText('shopping');
     expect(screen.getByText('fruit')).toBeTruthy();
@@ -70,7 +70,7 @@ describe('tag stream', () => {
     const eggs = await repo.addItem(note, 'eggs');
     await repo.addItem(eggs, 'organic');
     await repo.toggleItem(eggs); // done, and its child inherits it
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
 
     await screen.findByText('shopping');
     expect(await screen.findByText('milk')).toBeTruthy();
@@ -89,7 +89,7 @@ describe('tag stream', () => {
     await repo.saveBody(b, 'list B\n\n#work');
     await repo.addItem(a, 'a-item');
     await repo.addItem(b, 'b-item');
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
 
     await screen.findByText('list A');
     const cardA = [...document.querySelectorAll('.tag-entry')].find(
@@ -114,7 +114,7 @@ describe('tag stream', () => {
     await repo.addItem(grand, 'fuji');
     const lines = await repo.addItem(note, 'notes');
     await repo.saveBody(lines, 'notes\nsecond line');
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
 
     await screen.findByText('fruit');
     const markers = [...document.querySelectorAll('.tag-item .item-more')].map((el) => el.textContent);
@@ -132,7 +132,7 @@ describe('tag stream', () => {
     await repo.addItem(note, 'fruit');
     const onOpen = vi.fn();
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);
-    renderWithRepo(() => <TagView tag="work" onOpen={onOpen} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={onOpen} />, repo);
 
     fireEvent.click(await screen.findByText('fruit'));
     expect(onOpen).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ describe('tag stream', () => {
     await repo.saveBody(note, 'shopping\n\n#work');
     await repo.addItem(note, 'fruit');
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
 
     // The entry text and a child item both open the parent, never the item.
     fireEvent.click(await screen.findByText('shopping'), { metaKey: true });
@@ -160,7 +160,7 @@ describe('tag stream', () => {
     clock();
     const { repo, second } = await seed();
     const onOpen = vi.fn();
-    renderWithRepo(() => <TagView tag="work" onOpen={onOpen} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={onOpen} />, repo);
 
     const link = (await screen.findByText(/retry loop/)).closest('.tag-entry')!.querySelector('a')!;
     expect(link.getAttribute('href')).toBe(`/note/${second}`);
@@ -175,7 +175,7 @@ describe('tag stream', () => {
   it('[TAG-017 TAG-016] files a new entry under the stream tag, and only ⌘S ends it', async () => {
     clock();
     const { repo } = await seed();
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
     await screen.findByText(/retry loop/);
 
     runCommand('new-entry');
@@ -197,7 +197,7 @@ describe('tag stream', () => {
   it('[TAG-017 TAG-019] keeps the tag line out of the document, so a background flush cannot cost the entry its tag', async () => {
     clock();
     const { repo } = await seed();
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
     await screen.findByText(/retry loop/);
 
     runCommand('new-entry');
@@ -225,7 +225,7 @@ describe('tag stream', () => {
   it('[TAG-020] Escape drops a still-empty new entry but never one being written', async () => {
     clock();
     const { repo } = await seed();
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
     await screen.findByText(/retry loop/);
 
     runCommand('new-entry');
@@ -245,7 +245,7 @@ describe('tag stream', () => {
   it('[TAG-020] the tap discard control shows only while the draft is empty', async () => {
     clock();
     const { repo } = await seed();
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
     await screen.findByText(/retry loop/);
 
     runCommand('new-entry');
@@ -260,7 +260,7 @@ describe('tag stream', () => {
   it('[TAG-018] ⌘Enter saves the new entry like ⌘S', async () => {
     clock();
     const { repo } = await seed();
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
     await screen.findByText(/retry loop/);
 
     runCommand('new-entry');
@@ -284,7 +284,7 @@ describe('tag stream', () => {
         body: `entry ${i}\n\n#work`,
       })),
     );
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
 
     expect(await screen.findByText('entry 999')).toBeTruthy(); // newest first
     expect(screen.getByText('1000 entries')).toBeTruthy();
@@ -300,7 +300,7 @@ describe('tag stream', () => {
       const id = await repo.createNote('note');
       await repo.saveBody(id, `entry ${i}\n\n#work`);
     }
-    renderWithRepo(() => <TagView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
 
     // The first page is 50 rows, newest first: 126 down to 77.
     expect(await screen.findByText('entry 77')).toBeTruthy();
@@ -309,6 +309,168 @@ describe('tag stream', () => {
     fireEvent.click(screen.getByRole('button', { name: 'load older' }));
     expect(await screen.findByText('entry 0')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'load older' })).toBeNull());
+  });
+
+  it('[TAG-005] an unfiltered stream is every top-level note, newest first', async () => {
+    clock();
+    const repo = testRepo();
+    const older = await repo.createNote('note');
+    await repo.saveBody(older, 'older note');
+    const newer = await repo.createNote('note');
+    await repo.saveBody(newer, 'newer note\n\n#work');
+    renderWithRepo(() => <StreamView filter="" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    const entries = await screen.findAllByText(/older note|newer note/);
+    expect(entries[0].textContent).toContain('newer note');
+    expect(screen.getByText('2 entries')).toBeTruthy();
+  });
+
+  it('[SRCH-002] filters the stream by body text with the search semantics', async () => {
+    clock();
+    const repo = testRepo();
+    const a = await repo.createNote('note');
+    await repo.saveBody(a, 'the retry loop was the bug');
+    const b = await repo.createNote('note');
+    await repo.saveBody(b, 'a quiet afternoon');
+    renderWithRepo(() => <StreamView filter="retr" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    expect(await screen.findByText(/retry loop/)).toBeTruthy();
+    expect(screen.queryByText(/quiet afternoon/)).toBeNull();
+    expect(screen.getByText('1 entry')).toBeTruthy();
+  });
+
+  it('[TAG-005] stays chronological when filtered: no title-boost ranking', async () => {
+    clock();
+    const repo = testRepo();
+    const titled = await repo.createNote('note');
+    await repo.saveBody(titled, 'zebra heading\n\n#work'); // older, title matches
+    const body = await repo.createNote('note');
+    await repo.saveBody(body, 'something zebra\n\n#work'); // newer, body-only match
+    renderWithRepo(() => <StreamView filter="zebra" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    const entries = await screen.findAllByText(/zebra/);
+    expect(entries[0].textContent).toContain('something zebra');
+    expect(entries[1].textContent).toContain('zebra heading');
+  });
+
+  it('[TAG-024] applies the `#tag` operator and the text together', async () => {
+    clock();
+    const repo = testRepo();
+    const a = await repo.createNote('note');
+    await repo.saveBody(a, 'parser work\n\n#work');
+    const b = await repo.createNote('note');
+    await repo.saveBody(b, 'parser play\n\n#home');
+    renderWithRepo(() => <StreamView filter="#work parser" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    expect(await screen.findByText(/parser work/)).toBeTruthy();
+    expect(screen.queryByText(/parser play/)).toBeNull();
+  });
+
+  it('[TAG-022] clips a long body to its first lines and expands it in place', async () => {
+    clock();
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    const body = Array.from({ length: 60 }, (_, i) => `line ${i}`).join('\n');
+    await repo.saveBody(id, `${body}\n\n#work`);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    await screen.findByText(/line 0/);
+    expect(screen.getByText(/line 49/)).toBeTruthy();
+    expect(screen.queryByText(/line 50/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'show full note' }));
+    expect(await screen.findByText(/line 59/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'show less' })).toBeTruthy();
+  });
+
+  it('[TAG-023] `/` moves the caret to the filter', async () => {
+    clock();
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'a note');
+    renderWithRepo(() => <StreamView filter="" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    const filter = await screen.findByLabelText('filter notes');
+    fireEvent.keyDown(window, { key: '/' });
+    expect(document.activeElement).toBe(filter);
+  });
+
+  it('[TAG-017] files a new entry under the filter\'s tag', async () => {
+    clock();
+    const repo = testRepo();
+    renderWithRepo(() => <StreamView filter="#work todo" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    runCommand('new-entry');
+    const editor = (await screen.findByLabelText('note body')) as HTMLTextAreaElement;
+    fireEvent.input(editor, { target: { value: 'an entry' } });
+    runCommand('save');
+    await waitFor(async () => {
+      const [note] = await repo.listNotes({ sort: 'created' });
+      expect(note.body).toBe('an entry\n\n#work');
+    });
+  });
+
+  it('[TAG-017] files a new entry with no tag when the filter names none', async () => {
+    clock();
+    const repo = testRepo();
+    renderWithRepo(() => <StreamView filter="todo" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    runCommand('new-entry');
+    const editor = (await screen.findByLabelText('note body')) as HTMLTextAreaElement;
+    fireEvent.input(editor, { target: { value: 'untagged' } });
+    runCommand('save');
+    await waitFor(async () => {
+      const [note] = await repo.listNotes({ sort: 'created' });
+      expect(note.body).toBe('untagged');
+    });
+  });
+
+  it('[TAG-024] matches every tag and term, and files the draft under all of them', async () => {
+    clock();
+    const repo = testRepo();
+    const a = await repo.createNote('note');
+    await repo.saveBody(a, 'bla blu\n\n#work #projects');
+    const b = await repo.createNote('note');
+    await repo.saveBody(b, 'bla blu\n\n#work');
+    renderWithRepo(
+      () => <StreamView filter="bla #work blu #projects" onFilter={() => {}} onOpen={() => {}} />,
+      repo,
+    );
+
+    expect(await screen.findByText(/bla blu/)).toBeTruthy();
+    expect(document.querySelectorAll('.tag-entry')).toHaveLength(1);
+
+    runCommand('new-entry');
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'filed' } });
+    runCommand('save');
+    await waitFor(async () => {
+      const [note] = await repo.listNotes({ sort: 'created' });
+      expect(note.body).toBe('filed\n\n#work #projects');
+    });
+  });
+
+  it('[TAG-023] Enter and Escape commit the filter and drop focus', async () => {
+    clock();
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'a note');
+    const onFilter = vi.fn();
+    renderWithRepo(() => <StreamView filter="" onFilter={onFilter} onOpen={() => {}} />, repo);
+
+    const filter = await screen.findByLabelText('filter notes');
+    fireEvent.keyDown(window, { key: '/' });
+    expect(document.activeElement).toBe(filter);
+    fireEvent.input(filter, { target: { value: '#work' } });
+    fireEvent.keyDown(filter, { key: 'Enter' });
+    expect(onFilter).toHaveBeenCalledWith('#work');
+    expect(document.activeElement).not.toBe(filter);
+
+    fireEvent.keyDown(window, { key: '/' });
+    expect(document.activeElement).toBe(filter);
+    fireEvent.input(filter, { target: { value: '#home' } });
+    fireEvent.keyDown(filter, { key: 'Escape' });
+    expect(onFilter).toHaveBeenLastCalledWith('#home');
+    expect(document.activeElement).not.toBe(filter);
   });
 });
 
@@ -323,7 +485,7 @@ describe('tag dashboard', () => {
     // One of them has a child, to prove the columns edit items, not just the body.
     const withItem = (await repo.listNotes({ tag: 'work', sort: 'created' }))[0].id;
     await repo.addItem(withItem, 'fruit');
-    renderWithRepo(() => <DashboardView tag="work" onOpen={() => {}} />, repo);
+    renderWithRepo(() => <DashboardView filter="#work" onOpen={() => {}} />, repo);
 
     const editors = () => [...document.querySelectorAll('.dashboard textarea.editor')] as HTMLTextAreaElement[];
     await waitFor(() => expect(editors()).toHaveLength(5));

@@ -15,21 +15,24 @@ import { useRepo } from "./db/context";
 import { focusEditor, onCommand, runCommand } from "./lib/commands";
 import { flushAll } from "./lib/flush";
 import { touchScreen } from "./lib/pointer";
-import { railVisible, tagDashboard, toggleTagView } from "./lib/settings";
+import { railVisible, streamDashboard, toggleStreamView } from "./lib/settings";
 import { armViewReady } from "./lib/ready";
 import { createEngine } from "./sync/engine";
 import { SyncProvider } from "./sync/context";
 import { idbAccount } from "./sync/keystore";
-import TagView from "./views/TagView";
+import StreamView from "./views/StreamView";
 import DashboardView from "./views/DashboardView";
 import NoteList from "./views/NoteList";
 import NoteView from "./views/NoteView";
+import { parseQuery } from "./lib/query";
 
-// `tag` is not a note kind: it is a stream over the notes carrying a tag, so it has no id.
+// A stream is every note, or the notes a filter names: a `#tag` operator plus search text. It has
+// no id, so `filter` is where it lives.
 type Open = {
-  kind: "note" | "tag";
+  kind: "note" | "stream";
   id?: string;
-  tag?: string;
+  /** The stream's filter, as typed; also the url's `f` param. */
+  filter?: string;
   /** An item to focus when a search hit opened its container. */
   item?: string;
 };
@@ -47,9 +50,10 @@ nothing leaves this device until you turn on sync.`;
 /** One page, no routes: a blank note is a draft that is only saved once written. */
 export default function App(props: { firstRun?: boolean }) {
   const repo = useRepo();
-  // Deep links are paths (/note/<id>): the host must serve index.html for them (an spa fallback).
+  // Deep links are paths (/note/<id>, /stream?f=#work): the host must serve index.html for them
+  // (an spa fallback).
   const linkedId = location.pathname.match(/\/note\/([\w-]+)/)?.[1] ?? null;
-  const linkedTag = location.pathname.match(/\/tag\/([^/?#]+)/)?.[1] ?? null;
+  const linkedStream = /\/stream\/?$/.test(location.pathname);
   // A quick-search bookmark (`?q=bla`) opens the palette on the term instead of a note. An empty
   // `?q=` is a bookmark to a fresh note, not a search, but the param is still dropped from the url.
   const quickParam = new URLSearchParams(location.search).get("q");
@@ -62,42 +66,53 @@ export default function App(props: { firstRun?: boolean }) {
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [helpTab, setHelpTab] = createSignal<"help" | "sync">("help");
   const [linked, setLinked] = createSignal(
-    linkedId === null && linkedTag === null,
+    linkedId === null && !linkedStream,
   );
   const [listOpen, setListOpen] = createSignal(false);
   const [quick, setQuick] = createSignal(quickQuery ?? "");
   // Whether the open note has items, so the touch rail can offer the done toggle only then.
   const [hasItems, setHasItems] = createSignal(false);
 
-  // The place a url names: the note if it exists, else its tag, else a draft.
+  /** The place a url names: the note if it exists, else its stream, else a draft. */
   const openFromUrl = async () => {
     const id = location.pathname.match(/\/note\/([\w-]+)/)?.[1];
-    const tag = location.pathname.match(/\/tag\/([^/?#]+)/)?.[1];
+    const stream = /\/stream\/?$/.test(location.pathname);
     const note = id ? await repo.getNote(id) : undefined;
     if (note) setOpen({ kind: "note", id: note.id });
-    else if (tag) setOpen({ kind: "tag", tag: decodeURIComponent(tag) });
+    else if (stream)
+      setOpen({
+        kind: "stream",
+        filter: new URLSearchParams(location.search).get("f") ?? "",
+      });
     else setOpen({ kind: "note" });
   };
 
-  // The open view is in the url, so a reload, a bookmark or Back lands on the same place.
+  // The open view is in the url, so a reload, a bookmark or Back lands on the same place. A stream
+  // keeps its filter in `?f=`, so a filtered stream is a bookmark too.
   let seen: Open | undefined;
   createEffect(() => {
     const current = open();
     const was = seen;
     seen = current;
-    if (!current.id && !current.tag && !linked()) return; // the url is still being looked up
+    if (current.kind !== "stream" && !current.id && !linked()) return; // the url is still being looked up
     const base = import.meta.env.BASE_URL;
-    const path = current.tag
-      ? `${base}tag/${current.tag}`
-      : current.id
-        ? `${base}note/${current.id}`
-        : base;
+    const path =
+      current.kind === "stream"
+        ? `${base}stream`
+        : current.id
+          ? `${base}note/${current.id}`
+          : base;
     const url = new URL(location.href);
-    if (url.pathname === path) return;
     url.pathname = path;
+    if (current.kind === "stream" && current.filter)
+      url.searchParams.set("f", current.filter);
+    else url.searchParams.delete("f");
+    if (url.pathname + url.search === location.pathname + location.search) return;
     // A draft that gains its id is the same place, and a blank draft is nowhere to go back to:
-    // those entries are replaced. Every other step is a move, so Back undoes it.
-    if (!was || (!was.id && !was.tag)) history.replaceState(null, "", url);
+    // those entries are replaced, as is a stream's filter tweak. Every other step is a move.
+    const fromDraft = !was || (!was.id && was.kind !== "stream");
+    if (fromDraft || url.pathname === location.pathname)
+      history.replaceState(null, "", url);
     else history.pushState(null, "", url);
   });
 
@@ -141,7 +156,7 @@ export default function App(props: { firstRun?: boolean }) {
       if (
         props.firstRun &&
         linkedId === null &&
-        linkedTag === null &&
+        !linkedStream &&
         quickQuery === null &&
         (await repo.countNotes()) === 0
       ) {
@@ -188,12 +203,14 @@ export default function App(props: { firstRun?: boolean }) {
         await pending;
       }),
       onCommand("sync", () => void engine.run("manual")),
-      // Flip the current tag between the reader (stream) and the dashboard. Touch has no
-      // dashboard: the columns would be too narrow, so the chord does nothing there.
+      onCommand("stream", () => void openStream("")),
+      // Flip the current stream between the reader (stream) and the dashboard. Touch has no
+      // dashboard: the columns would be too narrow, so the chord does nothing there. No tag
+      // operator means the dashboard is the whole (unfiltered) stream.
       onCommand("view", () => {
         const current = open();
-        if (current.kind === "tag" && current.tag && !touchScreen())
-          toggleTagView(current.tag);
+        if (current.kind !== "stream" || touchScreen()) return;
+        toggleStreamView(parseQuery(current.filter ?? "").tags[0] ?? "");
       }),
       onCommand("help", () => {
         setListOpen(false);
@@ -231,10 +248,10 @@ export default function App(props: { firstRun?: boolean }) {
     onCleanup(() => clearTimeout(undoTimer));
   });
 
-  const openTag = async (tag: string) => {
-    await flushAll(); // the note being left is saved before its tag stream is built
+  const openStream = async (filter: string) => {
+    await flushAll(); // the note being left is saved before the stream is built
     setListOpen(false);
-    setOpen({ kind: "tag", tag });
+    setOpen({ kind: "stream", filter });
   };
 
   return (
@@ -249,18 +266,19 @@ export default function App(props: { firstRun?: boolean }) {
         />
       </div>
       <Switch>
-        <Match when={open().kind === "tag"}>
+        <Match when={open().kind === "stream"}>
           <Show
-            when={!touchScreen() && tagDashboard(open().tag ?? "")}
+            when={!touchScreen() && streamDashboard(parseQuery(open().filter ?? "").tags[0] ?? "")}
             fallback={
-              <TagView
-                tag={open().tag ?? ""}
+              <StreamView
+                filter={open().filter ?? ""}
+                onFilter={(filter) => setOpen({ kind: "stream", filter })}
                 onOpen={(note) => setOpen({ kind: "note", id: note.id })}
               />
             }
           >
             <DashboardView
-              tag={open().tag ?? ""}
+              filter={open().filter ?? ""}
               onOpen={(id) => setOpen({ kind: "note", id })}
             />
           </Show>
@@ -279,7 +297,7 @@ export default function App(props: { firstRun?: boolean }) {
         <NoteList
           currentId={open().id}
           initialQuery={quick()}
-          onTag={(tag) => void openTag(tag)}
+          onTag={(tag) => void openStream(`#${tag}`)}
           onClose={() => {
             setListOpen(false);
             focusEditor();

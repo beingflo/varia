@@ -135,10 +135,10 @@ special is how they are read.
   **or** its container's effective state, then cascades to its children — no text is written and no
   op is sent.
 - **DATA-034** The note list, item lists, streams and search exclude notes carrying either tag, own
-  or inherited; `/tag/done` and `/tag/deleted` list them including inherited items, and an inherited
-  entry says it was deleted with its container and is restored through it.
+  or inherited; the reserved `#done` and `#deleted` streams list them including inherited items, and
+  an inherited entry says it was deleted with its container and is restored through it.
 - **DATA-035** Typing `#done` on a top-level note's tag line archives it (with the accepted
-  consequence that deleting a 300-item list puts 301 entries in `/tag/deleted`).
+  consequence that deleting a 300-item list puts 301 entries in the `#deleted` stream).
 
 ### Structure
 

@@ -497,42 +497,74 @@ export function getNote(db: Db, noteId: string): Note | undefined {
   return db.get<Note>('SELECT * FROM note WHERE id = ?', [noteId]);
 }
 
-/** Shared by the list and the count, so a filter cannot mean two different things. */
-function noteWhere(filter: NoteFilter): { clause: string; params: unknown[] } {
-  const where: string[] = [];
+/** The tag operators a filter carries: `tags` is the current form, `tag` the older single one. */
+function filterTags(filter: NoteFilter): string[] {
+  return [...(filter.tags ?? []), ...(filter.tag ? [filter.tag] : [])];
+}
+
+/** The tag clauses a filter means: `done`/`deleted` pick the reserved visibility, every tag is a
+ *  prefix match (own or inherited), and no tag at all hides done and deleted as usual. */
+function tagWhere(tags: string[]): { clause: string[]; params: unknown[] } {
+  const clause: string[] = [];
   const params: unknown[] = [];
-  if (filter.tag === 'done') {
-    where.push('n.done = 1');
-  } else if (filter.tag === 'deleted') {
-    where.push('n.deleted = 1');
-  } else {
-    // Hidden by default: own or inherited. Only the two reserved streams above opt out.
-    where.push('n.done = 0', 'n.deleted = 0');
-    if (filter.tag) {
-      where.push('EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND t.name = ?)');
-      params.push(filter.tag);
-    }
+  if (tags.includes('done')) clause.push('n.done = 1');
+  else if (tags.includes('deleted')) clause.push('n.deleted = 1');
+  else clause.push('n.done = 0', 'n.deleted = 0');
+  for (const tag of tags) {
+    // `done`/`deleted` are the derived columns' job; an inherited item carries no such tag row.
+    if (tag === 'done' || tag === 'deleted') continue;
+    clause.push('EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND t.name LIKE ?)');
+    params.push(`${tag}%`);
   }
+  return { clause, params };
+}
+
+/** The one place a query's words become an FTS match: every word a prefix, all required. */
+function queryTerms(filter: NoteFilter): string[] {
+  return (filter.q ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+/** The FTS predicate and its param, or nothing when the query has no words. */
+function ftsWhere(terms: string[]): { clause: string[]; params: unknown[]; from: string } {
+  if (!terms.length) return { clause: [], params: [], from: 'note n' };
+  return {
+    clause: ['note_fts MATCH ?'],
+    params: [terms.map((term) => `"${term}"*`).join(' AND ')],
+    from: 'note n JOIN note_fts f ON f.rowid = n.rowid',
+  };
+}
+
+/** Shared by the list and the count, so a filter cannot mean two different things. */
+function noteWhere(filter: NoteFilter): { from: string; clause: string; params: unknown[]; terms: string[] } {
+  const tags = filterTags(filter);
+  const tag = tagWhere(tags);
+  const terms = queryTerms(filter);
+  const fts = ftsWhere(terms);
+  const where = [...tag.clause];
   // The note list is top-level only; a tag stream shows an item when it carries the tag itself.
-  if (!filter.tag) where.push(TOP_LEVEL);
-  return { clause: where.join(' AND '), params };
+  if (!tags.length) where.push(TOP_LEVEL);
+  where.push(...fts.clause);
+  return {
+    from: fts.from,
+    clause: where.join(' AND '),
+    params: [...tag.params, ...fts.params],
+    terms,
+  };
 }
 
 /** One statement, shared with the debug probe, so the probe times and explains what a search runs. */
 function searchQuery(filter: NoteFilter): { from: string; where: string; params: unknown[]; terms: string[] } {
-  const terms = (filter.q ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const where = ['n.done = 0', 'n.deleted = 0'];
-  const params: unknown[] = [];
-  if (terms.length) {
-    where.push('note_fts MATCH ?');
-    params.push(terms.map((term) => `"${term}"*`).join(' AND '));
-  }
+  const tags = filterTags(filter);
+  const tag = tagWhere(tags);
+  const terms = queryTerms(filter);
+  const fts = ftsWhere(terms);
+  const where = [...tag.clause, ...fts.clause];
   if (filter.section === 'items') where.push(IS_ITEM);
   else if (filter.section === 'top') where.push(TOP_LEVEL);
   return {
     terms,
-    params,
-    from: `note n ${terms.length ? 'JOIN note_fts f ON f.rowid = n.rowid' : ''}`,
+    params: [...tag.params, ...fts.params],
+    from: fts.from,
     where: where.join(' AND '),
   };
 }
@@ -561,27 +593,28 @@ export function searchNotes(db: Db, filter: NoteFilter = {}): SearchPage {
 }
 
 export function listNotes(db: Db, filter: NoteFilter = {}): NoteSummary[] {
-  const { clause, params } = noteWhere(filter);
-  const ownTag = filter.tag
-    ? 'EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND t.name = ?)'
+  const { from, clause, params } = noteWhere(filter);
+  const tags = filterTags(filter);
+  const ownTag = tags.length
+    ? 'EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND t.name LIKE ?)'
     : '1';
-  const ownParams = filter.tag ? [filter.tag] : [];
+  const ownParams = tags.length ? [`${tags[0]}%`] : [];
   return db.all<NoteSummary>(
     `SELECT n.*,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0 AND i.done = 0) AS open_items,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0) AS item_count,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0) AS child_count,
        ${ownTag} AS own_tag
-     FROM note n WHERE ${clause} ${
-       filter.sort === 'created' ? 'ORDER BY n.created DESC, n.id DESC' : 'ORDER BY n.rank_updated DESC, n.id DESC'
+     FROM ${from} WHERE ${clause} ORDER BY ${
+       filter.sort === 'created' ? 'n.created DESC, n.id DESC' : 'n.rank_updated DESC, n.id DESC'
      }${filter.limit ? ' LIMIT ?' : ''}`,
     filter.limit ? [...ownParams, ...params, filter.limit] : [...ownParams, ...params],
   );
 }
 
 export function countNotes(db: Db, filter: NoteFilter = {}): number {
-  const { clause, params } = noteWhere(filter);
-  return db.get<{ n: number }>(`SELECT count(*) AS n FROM note n WHERE ${clause}`, params)?.n ?? 0;
+  const { from, clause, params } = noteWhere(filter);
+  return db.get<{ n: number }>(`SELECT count(*) AS n FROM ${from} WHERE ${clause}`, params)?.n ?? 0;
 }
 
 /** One random live top-level note, or none on an empty database. Uniform over the same set the

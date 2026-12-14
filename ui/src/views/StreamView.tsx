@@ -3,12 +3,16 @@ import { useRepo } from '../db/context';
 import type { Item, NoteSummary } from '../db/api';
 import { tagsOfLastLine, withoutTagLine } from '../db/ops';
 import { onCommand, runCommand } from '../lib/commands';
+import { parseQuery } from '../lib/query';
 import { stamp } from '../lib/time';
 import NoteView from './NoteView';
 
 /** The first page; each "older" then loads a hundred more. */
 const FIRST = 50;
 const PAGE = 100;
+/** A body longer than this is clipped, with a control to expand it in place. */
+const MAX_LINES = 50;
+const DEBOUNCE = 50;
 
 /** Item rows grouped by their container, in the order the read returned them. */
 function groupItems(items: Item[]): Map<string, Item[]> {
@@ -22,28 +26,41 @@ function groupItems(items: Item[]): Map<string, Item[]> {
   return map;
 }
 
+/** Whether the event landed somewhere that already owns typing. */
+function typing(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+}
+
 /**
- * A tag as a stream: every text note carrying it, newest first, whole bodies and no chrome. Not a
- * note type — the view is the tag (design/004), so nothing is stored for it and any note can be an
- * entry by naming the tag on its last line.
+ * A stream: notes newest first, whole bodies as read-only text. The tag stream is the special case
+ * where the filter names a tag; `/stream` with no filter is every top-level note. Nothing is stored
+ * for the view, so any note joins a stream by naming its tag on the last line or matching the text.
  */
-export default function TagView(props: { tag: string; onOpen: (note: NoteSummary) => void }) {
+export default function StreamView(props: {
+  filter: string;
+  onFilter: (filter: string) => void;
+  onOpen: (note: NoteSummary) => void;
+}) {
   const repo = useRepo();
   const [limit, setLimit] = createSignal(FIRST);
   const [draft, setDraft] = createSignal(false);
   // The note a draft has already become: it stays in the draft block until ⌘S ends the entry, so
   // it must not also appear as a read-only row underneath.
   const [draftId, setDraftId] = createSignal<string>();
+  const [expanded, setExpanded] = createSignal<Record<string, boolean>>({});
+  const parts = createMemo(() => parseQuery(props.filter));
 
   const [page, { refetch }] = createResource(
-    () => ({ tag: props.tag, limit: limit() }),
+    () => ({ filter: props.filter, limit: limit() }),
     // One extra row: its presence is what says there is an older page to offer.
-    async ({ tag, limit: size }) => {
-      const notes = await repo.listNotes({ tag, sort: 'created', limit: size + 1 });
+    async ({ filter, limit: size }) => {
+      const { tags, text } = parseQuery(filter);
+      const notes = await repo.listNotes({ tags, q: text, sort: 'created', limit: size + 1 });
       // The visible page's open items, drawn read-only under each entry. Two reads, not one per entry.
       const visible = notes.slice(0, size).map((note) => note.id);
       const [total, tree] = await Promise.all([
-        repo.countNotes({ tag }),
+        repo.countNotes({ tags, q: text }),
         repo.itemTrees(visible),
       ]);
       return { notes, total, items: tree.items, children: tree.children };
@@ -52,8 +69,7 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
 
   const rows = () => (page()?.notes ?? []).slice(0, limit()).filter((note) => note.id !== draftId());
   const more = () => (page()?.notes ?? []).length > limit();
-
-  const tagsForDraft = () => [props.tag];
+  const isExpanded = (id: string) => expanded()[id] === true;
 
   const dismissDraft = () => {
     setDraft(false);
@@ -74,13 +90,43 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
     runCommand('sync');
   };
 
+  let filterEl: HTMLInputElement | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  // Enter and Escape both commit the typed filter at once and hand the page back: the field is a
+  // place to pass through, not to stay in.
+  const commitFilter = () => {
+    if (!filterEl) return;
+    clearTimeout(timer);
+    props.onFilter(filterEl.value);
+    filterEl.blur();
+  };
   onMount(() => {
+    // `/` reaches the filter from anywhere on the page that is not already holding text. A phone
+    // has no `/`, so the field is always visible and tappable instead.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === '/' && !typing(event.target)) {
+        event.preventDefault();
+        filterEl?.focus();
+      } else if (
+        (event.key === 'Enter' || event.key === 'Escape') &&
+        event.target === filterEl
+      ) {
+        event.preventDefault();
+        commitFilter();
+      }
+    };
+    window.addEventListener('keydown', onKey);
     const off = [
       onCommand('new-entry', () => setDraft(true)),
       onCommand('save', endDraft),
       repo.onChange?.(() => void refetch()) ?? (() => {}),
     ];
-    onCleanup(() => off.forEach((unregister) => unregister()));
+    onCleanup(() => {
+      window.removeEventListener('keydown', onKey);
+      off.forEach((unregister) => unregister());
+    });
   });
 
   const open = (note: NoteSummary) => (event: MouseEvent) => {
@@ -98,16 +144,19 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
   };
 
   /** The entry as it is written, minus its closing tag line, plus that line kept apart so it can be
-   * drawn muted the way the editor draws it. The stream repeats it on purpose: it is the entry's
-   * own record of which streams it belongs to. */
-  const parts = (note: NoteSummary) => {
+   * drawn muted the way the editor draws it. A long body is clipped to its first lines; a control
+   * expands it in place without opening the note. */
+  const partsOf = (note: NoteSummary) => {
     const lines = note.body.split('\n');
     let last = lines.length - 1;
     while (last >= 0 && !lines[last].trim()) last -= 1;
     const tags = tagsOfLastLine(note.body);
-    const head = lines.slice(0, last).join('\n').replace(/\n+$/, '');
-    return { head, foot: tags.length ? lines[last] : '' };
+    const body = lines.slice(0, tags.length ? last : last + 1);
+    const clipped = body.length > MAX_LINES && !isExpanded(note.id);
+    const head = (clipped ? body.slice(0, MAX_LINES) : body).join('\n').replace(/\n+$/, '');
+    return { head, foot: tags.length ? lines[last] : '', clipped, long: body.length > MAX_LINES };
   };
+  const toggleExpanded = (id: string) => setExpanded((all) => ({ ...all, [id]: !all[id] }));
 
   // The items of the page's entries, grouped by their container, and those items' own items.
   const itemsByNote = createMemo(() => groupItems(page()?.items ?? []));
@@ -133,9 +182,21 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
   );
 
   return (
-    <main class="tag-page" aria-label={`entries tagged ${props.tag}`}>
+    <main class="tag-page" aria-label={parts().tags.length ? `entries tagged ${parts().tags.join(' ')}` : 'note stream'}>
       <header class="tag-head">
-        <h1>{props.tag}</h1>
+        <input
+          ref={filterEl}
+          class="stream-filter"
+          type="search"
+          placeholder="filter · /"
+          aria-label="filter notes"
+          value={props.filter}
+          onInput={(event) => {
+            const value = event.currentTarget.value;
+            clearTimeout(timer);
+            timer = setTimeout(() => props.onFilter(value), DEBOUNCE);
+          }}
+        />
         <span class="tag-count">
           {page()?.total ?? 0} {(page()?.total ?? 0) === 1 ? 'entry' : 'entries'}
         </span>
@@ -146,7 +207,7 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
           <NoteView
             embedded
             autoFocus
-            tags={tagsForDraft()}
+            tags={parts().tags}
             onDismiss={dismissDraft}
             onCreated={(id) => {
               setDraftId(id);
@@ -161,12 +222,24 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
           <article class="tag-entry">
             <div class="tag-content" onClick={openTab(note)}>
               <div class="tag-text">
-                {parts(note).head}
-                <Show when={parts(note).foot}>
-                  {parts(note).head ? '\n' : ''}
-                  <span class="tag-foot">{parts(note).foot}</span>
+                {partsOf(note).head}
+                <Show when={partsOf(note).foot}>
+                  {partsOf(note).head ? '\n' : ''}
+                  <span class="tag-foot">{partsOf(note).foot}</span>
                 </Show>
               </div>
+              <Show when={partsOf(note).long}>
+                <button
+                  type="button"
+                  class="show-full"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleExpanded(note.id);
+                  }}
+                >
+                  {isExpanded(note.id) ? 'show less' : 'show full note'}
+                </button>
+              </Show>
               <Show when={itemsByNote().get(note.id)?.length}>
                 <ul class="tag-items">
                   <For each={itemsByNote().get(note.id) ?? []}>
@@ -187,9 +260,9 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
               </Show>
             </div>
             <a class="tag-when" href={`${import.meta.env.BASE_URL}note/${note.id}`} onClick={open(note)}>
-              <Show when={!note.own_tag}>
+              <Show when={!note.own_tag && parts().tags.length}>
                 <span class="tag-inherited" title={`restore it through its container`}>
-                  {props.tag} with container
+                  {parts().tags[0]} with container
                 </span>
               </Show>
               {stamp(note.created)}
@@ -199,7 +272,9 @@ export default function TagView(props: { tag: string; onOpen: (note: NoteSummary
       </For>
 
       <Show when={!rows().length && !draft()}>
-        <p class="muted">nothing tagged #{props.tag} yet</p>
+        <p class="muted">
+          {props.filter ? 'nothing matches' : 'nothing here yet'}
+        </p>
       </Show>
 
       <Show when={more()}>

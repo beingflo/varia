@@ -58,9 +58,10 @@ Each phase is shippable on its own. Later phases must not force a change to the 
       into `note_tag` on every body write on every device, backfilled once for older notes; search
       lists top-level notes and items, ranking title (first-line) matches first, and lists tags, a
       note shows its tags as chips (`design/002`)
-- [x] tag stream: `/tag/<name>` lists the notes under a tag newest first, whole bodies, a timestamp
-      rail, `⌘J` files an entry tagged with the stream's tag (`design/004`)
-- [x] `/tag/deleted` shows deleted notes for recovery (and `/tag/done` the archived ones)
+- [x] stream: `/stream?f=` lists the notes newest first, whole bodies clipped to 50 lines, a
+      timestamp rail, `/` filters (an FTS query plus the `#tag` operator), `⌘J` files an entry
+      tagged with the filter's tag; the tag stream is the filter `#name` (`design/004`)
+- [x] `#deleted` shows deleted notes for recovery (and `#done` the archived ones)
 - [x] `note_delta` bodies: a line diff against the stored parent carried as copy/insert ops (`design/002`)
 
 ## Not planned

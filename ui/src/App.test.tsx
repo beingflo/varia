@@ -76,13 +76,40 @@ describe('App', () => {
     const id = await repo.createNote('note');
     await repo.saveBody(id, 'entry\n\n#work');
     // The tag is set to the dashboard for this device, but a coarse pointer gets the reader anyway.
-    localStorage.setItem('varia:tag-view:work', 'dashboard');
+    localStorage.setItem('varia:stream-view:work', 'dashboard');
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
-    history.replaceState({}, '', '/tag/work');
+    history.replaceState({}, '', '/stream?f=%23work');
     renderWithRepo(() => <App />, repo);
 
     await waitFor(() => expect(document.querySelector('.tag-page')).toBeTruthy());
     expect(document.querySelector('.dashboard')).toBeNull();
+  });
+
+  it('[CLNT-006] restores the stream and its filter from the url', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'parser work\n\n#work');
+    history.replaceState({}, '', '/stream?f=%23work');
+    renderWithRepo(() => <App />, repo);
+
+    await waitFor(() =>
+      expect((screen.getByLabelText('filter notes') as HTMLInputElement).value).toBe('#work'),
+    );
+    expect(await screen.findByText(/parser work/)).toBeTruthy();
+    // The filter stays in the url, so the stream is a bookmark.
+    await waitFor(() => expect(location.search).toBe('?f=%23work'));
+  });
+
+  it('[CLNT-015] opens the stream on the stream command', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'a note');
+    renderWithRepo(() => <App />, repo);
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
+
+    mod('stream');
+    await waitFor(() => expect(location.pathname).toBe('/stream'));
+    expect(await screen.findByLabelText('filter notes')).toBeTruthy();
   });
 
   it('[EDIT-007] lands on an empty draft and creates nothing', async () => {

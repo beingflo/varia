@@ -3,6 +3,7 @@ import { flushAll } from './flush';
 
 export type Command =
   | 'list'
+  | 'stream'
   | 'random'
   | 'new-note'
   | 'add-item'
@@ -85,6 +86,11 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
     ],
   },
   {
+    command: 'stream',
+    label: 'stream',
+    chords: [{ key: 'k', mods: ['mod', 'shift'] }],
+  },
+  {
     command: 'new-note',
     label: 'new note',
     chords: [
@@ -139,7 +145,7 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
   },
   // ⌘R stays the browser's reload; like versions, the command lives on the ⌥⌘ form only.
   { command: 'random', label: 'random note', chords: [{ key: 'r', mods: ['mod', 'alt'] }] },
-  { command: 'view', label: 'switch tag view', chords: [{ key: 'l', mods: ['mod', 'shift'] }] },
+  { command: 'view', label: 'switch stream view', chords: [{ key: 'l', mods: ['mod', 'shift'] }] },
   { command: 'sync', label: 'sync now', chords: [{ key: 's', mods: ['mod', 'shift'] }] },
   {
     command: 'help',

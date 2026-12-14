@@ -1,9 +1,10 @@
 import { createEffect, createResource, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { useRepo } from '../db/context';
 import type { SearchHit, SearchPage } from '../db/api';
+import { parseQuery } from '../lib/query';
 import { day } from '../lib/time';
 
-/** Tags are a shortcut, not a section: ten at a time, and a `#` query asks for tags only. */
+/** Tags are a shortcut, not a section: ten at a time. */
 const TAG_HINT = 10;
 /** A keystroke is cheaper than a query: the list follows once the typing pauses. */
 const DEBOUNCE = 50;
@@ -11,7 +12,7 @@ const DEBOUNCE = 50;
 const LIMIT = 50;
 /** Items are noise until the query is specific: the items list stays empty below this length. */
 const MIN_ITEMS = 3;
-/** Nothing loaded yet, or a `#` query that asks for tags only. */
+/** Nothing loaded yet. */
 const EMPTY: SearchPage = { hits: [], total: 0 };
 const EMPTY_PAGE: Page = { top: EMPTY, items: EMPTY };
 type Page = { top: SearchPage; items: SearchPage };
@@ -54,13 +55,19 @@ export default function NoteList(props: {
   };
   onCleanup(() => clearTimeout(timer));
 
-  // A leading `#` means "I am naming a tag": then only tags answer, and all of them.
-  const tagMode = () => query().trim().startsWith('#');
-  const term = () => query().trim().replace(/^#/, '').trim();
+  // The same grammar as the stream: `#tag` operators plus search text, every one required.
+  const parsed = () => parseQuery(query());
+  const text = () => parsed().text;
+  const queryTags = () => parsed().tags;
+  // Suggest tags for the tag being typed; with no tag in the query, the raw text filters them.
+  const tagPrefix = () => {
+    const tags = queryTags();
+    return (tags[tags.length - 1] ?? text()).toLowerCase();
+  };
 
   // Tags are listed before anything is typed: the streams are a place to go, not only a match.
   const [tags, { refetch: refetchTags }] = createResource(
-    () => (props.onTag ? term().toLowerCase() : null),
+    () => (props.onTag ? tagPrefix() : null),
     async (prefix) => (prefix === null ? [] : (await repo.tags()).filter((name) => name.toLowerCase().startsWith(prefix))),
   );
   const tagNames = (): string[] => (tags() ?? []).slice(0, allTags() ? undefined : TAG_HINT);
@@ -68,14 +75,14 @@ export default function NoteList(props: {
   const tagsLeft = (): number => (tags() ?? []).length - tagNames().length;
 
   const [page, { refetch }] = createResource(
-    () => ({ query: term(), onlyTags: tagMode(), limit: LIMIT + more() }),
-    async ({ query, onlyTags, limit }): Promise<Page> => {
-      if (onlyTags) return EMPTY_PAGE;
+    () => ({ query: text(), tags: queryTags(), limit: LIMIT + more() }),
+    async ({ query, tags, limit }): Promise<Page> => {
       const search = (section: 'top' | 'items') =>
-        repo.searchNotes({ q: query, title: query, section, limit });
+        repo.searchNotes({ q: query, tags, title: query, section, limit });
       const [top, items] = await Promise.all([
         search('top'),
-        query.length >= MIN_ITEMS ? search('items') : EMPTY,
+        // A tag operator is specific enough on its own; plain text waits for three characters.
+        query.length >= MIN_ITEMS || tags.length ? search('items') : EMPTY,
       ]);
       return { top, items };
     },
@@ -91,7 +98,7 @@ export default function NoteList(props: {
   const itemList = (): SearchHit[] => shown().items.hits;
   /** A row whose title (its first line) holds the query: these lead, whatever section they are. */
   const titleHit = (hit: SearchHit): boolean =>
-    Boolean(term()) && hit.title.toLowerCase().includes(term().toLowerCase());
+    Boolean(text()) && hit.title.toLowerCase().includes(text().toLowerCase());
   /** The flat order the cursor walks, which is also the order on screen: title matches, the rest,
    *  then tags. The partition is stable, so each group keeps its newest-first order. */
   const hits = (): SearchHit[] => {
@@ -108,7 +115,7 @@ export default function NoteList(props: {
   /** The query as a plain substring, wrapped where it lands in a title: the cue that a title match
    *  is why the row is up here. The same substring rule the SQL boost orders by. */
   const highlight = (title: string): (string | JSX.Element)[] => {
-    const needle = term().toLowerCase();
+    const needle = text().toLowerCase();
     if (!needle) return [title];
     const lower = title.toLowerCase();
     const parts: (string | JSX.Element)[] = [];
@@ -247,19 +254,17 @@ export default function NoteList(props: {
       />
 
       <Show when={page() ?? lastPage()}>
-        <Show when={!tagMode()}>
-          <ul class="notes">
-            <For each={hits()} fallback={nothing() ? <li class="muted">{term() ? 'no match' : 'nothing yet'}</li> : null}>
-              {(note, index) => noteRow(note, index())}
-            </For>
-          </ul>
-          <Show when={remaining() > 0}>
-            <p class="muted small">
-              <button type="button" class="more" onMouseDown={(e) => e.preventDefault()} onClick={loadMore}>
-                {remaining()} more
-              </button>
-            </p>
-          </Show>
+        <ul class="notes">
+          <For each={hits()} fallback={nothing() ? <li class="muted">{text() || queryTags().length ? 'no match' : 'nothing yet'}</li> : null}>
+            {(note, index) => noteRow(note, index())}
+          </For>
+        </ul>
+        <Show when={remaining() > 0}>
+          <p class="muted small">
+            <button type="button" class="more" onMouseDown={(e) => e.preventDefault()} onClick={loadMore}>
+              {remaining()} more
+            </button>
+          </p>
         </Show>
 
         <Show when={tagNames().length}>
@@ -269,13 +274,13 @@ export default function NoteList(props: {
               {(name, index) => (
                 <li
                   class={
-                    (tagMode() ? 0 : hits().length) + index() === cursor()
+                    hits().length + index() === cursor()
                       ? 'on'
                       : ''
                   }
                 >
                   <a
-                    href={`${import.meta.env.BASE_URL}tag/${name}`}
+                    href={`${import.meta.env.BASE_URL}stream?f=${encodeURIComponent('#' + name)}`}
                     onClick={(e) => {
                       e.preventDefault();
                       props.onTag?.(name);
@@ -289,7 +294,7 @@ export default function NoteList(props: {
             </For>
           </ul>
         </Show>
-        <Show when={tagMode() && !tagNames().length}>
+        <Show when={queryTags().length && !tagNames().length}>
           <p class="muted small">no tag matches</p>
         </Show>
         <Show when={tagsLeft() > 0}>

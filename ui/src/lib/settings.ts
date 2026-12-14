@@ -34,28 +34,28 @@ export const [noteDates, setNoteDates] = boolSetting('varia:dates');
 /** Vim keybindings in the full note editor. Off by default: most people want a plain editor. */
 export const [vimMode, setVimMode] = boolSetting('varia:vim', false);
 
-// The stream a tag opens in: the reader by default, or the read-write dashboard. Chosen per tag,
-// per device, and never in the url: a shared /tag/<tag> link opens in the reader's own choice.
-const tagViewKey = (tag: string) => `varia:tag-view:${tag}`;
-const [tagViews, setTagViews] = createSignal<Record<string, boolean>>({});
+// The stream a filter opens in: the reader by default, or the read-write dashboard. Chosen per
+// stream, per device, and never in the url: a shared /stream?f= link opens in the reader's own choice.
+const streamViewKey = (tag: string) => `varia:stream-view:${tag}`;
+const [streamViews, setStreamViews] = createSignal<Record<string, boolean>>({});
 
-/** Whether this tag opens as a dashboard. Lazily reads storage once, then follows the signal. */
-export function tagDashboard(tag: string): boolean {
-  const known = tagViews()[tag];
+/** Whether this stream opens as a dashboard. Lazily reads storage once, then follows the signal. */
+export function streamDashboard(tag: string): boolean {
+  const known = streamViews()[tag];
   if (known !== undefined) return known;
   try {
-    return localStorage.getItem(tagViewKey(tag)) === 'dashboard';
+    return localStorage.getItem(streamViewKey(tag)) === 'dashboard';
   } catch {
     return false;
   }
 }
 
-export function toggleTagView(tag: string): void {
-  const next = !tagDashboard(tag);
+export function toggleStreamView(tag: string): void {
+  const next = !streamDashboard(tag);
   try {
-    localStorage.setItem(tagViewKey(tag), next ? 'dashboard' : 'stream');
+    localStorage.setItem(streamViewKey(tag), next ? 'dashboard' : 'stream');
   } catch {
     // the preference is memory-only this session
   }
-  setTagViews((views) => ({ ...views, [tag]: next }));
+  setStreamViews((views) => ({ ...views, [tag]: next }));
 }
