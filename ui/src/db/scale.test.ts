@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { testRepo } from './inProcess';
 import type { Repo } from './api';
 
-// Thousands of notes meet the palette and the tag streams. These pin the paging contract (a page is
+// Thousands of notes meet the palette and the streams. These pin the paging contract (a page is
 // capped, the total is exact, the needle is found) and the index that keeps display order from
 // sorting every note, and materialising each row's counts, before its limit.
 const COUNT = 3000;
@@ -16,7 +16,11 @@ beforeAll(async () => {
     Array.from({ length: COUNT }, (_, i) => ({
       createdAt: Date.UTC(2020, 0, 1) + i * 1000,
       modifiedAt: Date.UTC(2020, 0, 1) + i * 1000,
-      body: i === NEEDLE ? '# a needle\n\nzebra crossing\n\n#all' : `# note ${i}\n\nbody number ${i}\n\n#all`,
+      // Every tenth note carries a second tag, so a multi-tag query has a real set to narrow to.
+      body:
+        i === NEEDLE
+          ? '# a needle\n\nzebra crossing\n\n#all'
+          : `# note ${i}\n\nbody number ${i}\n\n#all${i % 10 === 0 ? ' #every' : ''}`,
     })),
   );
 }, 60_000);
@@ -51,5 +55,39 @@ describe('at thousands of notes', () => {
     // Without the (deleted, done, created) index this is seconds at this size; the bound only has
     // to catch that regression, not measure the machine.
     expect(elapsed, `tag stream took ${elapsed.toFixed(0)}ms`).toBeLessThan(1000);
+  });
+
+  it('[SRCH-016] narrows by several tags without scanning every note flat', async () => {
+    const started = performance.now();
+    const page = await repo.listNotes({ tags: ['all', 'every'], sort: 'created', limit: 26 });
+    const elapsed = performance.now() - started;
+
+    expect(page).toHaveLength(26);
+    expect(await repo.countNotes({ tags: ['all', 'every'] })).toBe(COUNT / 10);
+    expect(elapsed, `two-tag stream took ${elapsed.toFixed(0)}ms`).toBeLessThan(150);
+  });
+
+  it('[SRCH-016] combines a tag operator with text across the palette', async () => {
+    const started = performance.now();
+    // Every note carries `all` and the word `body`, so the join is the worst case, not a shortcut.
+    const page = await repo.searchNotes({ q: 'body', tags: ['all'], section: 'top', limit: 50 });
+    const elapsed = performance.now() - started;
+
+    expect(page.hits).toHaveLength(50);
+    expect(page.total).toBe(COUNT - 1); // the needle has no `body`
+    expect(elapsed, `tagged search took ${elapsed.toFixed(0)}ms`).toBeLessThan(150);
+  });
+
+  it('[TEST-004] filters the stream by tag and text without counting every match', async () => {
+    const started = performance.now();
+    // The stream's own read: whole rows, counts and all, one page at a time.
+    const page = await repo.listNotes({ tags: ['all'], q: 'body', sort: 'created', limit: 51 });
+    const elapsed = performance.now() - started;
+
+    expect(page).toHaveLength(51);
+    expect(await repo.countNotes({ tags: ['all'], q: 'body' })).toBe(COUNT - 1);
+    // Without paging before the per-row counts this is hundreds of ms at this size; 150ms leaves
+    // room for a slow machine while still failing on that regression.
+    expect(elapsed, `tagged stream took ${elapsed.toFixed(0)}ms`).toBeLessThan(150);
   });
 });

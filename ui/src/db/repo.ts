@@ -599,15 +599,19 @@ export function listNotes(db: Db, filter: NoteFilter = {}): NoteSummary[] {
     ? 'EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND t.name LIKE ?)'
     : '1';
   const ownParams = tags.length ? [`${tags[0]}%`] : [];
+  const order = filter.sort === 'created' ? 'n.created DESC, n.id DESC' : 'n.rank_updated DESC, n.id DESC';
+  // Pick the page first, then read the rows and their counts for just those: with an FTS match the
+  // correlated counts would otherwise run for every match, not only the limit (tens of ms at 3k).
+  const page = `SELECT n.rowid AS rid FROM ${from} WHERE ${clause} ORDER BY ${order}${
+    filter.limit ? ' LIMIT ?' : ''
+  }`;
   return db.all<NoteSummary>(
     `SELECT n.*,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0 AND i.done = 0) AS open_items,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0) AS item_count,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0) AS child_count,
        ${ownTag} AS own_tag
-     FROM ${from} WHERE ${clause} ORDER BY ${
-       filter.sort === 'created' ? 'n.created DESC, n.id DESC' : 'n.rank_updated DESC, n.id DESC'
-     }${filter.limit ? ' LIMIT ?' : ''}`,
+     FROM note n JOIN (${page}) p ON p.rid = n.rowid ORDER BY ${order}`,
     filter.limit ? [...ownParams, ...params, filter.limit] : [...ownParams, ...params],
   );
 }

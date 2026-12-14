@@ -327,7 +327,8 @@ buttons.
   behaviour (continuation, nesting, highlighting) is covered by the browser tests.
 - **TEST-003** _(meta: describes the test harness)_ Views are tested against the real repo, not a mock.
 - **TEST-004** Scale has its own coverage (`db/scale.test.ts`, the palette and tag-stream
-  tests, `e2e/scale.spec.ts`) against a seeded database of thousands.
+  tests, `e2e/scale.spec.ts`) against a seeded database of thousands: the paging and tag-operator
+  reads are bounded, and a tag + text stream pages before it counts each row's items.
 - **TEST-005** _(meta: describes the test harness)_ Flow-level behaviour runs in Playwright against a real server, since OPFS, Web
   Locks and BroadcastChannel only exist there; tests wait on `data-db="ready"`.
 - **TEST-006** _(meta: describes the test harness)_ Chromium by default, Firefox via `VARIA_E2E_BROWSERS=firefox`; WebKit

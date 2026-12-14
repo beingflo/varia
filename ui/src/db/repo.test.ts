@@ -607,6 +607,75 @@ describe('search', () => {
   });
 });
 
+describe('tag operators', () => {
+  it('[SRCH-016] narrows to notes carrying the tag, prefix-matched', () => {
+    const db = fresh();
+    const work = repo.createNote(db, 'work list\n\n#work');
+    const home = repo.createNote(db, 'home list\n\n#home');
+    const ids = (tags: string[]) => repo.listNotes(db, { tags, sort: 'created' }).map((n) => n.id);
+
+    expect(ids(['work'])).toEqual([work]);
+    // A tag is prefix-matched like a word: `wor` finds `work`.
+    expect(ids(['wor'])).toEqual([work]);
+    // Every tag must match, so a note carrying only one of the two is out.
+    expect(ids(['work', 'home'])).toEqual([]);
+    expect(ids(['work']).includes(home)).toBe(false);
+  });
+
+  it('[SRCH-016] requires the text and the tags together', () => {
+    const db = fresh();
+    const both = repo.createNote(db, 'bla blu\n\n#work #projects');
+    repo.createNote(db, 'bla blu\n\n#work');
+    repo.createNote(db, 'bla blu\n\n#projects');
+    const ids = (q: string, tags: string[]) =>
+      repo.listNotes(db, { q, tags, sort: 'created' }).map((n) => n.id);
+
+    expect(ids('bla', ['work', 'projects'])).toEqual([both]);
+    expect(ids('nope', ['work'])).toEqual([]);
+  });
+
+  it('[SRCH-016] the palette applies the same operators to both sections', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Groceries\n\n#work');
+    const item = repo.addItem(db, list, 'buy fruit');
+    // A normal tag is not inherited: the item joins the set by naming it itself.
+    repo.saveBody(db, item, 'buy fruit\n\n#work');
+
+    expect(repo.searchNotes(db, { tags: ['work'], section: 'top' }).hits.map((h) => h.id)).toEqual([list]);
+    expect(repo.searchNotes(db, { tags: ['work'], section: 'items' }).hits.map((h) => h.id)).toEqual([item]);
+  });
+
+  it('[DATA-034] `#deleted` keeps the derived visibility, so inherited items are listed', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'list\n\n#work');
+    const item = repo.addItem(db, list, 'milk');
+    repo.removeItem(db, list);
+
+    const ids = repo.listNotes(db, { tags: ['deleted'], sort: 'created' }).map((n) => n.id).sort();
+    expect(ids).toEqual([list, item].sort());
+    expect(repo.countNotes(db, { tags: ['deleted'] })).toBe(2);
+  });
+
+  it('[TAG-005] the note list stays chronological when filtered; the palette still boosts', () => {
+    const db = fresh();
+    repo.importNotes(db, [
+      { createdAt: 1000, modifiedAt: 1000, body: 'zebra heading\n\nnothing\n\n#work' },
+      { createdAt: 2000, modifiedAt: 2000, body: 'something\n\nzebra in body\n\n#work' },
+    ]);
+
+    // Newest first by creation, whatever matches where.
+    expect(repo.listNotes(db, { q: 'zebra', sort: 'created' }).map((n) => n.title)).toEqual([
+      'something',
+      'zebra heading',
+    ]);
+    // The palette ranks the older title match above the newer body match only when asked.
+    expect(repo.searchNotes(db, { q: 'zebra', title: 'zebra' }).hits.map((h) => h.title)).toEqual([
+      'zebra heading',
+      'something',
+    ]);
+  });
+});
+
 describe('rank by newest child', () => {
   /** The derived sort key, read raw so the invariant is asserted, not just the ordering it produces. */
   const rank = (db: Db, id: string) =>
