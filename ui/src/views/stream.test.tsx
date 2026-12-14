@@ -472,6 +472,89 @@ describe('tag stream', () => {
     expect(onFilter).toHaveBeenLastCalledWith('#home');
     expect(document.activeElement).not.toBe(filter);
   });
+
+  it('[TAG-024] a bare `#` is text, not an empty tag operator', async () => {
+    clock();
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'a note');
+    renderWithRepo(() => <StreamView filter="#" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    // The whole list, not nothing: `#` names no tag.
+    expect(await screen.findByText('a note')).toBeTruthy();
+    expect(screen.getByText('1 entry')).toBeTruthy();
+  });
+
+  it('[TAG-017] applies a repeated operator once to the new entry', async () => {
+    clock();
+    const repo = testRepo();
+    renderWithRepo(() => <StreamView filter="#work #work" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    runCommand('new-entry');
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'once' } });
+    runCommand('save');
+    await waitFor(async () => {
+      const [note] = await repo.listNotes({ sort: 'created' });
+      expect(note.body).toBe('once\n\n#work');
+    });
+  });
+
+  it('[TAG-022] clips only past 50 lines, at the boundary', async () => {
+    clock();
+    const repo = testRepo();
+    const exact = await repo.createNote('note');
+    await repo.saveBody(exact, `${Array.from({ length: 50 }, (_, i) => `line ${i}`).join('\n')}\n\n#work`);
+    const over = await repo.createNote('note');
+    await repo.saveBody(over, `${Array.from({ length: 51 }, (_, i) => `over ${i}`).join('\n')}\n\n#work`);
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    // Exactly 50 lines is whole: no control.
+    await screen.findByText(/line 49/);
+    expect(screen.queryByText(/over 50/)).toBeNull();
+    // 51 lines clips at the last one.
+    expect(screen.getByRole('button', { name: 'show full note' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'show full note' }));
+    expect(await screen.findByText(/over 50/)).toBeTruthy();
+    // And it collapses again.
+    fireEvent.click(screen.getByRole('button', { name: 'show less' }));
+    await waitFor(() => expect(screen.queryByText(/over 50/)).toBeNull());
+  });
+
+  it('[TAG-024] a `#deleted` filter shows the tombstoned notes', async () => {
+    clock();
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'doomed\n\n#work');
+    await repo.removeItem(id);
+    renderWithRepo(() => <StreamView filter="#deleted" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    expect(await screen.findByText(/doomed/)).toBeTruthy();
+    expect(screen.getByText('1 entry')).toBeTruthy();
+  });
+
+  it('[DATA-034 TAG-003] a deleted item says it went with its container', async () => {
+    clock();
+    const repo = testRepo();
+    const list = await repo.createNote('note');
+    await repo.saveBody(list, 'shopping\n\n#work');
+    await repo.addItem(list, 'milk');
+    await repo.removeItem(list);
+    renderWithRepo(() => <StreamView filter="#deleted" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    await screen.findByText(/shopping/);
+    expect(screen.getByText('deleted with container')).toBeTruthy();
+  });
+
+  it('[TAG-024] a filter with no match says so', async () => {
+    clock();
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'a note');
+    renderWithRepo(() => <StreamView filter="zzz" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    expect(await screen.findByText('nothing matches')).toBeTruthy();
+    expect(screen.getByText('0 entries')).toBeTruthy();
+  });
 });
 
 describe('tag dashboard', () => {
@@ -506,5 +589,30 @@ describe('tag dashboard', () => {
     const neighbourEditor = columns[3].querySelector('textarea.editor') as HTMLTextAreaElement;
     fireEvent.mouseDown(columns[3]);
     expect(document.activeElement).toBe(neighbourEditor);
+  });
+
+  it('[TAG-010] the dashboard applies the whole filter, text included', async () => {
+    clock();
+    const repo = testRepo();
+    const a = await repo.createNote('note');
+    await repo.saveBody(a, 'keep this\n\n#work');
+    const b = await repo.createNote('note');
+    await repo.saveBody(b, 'drop this\n\n#work');
+    renderWithRepo(() => <DashboardView filter="#work keep" onOpen={() => {}} />, repo);
+
+    const editors = () => [...document.querySelectorAll('.dashboard textarea.editor')] as HTMLTextAreaElement[];
+    await waitFor(() => expect(editors()).toHaveLength(1));
+    expect(editors()[0].value).toContain('keep this');
+  });
+
+  it('[TAG-010] an unmatched filter shows the empty dashboard, not every note', async () => {
+    clock();
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'a note\n\n#work');
+    renderWithRepo(() => <DashboardView filter="#work nothing" onOpen={() => {}} />, repo);
+
+    expect(await screen.findByText('nothing matches #work nothing')).toBeTruthy();
+    expect(document.querySelectorAll('.dashboard .page.column')).toHaveLength(0);
   });
 });

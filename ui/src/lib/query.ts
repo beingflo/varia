@@ -7,8 +7,10 @@
 export function parseQuery(query: string): { tags: string[]; text: string } {
   const tokens = query.split(/\s+/).filter(Boolean);
   const isTag = (token: string) => token.startsWith('#') && token.length > 1;
-  return {
-    tags: tokens.filter(isTag).map((token) => token.slice(1)),
-    text: tokens.filter((token) => !isTag(token)).join(' '),
-  };
+  const tags: string[] = [];
+  for (const token of tokens) {
+    const tag = token.slice(1);
+    if (isTag(token) && !tags.includes(tag)) tags.push(tag);
+  }
+  return { tags, text: tokens.filter((token) => !isTag(token)).join(' ') };
 }

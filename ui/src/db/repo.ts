@@ -502,6 +502,14 @@ function filterTags(filter: NoteFilter): string[] {
   return [...(filter.tags ?? []), ...(filter.tag ? [filter.tag] : [])];
 }
 
+/** A tag as a LIKE prefix. `%` and `_` are literal: a tag can contain `_`, and `%` can be typed. */
+function tagPrefix(tag: string): string {
+  return `${tag.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
+/** Matches a note_tag name that starts with a tag, with no wildcard surprises. */
+const TAG_PREFIX = "t.name LIKE ? ESCAPE '\\'";
+
 /** The tag clauses a filter means: `done`/`deleted` pick the reserved visibility, every tag is a
  *  prefix match (own or inherited), and no tag at all hides done and deleted as usual. */
 function tagWhere(tags: string[]): { clause: string[]; params: unknown[] } {
@@ -513,8 +521,8 @@ function tagWhere(tags: string[]): { clause: string[]; params: unknown[] } {
   for (const tag of tags) {
     // `done`/`deleted` are the derived columns' job; an inherited item carries no such tag row.
     if (tag === 'done' || tag === 'deleted') continue;
-    clause.push('EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND t.name LIKE ?)');
-    params.push(`${tag}%`);
+    clause.push(`EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND ${TAG_PREFIX})`);
+    params.push(tagPrefix(tag));
   }
   return { clause, params };
 }
@@ -596,9 +604,9 @@ export function listNotes(db: Db, filter: NoteFilter = {}): NoteSummary[] {
   const { from, clause, params } = noteWhere(filter);
   const tags = filterTags(filter);
   const ownTag = tags.length
-    ? 'EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND t.name LIKE ?)'
+    ? `EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND ${TAG_PREFIX})`
     : '1';
-  const ownParams = tags.length ? [`${tags[0]}%`] : [];
+  const ownParams = tags.length ? [tagPrefix(tags[0])] : [];
   const order = filter.sort === 'created' ? 'n.created DESC, n.id DESC' : 'n.rank_updated DESC, n.id DESC';
   // Pick the page first, then read the rows and their counts for just those: with an FTS match the
   // correlated counts would otherwise run for every match, not only the limit (tens of ms at 3k).

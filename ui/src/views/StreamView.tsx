@@ -152,8 +152,10 @@ export default function StreamView(props: {
     while (last >= 0 && !lines[last].trim()) last -= 1;
     const tags = tagsOfLastLine(note.body);
     const body = lines.slice(0, tags.length ? last : last + 1);
+    // The blank line that separates the body from its tag line is not a line of the body.
+    while (body.length && !body[body.length - 1].trim()) body.pop();
     const clipped = body.length > MAX_LINES && !isExpanded(note.id);
-    const head = (clipped ? body.slice(0, MAX_LINES) : body).join('\n').replace(/\n+$/, '');
+    const head = (clipped ? body.slice(0, MAX_LINES) : body).join('\n');
     return { head, foot: tags.length ? lines[last] : '', clipped, long: body.length > MAX_LINES };
   };
   const toggleExpanded = (id: string) => setExpanded((all) => ({ ...all, [id]: !all[id] }));

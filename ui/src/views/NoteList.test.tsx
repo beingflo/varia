@@ -277,6 +277,39 @@ describe('Note list overlay', () => {
     const notes = await repo.searchNotes({ q: 'bla blu', tags: ['work', 'projects'], section: 'top' });
     expect(notes.total).toBe(1);
   });
+
+  it('[SRCH-016] a tag operator alone reveals items carrying it', async () => {
+    const repo = testRepo();
+    const list = await repo.createNote('Groceries');
+    const item = await repo.addItem(list, 'buy fruit');
+    await repo.saveBody(item, 'buy fruit\n\n#work');
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+    await screen.findByText('Groceries');
+
+    // No words at all: the tag is specific enough to show the items section.
+    fireEvent.input(screen.getByLabelText('search notes'), { target: { value: '#work' } });
+    expect(await screen.findByText(textIs('Groceries › buy fruit'))).toBeTruthy();
+  });
+
+  it('[SRCH-016] a reserved `#deleted` operator lists the tombstone', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('doomed');
+    await repo.removeItem(id);
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+
+    fireEvent.input(screen.getByLabelText('search notes'), { target: { value: '#deleted' } });
+    expect(await screen.findByText(textIs('doomed'))).toBeTruthy();
+  });
+
+  it('[SRCH-016] a bare `#` is text and leaves the notes up', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note');
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+    await screen.findByText('a note');
+
+    fireEvent.input(screen.getByLabelText('search notes'), { target: { value: '#' } });
+    expect(await screen.findByText('a note')).toBeTruthy();
+  });
 });
 
 describe('palette with thousands of notes', () => {

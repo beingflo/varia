@@ -86,6 +86,7 @@ is stored for the view.
   body and keeping it last is the writer's business.
 - **TAG-022** A body longer than 50 lines is clipped to its first 50, with a `show full note`
   control that expands it in place; opening the note is a separate move.
+  - Exactly 50 lines is whole; the blank line before the tag line is not counted as a body line.
 - **TAG-023** `/` moves the caret to the filter field from anywhere on the page that is not
   already holding text; Enter and Escape both commit the typed filter at once and drop its focus.
 - **TAG-024** The filter shares the search grammar: every `#tag` is a tag operator (own or inherited,
@@ -116,6 +117,8 @@ below.
   carrying that tag (own or inherited, prefix-matched), and every tag and every remaining word must
   match. `bla #work blu #projects` is `bla` + `blu` in the body and both tags. The operators are the
   grammar the stream's filter shares (`design/004` Stream view).
+  - The prefix is literal: `_` and `%` in a tag are not wildcards, and a repeated operator counts
+    once.
 - **SRCH-011** The cursor walks the order shown, and a key pressed while the list still
   belongs to the previous query settles it instead of acting on stale rows.
 - **SRCH-012** The row for the open note is marked.

@@ -112,6 +112,62 @@ describe('App', () => {
     expect(await screen.findByLabelText('filter notes')).toBeTruthy();
   });
 
+  it('[CLNT-006] /stream with no filter is the whole stream, and drops the param', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'a note');
+    history.replaceState({}, '', '/stream');
+    renderWithRepo(() => <App />, repo);
+
+    expect(await screen.findByLabelText('filter notes')).toHaveProperty('value', '');
+    expect(await screen.findByText('a note')).toBeTruthy();
+    await waitFor(() => expect(location.search).toBe(''));
+  });
+
+  it('[CLNT-006 CLNT-007] Back and Forward keep the stream filter', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'parser work\n\n#work');
+    history.replaceState({}, '', '/stream?f=%23work');
+    renderWithRepo(() => <App />, repo);
+    await waitFor(() => expect(screen.getByLabelText('filter notes')).toHaveProperty('value', '#work'));
+
+    // Opening the entry is a move; Back returns to the filtered stream, filter and all.
+    await screen.findByText(/parser work/);
+    fireEvent.click(document.querySelector('.tag-when') as HTMLElement);
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+
+    history.back();
+    await waitFor(() => expect(location.pathname).toBe('/stream'));
+    await waitFor(() =>
+      expect((screen.getByLabelText('filter notes') as HTMLInputElement).value).toBe('#work'),
+    );
+    history.forward();
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+  });
+
+  it('[CLNT-015] the stream command opens unfiltered, not the last filter', async () => {
+    const repo = testRepo();
+    history.replaceState({}, '', '/stream?f=%23home');
+    renderWithRepo(() => <App />, repo);
+    await waitFor(() => expect(screen.getByLabelText('filter notes')).toHaveProperty('value', '#home'));
+
+    mod('stream');
+    await waitFor(() =>
+      expect((screen.getByLabelText('filter notes') as HTMLInputElement).value).toBe(''),
+    );
+    await waitFor(() => expect(location.search).toBe(''));
+  });
+
+  it('[CLNT-006] an old /tag link falls back to a draft', async () => {
+    const repo = testRepo();
+    history.replaceState({}, '', '/tag/work');
+    renderWithRepo(() => <App />, repo);
+
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
+    await waitFor(() => expect(location.pathname).toBe('/'));
+  });
+
   it('[EDIT-007] lands on an empty draft and creates nothing', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);

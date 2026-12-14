@@ -674,6 +674,107 @@ describe('tag operators', () => {
       'something',
     ]);
   });
+
+  it('[SRCH-016] treats `_` and `%` in a tag literally, not as LIKE wildcards', () => {
+    const db = fresh();
+    repo.createNote(db, 'A\n\n#snake_case');
+    repo.createNote(db, 'B\n\n#snakeXcase');
+    repo.createNote(db, 'C\n\n#1000');
+    const titles = (tags: string[]) => repo.listNotes(db, { tags, sort: 'created' }).map((n) => n.title);
+
+    expect(titles(['snake_case'])).toEqual(['A']);
+    expect(titles(['snakeXcase'])).toEqual(['B']);
+    // `100%` is not a stored tag (a tag cannot contain `%`), and it must not match `1000`.
+    expect(titles(['100%'])).toEqual([]);
+  });
+
+  it('[SRCH-016] prefix-matches a tag case-insensitively', () => {
+    const db = fresh();
+    repo.createNote(db, 'work\n\n#work');
+    repo.createNote(db, 'workshop\n\n#workshop');
+
+    expect(repo.listNotes(db, { tags: ['work'] }).map((n) => n.title).sort()).toEqual(['work', 'workshop']);
+    expect(repo.listNotes(db, { tags: ['WORK'] }).map((n) => n.title).sort()).toEqual(['work', 'workshop']);
+  });
+
+  it('[SRCH-016] a repeated tag is applied once, not twice', () => {
+    const db = fresh();
+    const note = repo.createNote(db, 'entry\n\n#work');
+    expect(repo.listNotes(db, { tags: ['work', 'work'] }).map((n) => n.id)).toEqual([note]);
+  });
+
+  it('[SRCH-016] the older single `tag` and the new `tags` merge', () => {
+    const db = fresh();
+    const both = repo.createNote(db, 'both\n\n#work #projects');
+    repo.createNote(db, 'work only\n\n#work');
+    expect(repo.listNotes(db, { tag: 'work', tags: ['projects'] }).map((n) => n.id)).toEqual([both]);
+  });
+
+  it('[SRCH-016] an FTS query of punctuation alone is the whole list, not an error', () => {
+    const db = fresh();
+    repo.createNote(db, 'one');
+    expect(repo.listNotes(db, { q: '"*()' })).toHaveLength(1);
+    expect(repo.searchNotes(db, { q: '"*()' }).total).toBe(1);
+  });
+
+  it('[TEST-004] a filtered page is the head of the full order', () => {
+    const db = fresh();
+    repo.importNotes(
+      db,
+      Array.from({ length: 6 }, (_, i) => ({
+        createdAt: 1000 + i * 1000,
+        modifiedAt: 1000 + i * 1000,
+        body: `note ${i}\n\nbody common\n\n#work`,
+      })),
+    );
+    // The paged read selects rowids first, then reads them; the head must match the full sort.
+    for (const filter of [
+      { tags: ['work'], q: 'common', sort: 'created' as const },
+      { tags: ['work'], q: 'common' },
+    ]) {
+      const all = repo.listNotes(db, filter).map((n) => n.id);
+      expect(repo.listNotes(db, { ...filter, limit: 3 }).map((n) => n.id)).toEqual(all.slice(0, 3));
+      expect(repo.countNotes(db, filter)).toBe(6);
+    }
+  });
+
+  it('[SRCH-016] a query with no words at all is the whole list, not an error', () => {
+    const db = fresh();
+    repo.createNote(db, 'one');
+    repo.createNote(db, 'two');
+    // `---` splits into no terms; the FTS predicate is simply absent.
+    expect(repo.listNotes(db, { q: '---' })).toHaveLength(2);
+    expect(repo.searchNotes(db, { q: '---' }).total).toBe(2);
+    expect(repo.listNotes(db, { q: '   ' })).toHaveLength(2);
+  });
+
+  it('[DATA-034] `#done` keeps the derived visibility and still filters by text', () => {
+    const db = fresh();
+    const done = repo.createNote(db, 'archived zebra\n\n#done');
+    repo.createNote(db, 'open zebra');
+
+    expect(repo.listNotes(db, { tags: ['done'], q: 'zebra' }).map((n) => n.id)).toEqual([done]);
+    expect(repo.listNotes(db, { tags: ['done'], q: 'nothing' })).toEqual([]);
+  });
+
+  it('[SRCH-016] listNotes and countNotes agree on a tag + text filter', () => {
+    const db = fresh();
+    repo.createNote(db, 'bla blu\n\n#work #projects');
+    repo.createNote(db, 'bla blu\n\n#work');
+    repo.createNote(db, 'nope\n\n#work #projects');
+    const filter = { tags: ['work', 'projects'], q: 'bla' };
+
+    expect(repo.listNotes(db, filter).map((n) => n.title)).toEqual(['bla blu']);
+    expect(repo.countNotes(db, filter)).toBe(1);
+  });
+
+  it('[SRCH-016] matches a unicode word and a unicode tag', () => {
+    const db = fresh();
+    const note = repo.createNote(db, 'Grüße aus dem Café\n\n#Grüße');
+
+    expect(repo.searchNotes(db, { q: 'café' }).hits.map((h) => h.id)).toEqual([note]);
+    expect(repo.listNotes(db, { tags: ['Grüße'] }).map((n) => n.id)).toEqual([note]);
+  });
 });
 
 describe('rank by newest child', () => {
