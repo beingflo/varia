@@ -533,12 +533,13 @@ function queryTerms(filter: NoteFilter): string[] {
 }
 
 /** The FTS predicate and its param, or nothing when the query has no words. */
-function ftsWhere(terms: string[]): { clause: string[]; params: unknown[]; from: string } {
-  if (!terms.length) return { clause: [], params: [], from: 'note n' };
+function ftsWhere(terms: string[]): { clause: string[]; params: unknown[] } {
+  if (!terms.length) return { clause: [], params: [] };
+  // A subquery, not a join: the outer read stays on its own index and applies the match as a
+  // filter, so it can stop at the limit instead of materialising every match first.
   return {
-    clause: ['note_fts MATCH ?'],
+    clause: ['n.rowid IN (SELECT rowid FROM note_fts WHERE note_fts MATCH ?)'],
     params: [terms.map((term) => `"${term}"*`).join(' AND ')],
-    from: 'note n JOIN note_fts f ON f.rowid = n.rowid',
   };
 }
 
@@ -553,7 +554,7 @@ function noteWhere(filter: NoteFilter): { from: string; clause: string; params: 
   if (!tags.length) where.push(TOP_LEVEL);
   where.push(...fts.clause);
   return {
-    from: fts.from,
+    from: 'note n',
     clause: where.join(' AND '),
     params: [...tag.params, ...fts.params],
     terms,
@@ -571,8 +572,8 @@ function searchQuery(filter: NoteFilter): { from: string; where: string; params:
   else if (filter.section === 'top') where.push(TOP_LEVEL);
   return {
     terms,
+    from: 'note n',
     params: [...tag.params, ...fts.params],
-    from: fts.from,
     where: where.join(' AND '),
   };
 }
@@ -607,19 +608,15 @@ export function listNotes(db: Db, filter: NoteFilter = {}): NoteSummary[] {
     ? `EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND ${TAG_PREFIX})`
     : '1';
   const ownParams = tags.length ? [tagPrefix(tags[0])] : [];
-  const order = filter.sort === 'created' ? 'n.created DESC, n.id DESC' : 'n.rank_updated DESC, n.id DESC';
-  // Pick the page first, then read the rows and their counts for just those: with an FTS match the
-  // correlated counts would otherwise run for every match, not only the limit (tens of ms at 3k).
-  const page = `SELECT n.rowid AS rid FROM ${from} WHERE ${clause} ORDER BY ${order}${
-    filter.limit ? ' LIMIT ?' : ''
-  }`;
   return db.all<NoteSummary>(
     `SELECT n.*,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0 AND i.done = 0) AS open_items,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0) AS item_count,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0) AS child_count,
        ${ownTag} AS own_tag
-     FROM note n JOIN (${page}) p ON p.rid = n.rowid ORDER BY ${order}`,
+     FROM ${from} WHERE ${clause} ORDER BY ${
+       filter.sort === 'created' ? 'n.created DESC, n.id DESC' : 'n.rank_updated DESC, n.id DESC'
+     }${filter.limit ? ' LIMIT ?' : ''}`,
     filter.limit ? [...ownParams, ...params, filter.limit] : [...ownParams, ...params],
   );
 }

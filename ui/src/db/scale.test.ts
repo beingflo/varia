@@ -86,8 +86,8 @@ describe('at thousands of notes', () => {
 
     expect(page).toHaveLength(51);
     expect(await repo.countNotes({ tags: ['all'], q: 'body' })).toBe(COUNT - 1);
-    // Without paging before the per-row counts this is hundreds of ms at this size; 150ms leaves
-    // room for a slow machine while still failing on that regression.
+    // The FTS match is a subquery filter, so the outer read stays on its index and stops at the
+    // limit; a join here materialises every match before the per-row counts (hundreds of ms).
     expect(elapsed, `tagged stream took ${elapsed.toFixed(0)}ms`).toBeLessThan(150);
   });
 });
