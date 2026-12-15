@@ -3,7 +3,7 @@ import History from '../components/History';
 import Editor, { type EditorApi } from '../editor/Editor';
 import { useRepo } from '../db/context';
 import { onCommand, onEditorFocus, runCommand } from '../lib/commands';
-import { tagLine, withoutTagLine } from '../db/ops';
+import { tagLine, titleFromBody, withoutTagLine } from '../db/ops';
 import { registerFlush } from '../lib/flush';
 import { touchScreen } from '../lib/pointer';
 import { noteDates, vimMode } from '../lib/settings';
@@ -196,6 +196,17 @@ export default function NoteView(props: {
   });
 
   createEffect(() => void load(props.id));
+
+  // The browser tab names the note, so several open notes are told apart at a glance. Only the
+  // page-level view claims the title; embedded drafts and dashboard columns leave it alone.
+  const pageTitle = !props.embedded && !props.column;
+  createEffect(() => {
+    if (!pageTitle) return;
+    document.title = titleFromBody(body()).trim() || 'varia';
+  });
+  onCleanup(() => {
+    if (pageTitle) document.title = 'varia';
+  });
 
   // Saves are serialised and their state is captured synchronously, so a flush can be started
   // right before the editor is reset without picking up the new, empty editor.

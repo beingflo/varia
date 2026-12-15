@@ -350,3 +350,6 @@ buttons.
   turned into a symbol still matches by its physical key.
 - **CLNT-016** _(manual: layout, checked by eye)_ Everything tappable is keyboard-reachable, checkboxes are real checkboxes with
   labels, and motion respects `prefers-reduced-motion`.
+- **CLNT-018** The browser tab is named after the open note's title (the body's first line), so
+  several open notes are told apart; a draft with no title, an embedded/column note, or a non-note
+  view leaves the default `varia`, and the default returns on unmount.

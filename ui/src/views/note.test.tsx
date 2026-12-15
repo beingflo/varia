@@ -633,4 +633,33 @@ describe('item section', () => {
     fireEvent.keyDown(row, { key: 'Enter', metaKey: true });
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(item));
   });
+
+  it('[CLNT-018] names the browser tab after the note title, and restores the default on unmount', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('# Groceries\nmilk');
+    const view = renderWithRepo(() => <NoteView id={id} />, repo);
+
+    await waitFor(() => expect(document.title).toBe('Groceries'));
+
+    view.unmount();
+    expect(document.title).toBe('varia');
+  });
+
+  it('[CLNT-018] a draft names the tab from its first line before it is saved', async () => {
+    const repo = testRepo();
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(screen.getByLabelText('note body'), { target: { value: 'Ideas\ntext' } });
+    await waitFor(() => expect(document.title).toBe('Ideas'));
+  });
+
+  it('[CLNT-018] an embedded or column note leaves the tab to the page around it', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('# Column\nx');
+    document.title = 'varia';
+    renderWithRepo(() => <NoteView id={id} column />, repo);
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.title).toBe('varia');
+  });
 });
