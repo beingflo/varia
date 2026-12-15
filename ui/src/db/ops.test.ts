@@ -68,4 +68,9 @@ describe('tag lines', () => {
     expect(removeTag('Buy milk\n\n#done', 'done')).toBe('Buy milk');
     expect(removeTag('Buy milk', 'done')).toBe('Buy milk');
   });
+
+  it('[DATA-032] never leaves more than one blank line before a new tag line', () => {
+    expect(addTag('Buy milk\n', 'done')).toBe('Buy milk\n\n#done');
+    expect(addTag('Buy milk\n\n\n', 'done')).toBe('Buy milk\n\n#done');
+  });
 });

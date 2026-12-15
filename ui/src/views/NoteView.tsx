@@ -238,8 +238,9 @@ export default function NoteView(props: {
 
     // A tagged draft keeps its tag line out of the document: the note on disk is `text` plus that
     // line, so the caret can never end up after it and the entry cannot lose its tag by typing.
+    // An ending newline is dropped first, so the tag line is always one blank line below the text.
     const footer = props.tags?.length && (created || draftNote?.gen === gen) ? tagLine(props.tags) : '';
-    await repo.saveBody(id, text + footer);
+    await repo.saveBody(id, (footer ? text.replace(/\n+$/, '') : text) + footer);
     if (mine()) setSaved(text);
     if (created && mine()) {
       // The read that would carry the timestamps is skipped for the note this editor just made.

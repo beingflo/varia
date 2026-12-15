@@ -410,6 +410,20 @@ describe('tag stream', () => {
     });
   });
 
+  it('[TAG-017] keeps exactly one blank line before the tag, even if the text ends in a newline', async () => {
+    clock();
+    const repo = testRepo();
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    runCommand('new-entry');
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'hey\n' } });
+    runCommand('save');
+    await waitFor(async () => {
+      const [note] = await repo.listNotes({ sort: 'created' });
+      expect(note.body).toBe('hey\n\n#work');
+    });
+  });
+
   it('[TAG-017] files a new entry with no tag when the filter names none', async () => {
     clock();
     const repo = testRepo();

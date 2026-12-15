@@ -190,7 +190,6 @@ export default function StreamView(props: {
           ref={filterEl}
           class="stream-filter"
           type="search"
-          placeholder="filter · /"
           aria-label="filter notes"
           value={props.filter}
           onInput={(event) => {

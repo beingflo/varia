@@ -38,11 +38,12 @@ export function withoutTagLine(body: string): string {
   return lines.join('\n').replace(/\n+$/, '');
 }
 
-/** The body with `tag` added to its tag line (or a fresh one), nothing else touched. */
+/** The body with `tag` added to its tag line (or a fresh one), nothing else touched. The body's
+ *  own trailing newlines are dropped, so the tag line is one blank line below the text. */
 export function addTag(body: string, tag: string): string {
   const tags = tagsOfLastLine(body);
   if (tags.includes(tag)) return body;
-  return withoutTagLine(body) + tagLine([...tags, tag]);
+  return withoutTagLine(body).replace(/\n+$/, '') + tagLine([...tags, tag]);
 }
 
 /** The body with `tag` removed; an emptied tag line goes with it. */
