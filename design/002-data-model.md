@@ -103,10 +103,11 @@ tag(name), note_tag(note_id, name)
 
 ### Migrations
 
-- **DATA-026** The schema migrates in place; `PRAGMA user_version` is 5. Version 2 adds `skipped_op`;
+- **DATA-026** The schema migrates in place; `PRAGMA user_version` is 6. Version 2 adds `skipped_op`;
   version 3 adds the `note(deleted, done, created|updated)` indexes; version 4 adds
   `note.rank_updated`, backfills it and swaps the display index; version 5 adds the
-  `note(container, deleted, updated)` child index and drops the plain `container` index.
+  `note(container, deleted, updated)` child index and drops the plain `container` index; version 6
+  adds the `note_tag(name)` lookup index and purges already-orphaned `tag` names.
 - **DATA-027** Each migration is transactional and preserves the op log; a database from a newer
   client is refused without modification.
 - **DATA-028** The op log stays authoritative, so future projection changes rebuild materialised
@@ -121,7 +122,8 @@ tag(name), note_tag(note_id, name)
   the two cannot disagree.
 - **DATA-031** `note_tag` is an index over the body, written by both a local and a pulled
   `note_snapshot`, so a note re-derives the same way whichever device wrote it; deleting the line is
-  untagging. `tag` is the name table the palette lists.
+  untagging. `tag` is the name table the palette lists: a name kept by no live `note_tag` row is
+  removed with the last note that dropped it, so an untagged name cannot linger in suggestions.
 
 ### Reserved tags and inheritance
 

@@ -118,6 +118,12 @@ const MIGRATIONS = [
   (db: Db) => db.exec(`
     CREATE INDEX IF NOT EXISTS note_container_deleted_updated ON note(container, deleted, updated);
     DROP INDEX IF EXISTS note_container`),
+  // `tag` is the palette's name list, so a name nothing carries is dead weight and a stale
+  // suggestion. The index lets `writeTags` prove a name is gone without scanning every assignment;
+  // the sweep repairs names an older client already orphaned, once per database.
+  (db: Db) => db.exec(`
+    CREATE INDEX IF NOT EXISTS note_tag_name ON note_tag(name);
+    DELETE FROM tag WHERE NOT EXISTS (SELECT 1 FROM note_tag WHERE note_tag.name = tag.name)`),
 ];
 
 export function initSchema(db: Db): void {

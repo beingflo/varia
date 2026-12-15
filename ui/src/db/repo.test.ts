@@ -59,7 +59,7 @@ describe('database setup', () => {
     expect(repo.openDb(db)).toBe('dev-a');
     expect(repo.getNote(db, id)?.body).toBe('kept across migration');
     expect(repo.exportOps(db)).toEqual(ops);
-    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(5);
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(6);
   });
 
   it('[DATA-026] adds the display indexes and backfills rank_updated when migrating a v2 database', () => {
@@ -103,6 +103,56 @@ describe('database setup', () => {
     db.exec('PRAGMA user_version = 99');
     expect(() => repo.openDb(db)).toThrow('newer than this Varia');
     expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(99);
+  });
+
+  it('[DATA-026] migrates a populated v5 database, purging orphaned names and adding the lookup index', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'kept\n\n#live');
+    const ops = repo.exportOps(db);
+    // A v5 database: no lookup index, plus a name an older client orphaned when its last note
+    // dropped it. The migration must add the index and sweep the orphan without touching the note.
+    db.exec('DROP INDEX note_tag_name');
+    db.run('INSERT INTO tag(name) VALUES(?)', ['stale']);
+    db.exec('PRAGMA user_version = 5');
+
+    expect(repo.openDb(db)).toBe('dev-a');
+    expect(repo.tags(db)).toEqual(['live']);
+    expect(repo.getNote(db, id)?.body).toBe('kept\n\n#live');
+    expect(repo.exportOps(db)).toEqual(ops); // the log is untouched
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(6);
+    expect(
+      db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'note_tag_name'"),
+    ).toHaveLength(1);
+  });
+
+  it('[DATA-026] leaves a name carried only by a deleted note for the palette', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'thing\n\n#archived');
+    repo.removeItem(db, id); // the body still carries #archived; the tombstone only adds #deleted
+    db.exec('DROP INDEX note_tag_name; PRAGMA user_version = 5');
+
+    repo.openDb(db);
+    expect(repo.tags(db)).toEqual(['archived', 'deleted']);
+  });
+
+  it('[DATA-026] seeks the note_tag_name index for the orphan sweep, not a full scan of note_tag', () => {
+    const db = fresh();
+    const plan = db
+      .all<{ detail: string }>(
+        'EXPLAIN QUERY PLAN DELETE FROM tag WHERE NOT EXISTS (SELECT 1 FROM note_tag WHERE note_tag.name = tag.name)',
+      )
+      .map((r) => r.detail)
+      .join(' ');
+    expect(plan).toContain('note_tag_name');
+  });
+
+  it('[DATA-026] runs the v6 migration once and is safe to reopen', () => {
+    const db = fresh();
+    repo.createNote(db, 'x\n\n#live');
+    db.exec('DROP INDEX note_tag_name; PRAGMA user_version = 5');
+    repo.openDb(db);
+    expect(() => repo.openDb(db)).not.toThrow();
+    expect(repo.tags(db)).toEqual(['live']);
   });
 });
 
@@ -218,12 +268,78 @@ describe('tags and reserved state', () => {
 
     repo.saveBody(db, id, 'entry, untagged');
     expect(repo.tagsOf(db, id)).toEqual([]);
+    // The palette's name list follows: no note carries these any more, so they leave with it.
+    expect(repo.tags(db)).toEqual([]);
+  });
+
+  it('[DATA-031] drops the name with the last note that carried it, and keeps a shared one', () => {
+    const db = fresh();
+    const a = repo.createNote(db, 'a\n\n#work #urgent');
+    const b = repo.createNote(db, 'b\n\n#work');
+    expect(repo.tags(db)).toEqual(['urgent', 'work']);
+
+    repo.saveBody(db, a, 'a\n\n#work'); // urgent is now orphaned, work is not
+    expect(repo.tags(db)).toEqual(['work']);
+    expect(repo.tagsOf(db, a)).toEqual(['work']);
+
+    repo.saveBody(db, b, 'b'); // b lets work go, but a still carries it
+    expect(repo.tags(db)).toEqual(['work']);
+
+    repo.saveBody(db, a, 'a'); // now work has no carrier left
+    expect(repo.tags(db)).toEqual([]);
+  });
+
+  it('[DATA-031] purges only the names a save drops, and re-adding brings one back', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'x\n\n#one #two #three');
+    repo.createNote(db, 'y\n\n#two');
+
+    repo.saveBody(db, id, 'x\n\n#one #three'); // two still lives on y, so it stays in the palette
+    expect(repo.tags(db)).toEqual(['one', 'three', 'two']);
+    repo.saveBody(db, id, 'x\n\n#three'); // one drops, three stays
+    expect(repo.tags(db)).toEqual(['three', 'two']);
+
+    repo.saveBody(db, id, 'x\n\n#one #three'); // one comes back into the palette
+    expect(repo.tags(db)).toEqual(['one', 'three', 'two']);
+  });
+
+  it('[DATA-031 DATA-032] a reserved tag leaves the palette once no note carries it', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'chore\n\n#done');
+    expect(repo.tags(db)).toEqual(['done']);
+
+    repo.saveBody(db, id, 'chore');
+    expect(repo.tags(db)).toEqual([]);
+    expect(repo.getNote(db, id)?.done).toBe(0); // the derived state follows, not the palette entry
+  });
+
+  it('[DATA-031 DATA-032] delete and restore do not leave a reserved name behind', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'trash');
+    repo.removeItem(db, id);
+    expect(repo.tags(db)).toEqual(['deleted']);
+
+    repo.restoreNote(db, id);
+    expect(repo.tags(db)).toEqual([]);
+    expect(repo.getNote(db, id)?.deleted).toBe(0);
   });
 
   it('[DATA-031] derives a pulled snapshot too, not just a local save', () => {
     const db = fresh();
     snapshot(db, 'n1', 'pulled entry\n\n#urgent #work', 2);
     expect(repo.tagsOf(db, 'n1')).toEqual(['urgent', 'work']);
+    expect(repo.tags(db)).toEqual(['urgent', 'work']);
+  });
+
+  it('[DATA-031] purges on a pulled untag too, when the last carrier is another device\u2019s', () => {
+    const db = fresh();
+    snapshot(db, 'n1', 'theirs\n\n#shared', 2);
+    snapshot(db, 'n2', 'mine\n\n#shared', 3);
+    snapshot(db, 'n1', 'theirs, untagged', 4); // newer head for n1, no longer carries shared
+    expect(repo.tags(db)).toEqual(['shared']);
+
+    snapshot(db, 'n2', 'mine, untagged', 5);
+    expect(repo.tags(db)).toEqual([]);
   });
 
   it('[DATA-029] does not invent a tag from a heading or a sentence that ends in one', () => {
@@ -939,7 +1055,7 @@ describe('op log', () => {
     repo.addItem(db, list, 'milk');
     repo.purge(db);
     const counts = Object.fromEntries(repo.debugTables(db).map((t) => [t.name, t.count]));
-    expect(counts).toMatchObject({ note: 0, version: 0, op: 0, note_tag: 0 });
+    expect(counts).toMatchObject({ note: 0, version: 0, op: 0, note_tag: 0, tag: 0 });
     expect(repo.deviceId(db)).toBe('dev-keep');
     expect(repo.listNotes(db)).toEqual([]);
     expect(repo.versions(db, note)).toEqual([]);

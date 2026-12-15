@@ -254,6 +254,10 @@ function writeTags(db: Db, noteId: string, body: string): void {
     db.run('INSERT INTO tag(name) VALUES(?) ON CONFLICT(name) DO NOTHING', [name]);
     db.run('INSERT INTO note_tag(note_id, name) VALUES(?, ?) ON CONFLICT DO NOTHING', [noteId, name]);
   }
+  // `tag` lists the palette: a name no live note carries any more leaves with the last one that
+  // dropped it, so an untagged name cannot linger as a suggestion (`note_tag_name` keeps this a
+  // lookup, not a scan).
+  db.run('DELETE FROM tag WHERE NOT EXISTS (SELECT 1 FROM note_tag WHERE note_tag.name = tag.name)');
   recomputeState(db, noteId, new Set());
 }
 
