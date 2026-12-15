@@ -90,8 +90,10 @@ describe('sync overlay', () => {
 
     expect(await screen.findByText(TOKEN)).toBeTruthy();
     expect(screen.getByText(KEY)).toBeTruthy();
-    expect(screen.getByText(/only place the key will ever be shown/)).toBeTruthy();
-    expect(screen.getByText(/Losing it loses every note/)).toBeTruthy();
+    const note = screen.getByText('note the key');
+    expect(note.tagName).toBe('STRONG'); // bold and red: the one line nobody should skim past
+    expect(note.className).toBe('danger');
+    expect(screen.getByText(/it will not be shown again/)).toBeTruthy();
     expect(screen.getByRole('link').getAttribute('href')).toContain(encodeURIComponent(KEY));
 
     // Dismissing the key view leaves the enrolled view, which shows the token only.

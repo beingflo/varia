@@ -77,23 +77,17 @@ export default function SyncSettings() {
   const freshView = (created: Fresh) => (
     <>
       <p class="small">
-        Account created. These two strings are the only way back in, and this page is the only place the key will
-        ever be shown.
+        account created. <strong class="danger">note the key</strong>, it will not be shown again.
       </p>
-      {secret('1. Token — identifies the account on the server. Keep it, it is not secret on its own.', created.token)}
-      {secret('2. Key — decrypts every note, forever. Nobody can recover it for you.', created.key)}
-      <p class="small">
-        Copy the key somewhere safe now, for example a password manager or the download below. Losing it loses every
-        note on the server, and there is no reset.
-      </p>
+      {secret('account token', created.token)}
+      {secret('encryption key', created.key)}
       <a
-        class="small"
+        class="small download"
         download="varia-account.txt"
         href={`data:text/plain,${encodeURIComponent(`token: ${created.token}\nkey: ${created.key}\n`)}`}
       >
-        download both
+        download
       </a>
-      <p class="separator small">both strings are needed to sync another device</p>
       <button type="button" class="action primary" onClick={() => setFresh(undefined)}>
         I have saved the key
       </button>
@@ -102,9 +96,7 @@ export default function SyncSettings() {
 
   const enrolForm = () => (
     <>
-      <p class="small">sync is off. Paste the token and the key of an existing account:</p>
-      {/* Which server this window asks: a token from another deployment is the usual reason for a 401. */}
-      <p class="small">server: {sync.endpoint()}</p>
+      <p class="small">sync is off. create a new account or add token of existing one</p>
       <input
         ref={field}
         class="search"
@@ -138,7 +130,6 @@ export default function SyncSettings() {
       <button type="button" class="action primary" disabled={busy() || !ready()} onClick={join}>
         join this device
       </button>
-      <p class="separator small">or start from scratch</p>
       <button
         type="button"
         class="action"
@@ -157,9 +148,6 @@ export default function SyncSettings() {
 
   const enrolledView = () => (
     <>
-      <Show when={usage()}>
-        <p class="small">{usage()}</p>
-      </Show>
       <Show when={sync.status().skipped > 0}>
         <p class="small warn">
           {sync.status().skipped} remote op{sync.status().skipped === 1 ? '' : 's'} could not be applied. Sync and account
@@ -171,9 +159,11 @@ export default function SyncSettings() {
           {sync.status().oversized} change{sync.status().oversized === 1 ? '' : 's'} too large to sync — split the note or item
         </p>
       </Show>
-      {secret('Token — this account on the server. The key that decrypts it is not stored here.', sync.token())}
+      {secret('account token', sync.token())}
+      <Show when={usage()}>
+        <p class="small">{usage()}</p>
+      </Show>
       <p class="small muted">fingerprint: {fingerprint()}</p>
-      <p class="separator small">stop syncing this device; every note stays where it is</p>
       <button
         type="button"
         class="action"
@@ -188,9 +178,6 @@ export default function SyncSettings() {
       >
         {confirmUnlink() ? 'click again to unlink' : 'unlink this device'}
       </button>
-      <p class="separator small">
-        re-pull the whole log: fills a version that never arrived, applies only what is missing
-      </p>
       <button type="button" class="action" disabled={busy()} onClick={() => void attempt(() => sync.repair())}>
         re-pull the log
       </button>
@@ -207,10 +194,6 @@ export default function SyncSettings() {
       </Show>
       {/* Outside the two views: a device that never enrolled has test data to get rid of too. */}
       <Show when={!fresh()}>
-        <p class="separator small">
-          delete every note and its history on this device: the log on the server stays, so signing in
-          again brings it all back
-        </p>
         <button
           type="button"
           class="action danger"
