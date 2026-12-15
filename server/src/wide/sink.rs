@@ -233,7 +233,7 @@ impl Exporter {
     }
 }
 
-/// A cheap, cloneable handle to the request event buffer.
+/// A cheap, cloneable handle to the event buffer.
 #[derive(Clone)]
 pub struct Sink {
     source: Arc<str>,
@@ -273,13 +273,9 @@ impl Sink {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn take_events(&self) -> Vec<FinishedEvent> {
-        self.buffer.drain(usize::MAX, usize::MAX)
-    }
 }
 
-/// The bounded, newest-wins buffer shared by the request path and the exporter.
+/// The bounded, newest-wins buffer shared between emitters and the exporter.
 struct Buffer {
     events: Mutex<VecDeque<FinishedEvent>>,
     capacity: usize,
@@ -492,16 +488,6 @@ fn env_flag(name: &str, default: bool) -> Result<bool, String> {
             other => Err(format!("{name} must be on or off, got {other:?}")),
         },
         _ => Ok(default),
-    }
-}
-
-#[cfg(test)]
-pub(crate) fn test_sink(capacity: usize) -> Sink {
-    Sink {
-        source: Arc::from("test"),
-        buffer: Arc::new(Buffer::new(capacity)),
-        closed: Arc::new(AtomicBool::new(false)),
-        last_drop_log: Arc::new(Mutex::new(Instant::now())),
     }
 }
 

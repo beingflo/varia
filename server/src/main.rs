@@ -37,11 +37,11 @@ async fn main() {
         Ok(exporter) => exporter,
         Err(error) => {
             eprintln!("wide: {error}");
-            eprintln!("wide: request event export is disabled");
+            eprintln!("wide: event export is disabled");
             None
         }
     };
-    let app = router(state.clone(), ui, exporter.as_ref().map(Exporter::sink));
+    let app = router(state.clone(), ui);
 
     if backup.enabled {
         tokio::spawn(varia::run(PathBuf::from(&db), backup));

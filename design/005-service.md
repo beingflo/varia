@@ -59,14 +59,11 @@ op(owner, server_seq INTEGER PK, op_id, device, kind, note_id, created, cipherte
 
 ## Observability
 
-- **SVC-017** Every `/api/*` call emits one wide event (a JSON object pushed to Acta); the SPA and its
-  assets are not observed.
-- **SVC-018** A clean `/api/sync` poll with no ops in or out is suppressed; a 401 or 429 is always
-  exported.
-- **SVC-019** _(structural: the architecture is the evidence)_ An event's `account` is the first six hex characters of the token's SHA-256, never the
-  token — the same label the client panel shows.
-- **SVC-020** _(structural: the architecture is the evidence)_ No note content ever enters an event: the server holds only ciphertext and the field
-  allowlist has no body, payload or header dump.
+- **SVC-017** _(retired)_ Per-request wide events were removed; the request path emits nothing.
+- **SVC-018** _(retired)_ Clean-sync suppression belonged to the removed per-request events.
+- **SVC-019** _(retired)_ The six-hex `account` label was a per-request field; no event carries it now.
+- **SVC-020** _(structural: the architecture is the evidence)_ No note content ever enters an event: the server holds only ciphertext and the
+  only event carries counts and byte sizes.
 - **SVC-021** _(structural: the architecture is the evidence)_ A daily `account_stats` event carries every account's stored op count and bytes plus
   the totals.
 - **SVC-022** _(structural: the architecture is the evidence)_ Export is off unless `ACTA_URL` is set.
