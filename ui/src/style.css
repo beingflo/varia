@@ -161,6 +161,8 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .tabs { display: flex; gap: 1.25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; }
 .tabs [role='tab'] { padding: 0 0 0.3rem; margin-bottom: -1px; color: var(--muted); font-size: 0.9rem; border-bottom: 2px solid transparent; }
 .tabs [role='tab'][aria-selected='true'] { color: var(--fg); border-bottom-color: var(--fg); }
+/* The selected tab's underline is the focus cue; the global focus box would double it. */
+.tabs [role='tab']:focus-visible { outline: none; }
 /* Keys and descriptions are cells of one grid, so every description starts at the same x. */
 .overlay .help { font-size: 0.9rem; }
 .help-keys {

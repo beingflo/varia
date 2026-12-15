@@ -134,4 +134,77 @@ describe('help and settings overlay', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
+
+  it('[CLNT-017] takes focus on open so the arrows work without a click', async () => {
+    open(fakeEngine());
+    const help = screen.getByRole('tab', { name: 'help' });
+    await waitFor(() => expect(document.activeElement).toBe(help));
+
+    fireEvent.keyDown(help, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'appearance' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('[CLNT-017] down from a tab drops into the panel', () => {
+    open(fakeEngine());
+    const appearance = screen.getByRole('tab', { name: 'appearance' });
+    fireEvent.click(appearance);
+    appearance.focus();
+
+    fireEvent.keyDown(appearance, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'show button rail' }));
+    fireEvent.keyDown(screen.getByRole('checkbox', { name: 'show button rail' }), { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'vim keybindings' }));
+  });
+
+  it('[CLNT-017] keeps the sync token field focused on open', async () => {
+    open(fakeEngine(), 'sync');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('account token')));
+  });
+
+  it('[CLNT-017] walks the tabs with left/right and Home/End', () => {
+    open(fakeEngine());
+    const tabNamed = (name: string) => screen.getByRole('tab', { name });
+
+    tabNamed('help').focus();
+    fireEvent.keyDown(tabNamed('help'), { key: 'ArrowRight' });
+    expect(tabNamed('appearance').getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tabNamed('appearance'));
+
+    fireEvent.keyDown(tabNamed('appearance'), { key: 'ArrowLeft' });
+    expect(tabNamed('help').getAttribute('aria-selected')).toBe('true');
+
+    fireEvent.keyDown(tabNamed('help'), { key: 'ArrowLeft' });
+    expect(tabNamed('import').getAttribute('aria-selected')).toBe('true'); // wraps
+
+    fireEvent.keyDown(tabNamed('import'), { key: 'Home' });
+    expect(tabNamed('help').getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(tabNamed('help'), { key: 'End' });
+    expect(tabNamed('import').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('[CLNT-017 CLNT-012] walks the open panel with up/down and wraps', () => {
+    open(fakeEngine());
+    fireEvent.click(screen.getByRole('tab', { name: 'appearance' }));
+    const rail = screen.getByRole('checkbox', { name: 'show button rail' });
+    const dates = screen.getByRole('checkbox', { name: 'show note creation date' });
+    const vim = screen.getByRole('checkbox', { name: 'vim keybindings' });
+
+    rail.focus();
+    fireEvent.keyDown(rail, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(dates);
+    fireEvent.keyDown(dates, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(vim);
+    fireEvent.keyDown(vim, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(rail); // wraps around
+    fireEvent.keyDown(rail, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(vim);
+  });
+
+  it('[CLNT-017] leaves the arrows to a text field', () => {
+    open(fakeEngine(), 'sync');
+    const token = screen.getByLabelText('account token');
+    token.focus();
+    fireEvent.keyDown(token, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(token);
+  });
 });

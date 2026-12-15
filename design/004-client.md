@@ -249,6 +249,10 @@ buttons.
 - **CLNT-013** `⌘/` opens help and settings as tabs of one overlay: the shortcut list, the
   sync tab, and an export and an import tab.
 - **CLNT-014** Escape closes the help/settings overlay.
+- **CLNT-017** In the help/settings overlay, Left/Right and Home/End move the tab selection and
+  focus, and Up/Down move focus through the open panel's controls (from a tab, down/up enters the
+  panel); a text field keeps its own arrows for the caret. The overlay takes the focus on open, so
+  the arrows work without a click.
 - **SYNC-001** Sync status is a single line ("synced", "4 changes pending", "sync off").
 - **SYNC-002** `⌘⇧S` runs one sync silently, without opening the overlay.
 - **SYNC-003** _(manual: browser-only)_ There are no progress bars or conflict dialogs.
