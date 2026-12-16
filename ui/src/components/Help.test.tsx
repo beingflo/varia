@@ -182,6 +182,29 @@ describe('help and settings overlay', () => {
     expect(tabNamed('import').getAttribute('aria-selected')).toBe('true');
   });
 
+  it('[CLNT-017] walks the tabs with ctrl+h/l, including from the sync token field', () => {
+    open(fakeEngine(), 'sync');
+    const tabNamed = (name: string) => screen.getByRole('tab', { name });
+    const token = screen.getByLabelText('account token');
+    token.focus();
+
+    fireEvent.keyDown(token, { key: 'l', ctrlKey: true });
+    expect(tabNamed('export').getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tabNamed('export'));
+
+    fireEvent.keyDown(tabNamed('export'), { key: 'h', ctrlKey: true });
+    expect(tabNamed('sync').getAttribute('aria-selected')).toBe('true');
+
+    fireEvent.keyDown(tabNamed('sync'), { key: 'h', ctrlKey: true });
+    expect(tabNamed('appearance').getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(tabNamed('appearance'), { key: 'h', ctrlKey: true });
+    expect(tabNamed('help').getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(tabNamed('help'), { key: 'h', ctrlKey: true });
+    expect(tabNamed('import').getAttribute('aria-selected')).toBe('true'); // wraps
+    fireEvent.keyDown(tabNamed('import'), { key: 'l', ctrlKey: true });
+    expect(tabNamed('help').getAttribute('aria-selected')).toBe('true');
+  });
+
   it('[CLNT-017 CLNT-012] walks the open panel with up/down and wraps', () => {
     open(fakeEngine());
     fireEvent.click(screen.getByRole('tab', { name: 'appearance' }));

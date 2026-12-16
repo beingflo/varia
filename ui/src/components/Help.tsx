@@ -41,6 +41,17 @@ export default function Help(props: { onClose: () => void; initialTab?: HelpTab 
   };
   const onKey = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
+    if (event.ctrlKey && !event.metaKey && !event.altKey && (event.key === 'h' || event.key === 'l')) {
+      event.preventDefault();
+      const at = tabs.indexOf(tab());
+      const next =
+        event.key === 'l'
+          ? tabs[(at + 1) % tabs.length]
+          : tabs[(at - 1 + tabs.length) % tabs.length];
+      setTab(next);
+      tabRefs.get(next)?.focus();
+      return;
+    }
     const up = event.key === 'ArrowUp';
     const down = event.key === 'ArrowDown';
     if (target.getAttribute('role') === 'tab') {
