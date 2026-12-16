@@ -228,6 +228,42 @@ test('[EDIT-013] opens a note above its tag line, so typing cannot eat the tags'
     .toEqual(['# Lab notes', 'the retry loop and more', '#work']);
 });
 
+test('[EDIT-010] renders a markdown link as its label, reveals source on edit, and opens on modifier-click', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await editor(page).fill('go to [test](www.test.com) now');
+  await press(page, 's');
+
+  await expect(page.locator('.cm-link')).toHaveText('test');
+  await expect(page.locator('.cm-line')).toHaveText(['go to test now']);
+
+  await page.evaluate(() => {
+    const opened: string[] = [];
+    (window as unknown as { __openedLinks: string[] }).__openedLinks = opened;
+    window.open = ((url: string) => {
+      opened.push(String(url));
+      return null;
+    }) as typeof window.open;
+  });
+  await page.locator('.cm-link').click({ modifiers: [MOD] });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __openedLinks: string[] }).__openedLinks))
+    .toEqual(['https://www.test.com']);
+  // The modifier click opens without putting the caret in the link, so it stays rendered.
+  await expect(page.locator('.cm-line')).toHaveText(['go to test now']);
+
+  // A plain click edits: the caret enters the link and its source reappears.
+  await page.locator('.cm-link').click();
+  await expect(page.locator('.cm-line')).toHaveText(['go to [test](www.test.com) now']);
+  await page.keyboard.press('Home');
+  await expect(page.locator('.cm-line')).toHaveText(['go to test now']);
+
+  // The stored body is still the raw Markdown.
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('.cm-line')).toHaveText(['go to test now']);
+});
+
 test('[EDIT-019] draws an arrow for a typed ->, but leaves code alone', async ({ page }) => {
   await page.goto('/');
   await ready(page);

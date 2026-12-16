@@ -161,7 +161,10 @@ top-level notes and items — with tags below.
 - **EDIT-009** Enter continues `-`/`1.`, ordered entries increment, and an empty item
   exits the list; Tab nests and fenced code highlights.
 - **EDIT-010** Markdown links, autolinks and bare `http(s)` URLs are underlined and open
-  only on ⌘/Ctrl-click.
+  only on ⌘/Ctrl-click. A single-line Markdown link with a label renders as just its underlined
+  label while the selection is outside it, hiding the syntax and revealing the raw source when the
+  caret enters it; a plain click edits, never opens. A `www.…` Markdown destination opens as
+  `https://www.…`; reference-style and multi-line links stay source text.
 - **EDIT-011** A task item's `[ ]` is text; a plain click on it checks or unchecks it, the
   one place a click edits instead of placing the caret.
 - **EDIT-012** _(manual: browser-only)_ `⌘/Ctrl+F` is the editor's own search, not the browser's find.

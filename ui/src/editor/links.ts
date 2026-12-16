@@ -1,10 +1,16 @@
-// Links in the Markdown source: what the editor underlines and what ⌘/Ctrl-click opens.
+// Links in the Markdown source: what the editor underlines/renders and what ⌘/Ctrl-click opens.
 // Markdown links and autolinks come from the syntax tree; bare URLs do not (CommonMark has no
 // autolink for them), so those are found per line. Code is never a link.
 import { syntaxTree } from '@codemirror/language';
 import type { EditorState } from '@codemirror/state';
 
-export type LinkRange = { from: number; to: number; href: string };
+export type LinkRange = {
+  from: number;
+  to: number;
+  href: string;
+  /** For a Markdown `[label](url)`, the visible label span; absent for autolinks and bare URLs. */
+  label?: { from: number; to: number };
+};
 
 const CODE = new Set(['InlineCode', 'FencedCode', 'CodeBlock']);
 const BARE = /https?:\/\/[^\s<>()[\]]+/gi;
@@ -14,6 +20,10 @@ const httpUrl = (raw: string): string | undefined => {
   const url = raw.replace(/[.,;:!?'"]+$/, '');
   return /^https?:\/\/\S+$/i.test(url) ? url : undefined;
 };
+
+/** A Markdown destination may be a bare `www.` host; open it over https rather than the app. */
+const markdownUrl = (raw: string): string | undefined =>
+  httpUrl(raw) ?? (/^www\.\S+$/i.test(raw) ? httpUrl(`https://${raw}`) : undefined);
 
 /**
  * `[label](url)` as the source text it is: the destination is what the link points at. Turndown
@@ -41,8 +51,18 @@ export function linksIn(state: EditorState, from: number, to: number): LinkRange
     enter: (node) => {
       if (node.name !== 'Link' && node.name !== 'Autolink') return;
       const text = state.doc.sliceString(node.from, node.to);
-      const href = httpUrl(node.name === 'Autolink' ? text.slice(1, -1) : (target(text) ?? ''));
-      if (href) found.push({ from: node.from, to: node.to, href });
+      const href = node.name === 'Autolink'
+        ? httpUrl(text.slice(1, -1))
+        : markdownUrl(target(text) ?? '');
+      if (!href) return false;
+      let label: LinkRange['label'];
+      if (node.name === 'Link') {
+        const marks = node.node.getChildren('LinkMark');
+        if (marks.length >= 2 && marks[0].from === node.from && marks[1].from > marks[0].to) {
+          label = { from: marks[0].to, to: marks[1].from };
+        }
+      }
+      found.push({ from: node.from, to: node.to, href, ...(label ? { label } : {}) });
       return false; // nothing inside a link is a second link
     },
   });

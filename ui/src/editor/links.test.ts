@@ -53,6 +53,18 @@ describe('links', () => {
     expect(linkAt(state(doc), at(doc, 'wiki'))).toBe('https://en.wikipedia.test/wiki/Foo(bar)');
   });
 
+  it('[EDIT-010] exposes the visible label and accepts a www. Markdown destination', () => {
+    const doc = 'go [test](www.test.com) now';
+    const [link] = linksIn(state(doc), 0, doc.length);
+    expect(link.href).toBe('https://www.test.com');
+    expect(doc.slice(link.label!.from, link.label!.to)).toBe('test');
+    expect(linkAt(state(doc), at(doc, 'test'))).toBe('https://www.test.com');
+
+    const formatted = '[**bold**](https://x.com)';
+    const [rich] = linksIn(state(formatted), 0, formatted.length);
+    expect(formatted.slice(rich.label!.from, rich.label!.to)).toBe('**bold**');
+  });
+
   it('[EDIT-010] counts the target of a link once, not as a bare URL too', () => {
     const doc = '[https://mfashby.net/posts/](https://mfashby.net/posts/)';
     expect(linksIn(state(doc), 0, doc.length)).toHaveLength(1);

@@ -8,7 +8,7 @@ import { tags } from '@lezer/highlight';
 import { languages } from '@codemirror/language-data';
 import { vim, Vim } from '@replit/codemirror-vim';
 import { closeSearchPanel, findNext, findPrevious, search } from '@codemirror/search';
-import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, Prec, type Extension, type Range } from '@codemirror/state';
 import type { SyntaxNode } from '@lezer/common';
 import {
   Decoration,
@@ -109,19 +109,29 @@ const tagLines = ViewPlugin.fromClass(
 );
 
 const linkMark = Decoration.mark({ class: 'cm-link', attributes: { title: '⌘ or Ctrl + click to open' } });
+const hiddenMark = Decoration.replace({});
 
 function decorateLinks(view: EditorView): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
+  const ranges: Range<Decoration>[] = [];
   let last = -1;
+  const active = (from: number, to: number) =>
+    view.state.selection.ranges.some((sel) => sel.from < to && sel.to > from);
   for (const range of view.visibleRanges) {
     for (const link of linksIn(view.state, range.from, range.to)) {
       // Ranges are clamped to whole lines, so two visible ranges can offer the same link.
       if (link.from < last) continue;
-      builder.add(link.from, link.to, linkMark);
+      const singleLine = !view.state.doc.sliceString(link.from, link.to).includes('\n');
+      if (link.label && singleLine && !active(link.from, link.to)) {
+        if (link.from < link.label.from) ranges.push(hiddenMark.range(link.from, link.label.from));
+        if (link.label.from < link.label.to) ranges.push(linkMark.range(link.label.from, link.label.to));
+        if (link.label.to < link.to) ranges.push(hiddenMark.range(link.label.to, link.to));
+      } else {
+        ranges.push(linkMark.range(link.from, link.to));
+      }
       last = link.to;
     }
   }
-  return builder.finish();
+  return Decoration.set(ranges, true);
 }
 
 const links = ViewPlugin.fromClass(
@@ -131,7 +141,9 @@ const links = ViewPlugin.fromClass(
       this.decorations = decorateLinks(view);
     }
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged) this.decorations = decorateLinks(update.view);
+      if (update.docChanged || update.viewportChanged || update.selectionSet) {
+        this.decorations = decorateLinks(update.view);
+      }
     }
   },
   { decorations: (plugin) => plugin.decorations },
