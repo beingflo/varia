@@ -483,7 +483,12 @@ export default function NoteView(props: {
    *  text, is fiddly on a phone. The editor's own wrapper handles clicks inside the text. */
   const clickBelow = (event: MouseEvent) => {
     if (event.button !== 0) return;
-    if ((event.target as HTMLElement).closest('input, textarea, button, a, select, .editor')) return;
+    // Use the dispatch path, not target.closest: toggling a task box makes CodeMirror replace the
+    // line node before this bubbles, and a detached target has no ancestors left to match.
+    const owned = event.composedPath().some(
+      (node) => node instanceof Element && node.matches('input, textarea, button, a, select, .editor'),
+    );
+    if (owned) return;
     event.preventDefault(); // keep the browser from moving focus off what we just focused
     if (itemsVisible()) focusAdd();
     else focusEnd();

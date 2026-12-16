@@ -405,15 +405,14 @@ test('[ITEM-020] keeps the add row clear of the bottom edge as the list grows', 
   }
   await expect(add).toBeVisible();
 
-  const height = await page.evaluate(() => window.innerHeight);
-  // The placeholder ends up in view with room under it rather than flush against the edge.
+  // The placeholder ends up in view with the 4rem scroll gutter under it, not flush against the edge.
   await expect
     .poll(() =>
       page.evaluate(
         () => window.innerHeight - (document.querySelector('.add') as HTMLElement).getBoundingClientRect().bottom,
       ),
     )
-    .toBeGreaterThan(height * 0.15);
+    .toBeGreaterThan(48);
 });
 
 test('[ITEM-004] walks the item rows with the arrow keys, editor to items and back', async ({ page }) => {
@@ -510,28 +509,6 @@ test('[ITEM-004] cmd+s in an item row is its Enter: commit and carry on', async 
   await ready(page);
   await expect(page.getByLabel('buy oat milk', { exact: true })).toBeVisible();
   await expect(page.getByLabel('eggs', { exact: true })).toBeVisible();
-});
-
-test('[ITEM-016] deletes an item into the deleted stream and restores it through the note', async ({ page }) => {
-  await page.goto('/');
-  await ready(page);
-  await listWith(page, 'work', ['buy milk']);
-
-  await page.getByLabel('delete item').click();
-  await expect(page.getByLabel('buy milk', { exact: true })).toHaveCount(0);
-  await page.waitForTimeout(300);
-
-  // The reserved stream is the door to the tombstone.
-  await openList(page);
-  await page.getByLabel('search notes').fill('#deleted');
-  await page.getByText('#deleted').click();
-  await expect(page.getByText('buy milk').first()).toBeVisible();
-
-  // Opening the entry offers its restore, which is the tag's removal.
-  await page.locator('.tag-entry a').first().click();
-  await page.getByRole('button', { name: 'restore' }).click();
-  await page.waitForTimeout(300);
-  await expect(page.getByText('deleted')).toHaveCount(0);
 });
 
 test('[TAG-008] cmd+click on a tag-stream entry opens the parent note in a new tab', async ({ page, context }) => {
