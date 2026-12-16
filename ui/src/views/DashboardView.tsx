@@ -3,6 +3,7 @@
 // columns are the page.
 import { createEffect, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { useRepo } from '../db/context';
+import { signalViewReady } from '../lib/ready';
 import NoteView from './NoteView';
 
 /** Wider than this and the columns are too narrow to write in; the rest are reachable by search. */
@@ -20,6 +21,7 @@ export default function DashboardView(props: { alias: string; onOpen: (id: strin
     ({ alias }) => repo.notesForAlias(alias, MAX),
   );
   const ids = () => [...(page() ?? [])].reverse(); // oldest left, newest right
+  const loaded = new Set<string>();
 
   onMount(() => {
     const stop = repo.onChange?.(() => void refetch());
@@ -31,26 +33,43 @@ export default function DashboardView(props: { alias: string; onOpen: (id: strin
     if (!list.includes(active() ?? '')) setActive(list[0]);
   });
 
+  createEffect(() => {
+    if (page() === undefined) return;
+    const list = ids();
+    if (!list.length || list.every((id) => loaded.has(id))) {
+      requestAnimationFrame(() => signalViewReady());
+    }
+  });
+
   return (
     <main class="dashboard-page" aria-label={`notes named ~${props.alias}`}>
-      <Show
-        when={ids().length}
-        fallback={<p class="muted dashboard-empty">nothing here yet</p>}
-      >
-        <div class="dashboard">
-          <For each={ids()}>
-            {(id) => (
-              <NoteView
-                id={id}
-                column
-                autoFocus={false}
-                columnActive={() => active() === id}
-                onActivate={() => setActive(id)}
-                onOpen={props.onOpen}
-              />
-            )}
-          </For>
-        </div>
+      <Show when={page()}>
+        <Show
+          when={ids().length}
+          fallback={<p class="muted dashboard-empty">nothing here yet</p>}
+        >
+          <div class="dashboard">
+            <For each={ids()}>
+              {(id) => (
+                <NoteView
+                  id={id}
+                  column
+                  autoFocus={false}
+                  columnActive={() => active() === id}
+                  onActivate={() => setActive(id)}
+                  onLoaded={() => {
+                    loaded.add(id);
+                    const list = ids();
+                    if (list.length && list.every((n) => loaded.has(n))) {
+                      requestAnimationFrame(() => signalViewReady());
+                    }
+                  }}
+                  onOpen={props.onOpen}
+                />
+              )}
+            </For>
+          </div>
+        </Show>
       </Show>
     </main>
   );

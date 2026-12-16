@@ -95,3 +95,47 @@ test('[SRCH-017] matching named places sit above notes and Enter opens them', as
   await expect(page.locator('section.overlay')).toHaveCount(0);
   await expectLines(page, ['working notes', '@as[alpha]']);
 });
+
+test('[CLNT-009 SRCH-017] ?q= an exact alias opens the place directly without the palette', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await newNote(page, 'quick target\n@as[quick]');
+
+  await page.goto('/?q=quick');
+  await ready(page);
+  await expect(page.locator('section.overlay')).toHaveCount(0);
+  await expectLines(page, ['quick target', '@as[quick]']);
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/note\//);
+  expect(new URL(page.url()).search).toBe('');
+});
+
+test('[CLNT-009] a cold ?q= non-match reveals the palette already prefilled, never empty first', async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen: (string | null)[] = [];
+    let done = false;
+    const tick = () => {
+      const boot = document.getElementById('boot');
+      const hidden = !boot || getComputedStyle(boot).display === 'none';
+      const input = document.querySelector('input[aria-label="search notes"]') as HTMLInputElement | null;
+      if (hidden) seen.push(input?.value ?? null);
+      if (!done) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    (window as unknown as { __stopBootWatch: () => void }).__stopBootWatch = () => {
+      done = true;
+      return undefined as never;
+    };
+    (window as unknown as { __seenBoot: (string | null)[] }).__seenBoot = seen;
+  });
+
+  await page.goto('/?q=coalesce');
+  await ready(page);
+  await expect(page.getByLabel('search notes')).toHaveValue('coalesce');
+  await page.waitForTimeout(80);
+  const seen = await page.evaluate(() => {
+    (window as unknown as { __stopBootWatch: () => void }).__stopBootWatch();
+    return (window as unknown as { __seenBoot: (string | null)[] }).__seenBoot;
+  });
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((value) => value === 'coalesce')).toBe(true);
+});

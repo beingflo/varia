@@ -72,6 +72,9 @@ export default function App(props: { firstRun?: boolean }) {
   const quickQuery = quickParam || null;
   const engine = createEngine({ repo, store: idbAccount });
   const [open, setOpen] = createSignal<Open>({ kind: "note" });
+  // Keep the boot mark over the page until the initial url/quick query resolves, so a cold start
+  // never paints an intermediate draft or an unfiltered palette first.
+  const [resolved, setResolved] = createSignal(false);
   // The note the rail's delete just tombstoned, kept for a short undo by the trash button.
   const [deleted, setDeleted] = createSignal<string>();
   let undoTimer: number | undefined;
@@ -168,31 +171,49 @@ export default function App(props: { firstRun?: boolean }) {
         url.searchParams.delete("q");
         history.replaceState(null, "", url);
       }
-      // The note view underneath takes the caret when it loads; arm before it mounts and open the
-      // palette after, so the search field — not the editor behind it — is what ends up focused.
-      const ready = quickQuery !== null ? armViewReady() : null;
-      await openFromUrl();
-      setLinked(true); // a url naming a deleted or unknown note falls back to the draft
-      // A first run opens the welcome note, unless the url already named where to go or the
-      // database already holds notes (a cleared browser flag over a lived-in database).
-      if (
-        props.firstRun &&
-        linkedId === null &&
-        !linkedStream &&
-        linkedAlias === null &&
-        quickQuery === null &&
-        (await repo.countNotes()) === 0
-      ) {
-        const id = await repo.createNote(WELCOME);
-        setOpen({ kind: "note", id });
+      let openPalette = false;
+      if (quickQuery !== null) {
+        // An exact named-place alias from `?q=` opens directly without the palette; anything else
+        // opens the palette prefilled on the same first paint, with no empty draft in between.
+        const quickPlace = quickQuery.trim().toLowerCase();
+        const placeIds = quickPlace ? await repo.notesForAlias(quickPlace, 2) : [];
+        if (placeIds.length === 1) setOpen({ kind: "note", id: placeIds[0] });
+        else if (placeIds.length > 1) setOpen({ kind: "place", alias: quickPlace });
+        else {
+          await openFromUrl();
+          openPalette = true;
+        }
+      } else {
+        await openFromUrl();
+        // A first run opens the welcome note, unless the url already named where to go or the
+        // database already holds notes (a cleared browser flag over a lived-in database).
+        if (
+          props.firstRun &&
+          linkedId === null &&
+          !linkedStream &&
+          linkedAlias === null &&
+          (await repo.countNotes()) === 0
+        ) {
+          const id = await repo.createNote(WELCOME);
+          setOpen({ kind: "note", id });
+        }
       }
+      setLinked(true); // a url naming a deleted or unknown note falls back to the draft
+      const current = open();
+      const waitsForView = current.kind === "note" || current.kind === "place";
+      const ready = waitsForView ? armViewReady() : null;
+      setResolved(true);
       if (ready) {
         await Promise.race([
           ready,
-          new Promise((resolve) => setTimeout(resolve, 150)),
+          new Promise((resolve) => setTimeout(resolve, 200)),
         ]);
-        setListOpen(true);
       }
+      // The palette opens after the draft underneath has taken (and released) its focus, so the
+      // search field is focused and prefilled from its first paint.
+      if (openPalette) setListOpen(true);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      document.documentElement.dataset.boot = "done";
     })();
 
     const off = [
@@ -293,6 +314,7 @@ export default function App(props: { firstRun?: boolean }) {
 
   return (
     <SyncProvider engine={engine}>
+      <Show when={resolved()}>
       <div class="rail-host">
         <Rail
           kind={railKind()}
@@ -369,6 +391,7 @@ export default function App(props: { firstRun?: boolean }) {
         <Help initialTab={helpTab()} onClose={() => setHelpOpen(false)} />
       </Show>
       <SyncDot />
+      </Show>
     </SyncProvider>
   );
 }

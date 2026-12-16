@@ -352,6 +352,59 @@ describe('App', () => {
     await waitFor(() => expect(location.search).toBe(''));
   });
 
+  it('[CLNT-009 SRCH-017] ?q= an exact named place opens directly without the palette', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'quick target\n\n@as[quick]');
+    history.replaceState({}, '', '/?q=quick');
+    renderWithRepo(() => <App />, repo);
+
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'quick target\n\n@as[quick]'));
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+    expect(location.search).toBe('');
+    expect(screen.queryByLabelText('search notes')).toBeNull();
+  });
+
+  it('[CLNT-009 SRCH-017] ?q= a shared named place opens its dashboard without the palette', async () => {
+    const repo = testRepo();
+    const a = await repo.createNote('note');
+    await repo.saveBody(a, 'first\n\n@as[quick]');
+    const b = await repo.createNote('note');
+    await repo.saveBody(b, 'second\n\n@as[quick]');
+    history.replaceState({}, '', '/?q=QUICK');
+    renderWithRepo(() => <App />, repo);
+
+    await waitFor(() => expect(document.querySelectorAll('.dashboard .page.column')).toHaveLength(2));
+    await waitFor(() => expect(location.pathname).toBe('/~quick'));
+    expect(location.search).toBe('');
+    expect(screen.queryByLabelText('search notes')).toBeNull();
+  });
+
+  it('[CLNT-009 SRCH-017] quick alias resolution keeps the app hidden until the target is chosen', async () => {
+    const repo = testRepo();
+    const a = await repo.createNote('note');
+    await repo.saveBody(a, 'first\n\n@as[quick]');
+    const b = await repo.createNote('note');
+    await repo.saveBody(b, 'second\n\n@as[quick]');
+    history.replaceState({}, '', '/?q=quick');
+    renderWithRepo(() => <App />, repo);
+
+    // No intermediate blank draft: the first rendered content is the dashboard itself.
+    expect(screen.queryByLabelText('note body')).toBeNull();
+    await waitFor(() => expect(document.querySelectorAll('.dashboard .page.column')).toHaveLength(2));
+  });
+
+  it('[CLNT-009] ?q= a prefix that is not an exact alias still opens the palette', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'quick target\n\n@as[quick]');
+    history.replaceState({}, '', '/?q=qui');
+    renderWithRepo(() => <App />, repo);
+
+    const input = await screen.findByLabelText('search notes');
+    expect(input).toHaveProperty('value', 'qui');
+  });
+
   it('[CLNT-010] opens a new note for an empty ?q= bookmark, not the search', async () => {
     history.replaceState({}, '', '/?q=');
     renderWithRepo(() => <App />, testRepo());
@@ -394,6 +447,7 @@ describe('App', () => {
   it('[ITEM-008] adds the first item only after the note has text', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
+    await screen.findByLabelText('note body');
 
     // A blank note cannot hold an item: the command asks for a first line and writes nothing.
     mod('add-item');
@@ -415,6 +469,7 @@ describe('App', () => {
   it('[EDIT-007] leaves no note behind when an add-item is abandoned for a new note', async () => {
     const repo = testRepo();
     renderWithRepo(() => <App />, repo);
+    await screen.findByLabelText('note body');
 
     mod('add-item');
     await waitFor(() => expect(screen.getByText('write a first line, then add items')).toBeTruthy());

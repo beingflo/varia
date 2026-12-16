@@ -32,6 +32,10 @@ earns its place.
   SPA fallback configured.
 - **CLNT-009** `?q=bla` opens the search overlay on that term, filtered at once and without
   the debounce.
+  - When `bla` is an exact named-place alias (case-insensitive), the place opens directly through
+    its alias route instead and the palette never opens.
+  - On a cold load the boot mark stays until the resolved target is ready: no intermediate draft,
+    dashboard, or unfiltered palette paints before it.
 - **CLNT-010** The `q` param is read once and dropped from the url in the same load, so a
   reload or Back does not reopen the palette over whatever came next.
 

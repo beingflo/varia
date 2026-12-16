@@ -32,6 +32,8 @@ export default function NoteView(props: {
   columnActive?: () => boolean;
   /** Dashboard only: called when a focus lands anywhere in this column. */
   onActivate?(): void;
+  /** Called once the note's saved body and items are on screen (a dashboard column's ready hook). */
+  onLoaded?(): void;
   /** Applied once, when this draft becomes a note: a journal entry is filed as it is written. */
   tags?: string[];
   /** Overrides the embedded rule, for a draft in a stream that should start typing at once. */
@@ -151,6 +153,7 @@ export default function NoteView(props: {
     }
     await reloadItems(id);
     if (mine !== generation) return;
+    props.onLoaded?.();
     requestAnimationFrame(() => {
       if (mine !== generation) return;
       // A note with items opens ready to append one; an empty note opens in the editor.
