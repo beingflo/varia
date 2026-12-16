@@ -78,6 +78,7 @@ note(id, container, title, body, done, deleted, created, created_lamport, create
      updated, lamport, device, rank_updated)
 version(id, note_id, parent_id, body, container, depth, lamport, device, created)
 tag(name), note_tag(note_id, name)
+note_alias(note_id, name)
 ```
 
 - **DATA-016** A pulled op is stored in the log (`pushed = 1`) in the same transaction that applies
@@ -103,31 +104,44 @@ tag(name), note_tag(note_id, name)
 
 ### Migrations
 
-- **DATA-026** The schema migrates in place; `PRAGMA user_version` is 6. Version 2 adds `skipped_op`;
+- **DATA-026** The schema migrates in place; `PRAGMA user_version` is 7. Version 2 adds `skipped_op`;
   version 3 adds the `note(deleted, done, created|updated)` indexes; version 4 adds
   `note.rank_updated`, backfills it and swaps the display index; version 5 adds the
   `note(container, deleted, updated)` child index and drops the plain `container` index; version 6
-  adds the `note_tag(name)` lookup index and purges already-orphaned `tag` names.
+  adds the `note_tag(name)` lookup index and purges already-orphaned `tag` names; version 7 adds
+  `note_alias(note_id, name)` and its `name` lookup index, with no backfill because existing notes
+  predate the syntax.
 - **DATA-027** Each migration is transactional and preserves the op log; a database from a newer
   client is refused without modification.
 - **DATA-028** The op log stays authoritative, so future projection changes rebuild materialised
   tables rather than rewrite note history.
 
-### Tags
+### Tags and aliases
 
-- **DATA-029** A tag is body text, never an op of its own. The **tag line** is the last line of the
-  body, and only when that line is nothing but tags (`#work #urgent`), and never the first line; a
-  body that is only `#idea` is plain text.
-- **DATA-030** The tag-line rule is one function, identical in `db/ops.ts` and `editor/Editor.tsx`, so
-  the two cannot disagree.
+- **DATA-029** A tag is body text, never an op of its own. The **metadata line** is the last line of
+  the body, and only when every token on it is a tag or an alias (`#work #urgent @as[wk]`), and
+  never the first line; a body that is only `#idea` is plain text.
+- **DATA-030** The metadata-line rule is one function (`metadataOfLastLine`), reused by `db/ops.ts`,
+  the database write path and `editor/Editor.tsx`, so tags and aliases cannot disagree; rewriting
+  tags (`addTag`/`removeTag`) preserves alias tokens.
 - **DATA-031** `note_tag` is an index over the body, written by both a local and a pulled
   `note_snapshot`, so a note re-derives the same way whichever device wrote it; deleting the line is
   untagging. `tag` is the name table the palette lists: a name kept by no live `note_tag` row is
   removed with the last note that dropped it, so an untagged name cannot linger in suggestions.
 
+### Aliases
+
+- **DATA-054** An alias is a lowercase ASCII slug written in the metadata line as `@as[<slug>]`
+  (`[a-z0-9][a-z0-9_-]*`); one line may carry several tags and aliases, and all tokens must be
+  valid. Old clients do not know aliases and treat a metadata line with one as body text; tags on
+  such a note degrade there, accepted for this feature.
+- **DATA-055** `note_alias(note_id, name)` is derived from the head body on both a local and a
+  pulled snapshot or delta, never a new op kind: editing the line updates the index, history keeps
+  the old alias text, and aliases on items or done/deleted notes remain in the index.
+
 ### Reserved tags and inheritance
 
-`#done` and `#deleted` are reserved tags on the tag line, indexed in `note_tag` like any tag; what is
+`#done` and `#deleted` are reserved tags on the metadata line, indexed in `note_tag` like any tag; what is
 special is how they are read.
 
 - **DATA-032** Check off adds `#done` and unchecking removes it; delete adds `#deleted` and restore

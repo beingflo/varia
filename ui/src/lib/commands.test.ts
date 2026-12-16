@@ -25,13 +25,13 @@ describe('shortcut table', () => {
     expect(chord('/', { alt: true }, 'Slash')).toBe('help');
   });
 
-  it('[TAG-014] maps ⌘⇧L to the tag view switch', () => {
-    expect(chord('l', { shift: true })).toBe('view');
+  it('[CLNT-021] no longer maps ⌘⇧L: streams have no dashboard view switch', () => {
+    expect(chord('l', { shift: true })).toBeUndefined();
   });
 });
 
 describe('the dispatcher', () => {
-  it('[TAG-012] runs every handler for a command, so a dashboard can have one per column', () => {
+  it('[CLNT-020] runs every handler for a command, so a dashboard can have one per column', () => {
     const calls: string[] = [];
     const offA = onCommand('toggle-done', () => calls.push('a'));
     const offB = onCommand('toggle-done', () => calls.push('b'));

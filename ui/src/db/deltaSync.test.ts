@@ -27,12 +27,12 @@ const depthOf = (db: Db, versionId: string): number =>
   db.get<{ depth: number }>('SELECT depth FROM version WHERE id = ?', [versionId])!.depth;
 
 describe('note_delta apply', () => {
-  it('[DATA-013] rebuilds the body, stores the version depth and re-derives tags and title', () => {
+  it('[DATA-013] rebuilds the body, stores the version depth and re-derives tags, aliases and title', () => {
     const db = fresh();
     const note = 'n1';
     const parent = 'x'.repeat(1100) + '\n\n#work';
     snapshot(db, note, 'v1', parent, 2);
-    const next = 'x'.repeat(1100) + '\n\n#work #urgent';
+    const next = 'x'.repeat(1100) + '\n\n#work #urgent @as[wk]';
     const ops = writeDelta(parent, next, 0)!;
     expect(remote(db, {
       device: 'dev-b', id: 'd1', kind: 'note_delta', note_id: note, lamport: 3, created: 3,
@@ -41,6 +41,7 @@ describe('note_delta apply', () => {
 
     expect(repo.getNote(db, note)!.body).toBe(next);
     expect(repo.tagsOf(db, note)).toEqual(['urgent', 'work']);
+    expect(repo.aliasesOf(db, note)).toEqual(['wk']);
     expect(depthOf(db, 'v2')).toBe(1);
   });
 

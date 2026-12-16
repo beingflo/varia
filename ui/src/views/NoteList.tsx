@@ -1,6 +1,6 @@
 import { createEffect, createResource, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { useRepo } from '../db/context';
-import type { SearchHit, SearchPage } from '../db/api';
+import type { PlaceHit, SearchHit, SearchPage } from '../db/api';
 import { parseQuery } from '../lib/query';
 import { day } from '../lib/time';
 
@@ -14,8 +14,8 @@ const LIMIT = 50;
 const MIN_ITEMS = 3;
 /** Nothing loaded yet. */
 const EMPTY: SearchPage = { hits: [], total: 0 };
-const EMPTY_PAGE: Page = { top: EMPTY, items: EMPTY };
-type Page = { top: SearchPage; items: SearchPage };
+const EMPTY_PAGE: Page = { top: EMPTY, items: EMPTY, places: [] };
+type Page = { top: SearchPage; items: SearchPage; places: PlaceHit[] };
 
 /** Fullscreen, opaque, keyboard driven: ⌘K opens it, Esc closes it, arrows and Enter pick. */
 export default function NoteList(props: {
@@ -29,6 +29,8 @@ export default function NoteList(props: {
   onTag?: (tag: string) => void;
   /** ⌘/Ctrl+Enter on a note row: open it in a new tab instead of this one. */
   onOpenInNewTab?: (note: SearchHit) => void;
+  /** Given by the palette: named places rows that open their alias route. */
+  onPlace?: (name: string, newTab: boolean) => void;
 }) {
   const repo = useRepo();
   const [q, setQ] = createSignal(props.initialQuery ?? '');
@@ -74,17 +76,25 @@ export default function NoteList(props: {
   /** Tags the query matched but the list is not showing yet. */
   const tagsLeft = (): number => (tags() ?? []).length - tagNames().length;
 
+  const placePrefix = () => text().trim().toLowerCase();
   const [page, { refetch }] = createResource(
-    () => ({ query: text(), tags: queryTags(), limit: LIMIT + more() }),
-    async ({ query, tags, limit }): Promise<Page> => {
+    () => ({
+      query: text(),
+      tags: queryTags(),
+      limit: LIMIT + more(),
+      place: props.onPlace ? placePrefix() : '',
+    }),
+    async ({ query, tags, limit, place }): Promise<Page> => {
       const search = (section: 'top' | 'items') =>
         repo.searchNotes({ q: query, tags, title: query, section, limit });
-      const [top, items] = await Promise.all([
+      // Places load with the note pages so the list paints once, never notes then places above.
+      const [top, items, places] = await Promise.all([
         search('top'),
         // A tag operator is specific enough on its own; plain text waits for three characters.
         query.length >= MIN_ITEMS || tags.length ? search('items') : EMPTY,
+        place.length >= 2 ? repo.places(place) : Promise.resolve([]),
       ]);
-      return { top, items };
+      return { top, items, places };
     },
   );
   // The previous page stays on screen while the next one loads: typing must not blank the list.
@@ -94,6 +104,7 @@ export default function NoteList(props: {
     if (loaded) setLastPage(loaded);
   });
   const shown = (): Page => page() ?? lastPage() ?? EMPTY_PAGE;
+  const placeList = (): PlaceHit[] => shown().places;
   const topList = (): SearchHit[] => shown().top.hits;
   const itemList = (): SearchHit[] => shown().items.hits;
   /** A row whose title (its first line) holds the query: these lead, whatever section they are. */
@@ -106,7 +117,7 @@ export default function NoteList(props: {
     const titled = all.filter(titleHit);
     return titled.length ? [...titled, ...all.filter((hit) => !titleHit(hit))] : all;
   };
-  const rows = (): number => tagNames().length + hits().length;
+  const rows = (): number => placeList().length + tagNames().length + hits().length;
   /** Rows still not loaded, for the one "more" button. */
   const remaining = (): number =>
     shown().top.total - topList().length + (shown().items.total - itemList().length);
@@ -135,13 +146,20 @@ export default function NoteList(props: {
   });
 
   /** The row under the cursor as a value: a new page shifts the rows below it, an index does not. */
-  const rowAt = (index: number): string | undefined =>
-    hits()[index]?.id ?? tagNames()[index - hits().length];
+  const rowAt = (index: number): string | undefined => {
+    const place = placeList()[index];
+    if (place) return `place:${place.name}`;
+    const offset = placeList().length;
+    return hits()[index - offset]?.id ?? tagNames()[index - offset - hits().length];
+  };
   const indexOfRow = (row: string): number => {
+    const place = placeList().findIndex((hit) => `place:${hit.name}` === row);
+    if (place >= 0) return place;
+    const offset = placeList().length;
     const at = hits().findIndex((hit) => hit.id === row);
-    if (at >= 0) return at;
+    if (at >= 0) return offset + at;
     const tag = tagNames().indexOf(row);
-    return tag >= 0 ? hits().length + tag : -1;
+    return tag >= 0 ? offset + hits().length + tag : -1;
   };
 
   // Load more keeps the highlight where it was: the page is appended above the rows below it.
@@ -159,9 +177,15 @@ export default function NoteList(props: {
   });
 
   const pick = (index: number, newTab = false) => {
-    const hit = hits()[index];
+    const place = placeList()[index];
+    if (place) {
+      props.onPlace?.(place.name, newTab);
+      return;
+    }
+    const offset = placeList().length;
+    const hit = hits()[index - offset];
     if (hit) return newTab && props.onOpenInNewTab ? props.onOpenInNewTab(hit) : props.onOpen(hit);
-    const tag = tagNames()[index - hits().length];
+    const tag = tagNames()[index - offset - hits().length];
     if (tag) props.onTag?.(tag);
   };
 
@@ -210,7 +234,7 @@ export default function NoteList(props: {
   onCleanup(() => window.removeEventListener('keydown', onKey, true));
 
   const noteRow = (note: SearchHit, index: number) => (
-    <li class={index === cursor() ? 'on' : ''}>
+    <li class={placeList().length + index === cursor() ? 'on' : ''}>
       <a
         href="/"
         aria-current={note.id === props.currentId ? 'true' : undefined}
@@ -255,7 +279,26 @@ export default function NoteList(props: {
 
       <Show when={page() ?? lastPage()}>
         <ul class="notes">
-          <For each={hits()} fallback={nothing() ? <li class="muted">{text() || queryTags().length ? 'no match' : 'nothing yet'}</li> : null}>
+          <For each={placeList()}>
+            {(place, index) => (
+              <li class={index() === cursor() ? 'on' : ''}>
+                <a
+                  href={`${import.meta.env.BASE_URL}~${encodeURIComponent(place.name)}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    props.onPlace?.(place.name, e.metaKey || e.ctrlKey);
+                  }}
+                >
+                  <span class="dot" aria-hidden="true" />
+                  <span class="title-text">~{place.name}</span>
+                  <span class="muted small date">
+                    {place.count} {place.count === 1 ? 'note' : 'notes'}
+                  </span>
+                </a>
+              </li>
+            )}
+          </For>
+          <For each={hits()} fallback={nothing() && !placeList().length ? <li class="muted">{text() || queryTags().length ? 'no match' : 'nothing yet'}</li> : null}>
             {(note, index) => noteRow(note, index())}
           </For>
         </ul>
@@ -274,7 +317,7 @@ export default function NoteList(props: {
               {(name, index) => (
                 <li
                   class={
-                    hits().length + index() === cursor()
+                    placeList().length + hits().length + index() === cursor()
                       ? 'on'
                       : ''
                   }

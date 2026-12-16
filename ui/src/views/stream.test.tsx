@@ -5,7 +5,6 @@ import { runCommand } from '../lib/commands';
 import { flushAll } from '../lib/flush';
 import { renderWithRepo } from '../test-utils';
 import StreamView from './StreamView';
-import DashboardView from './DashboardView';
 
 // CodeMirror needs a real browser; the tests use the same props on a textarea.
 vi.mock('../editor/Editor', async () => ({ default: (await import('../editor/TextareaDouble')).default }));
@@ -568,65 +567,5 @@ describe('tag stream', () => {
 
     expect(await screen.findByText('nothing matches')).toBeTruthy();
     expect(screen.getByText('0 entries')).toBeTruthy();
-  });
-});
-
-describe('tag dashboard', () => {
-  it('[TAG-010 TAG-011] shows the newest five as read-write columns, items included, and truncates the rest', async () => {
-    clock();
-    const repo = testRepo();
-    for (let i = 0; i < 7; i++) {
-      const id = await repo.createNote('note');
-      await repo.saveBody(id, `entry ${i}\n\n#work`);
-    }
-    // One of them has a child, to prove the columns edit items, not just the body.
-    const withItem = (await repo.listNotes({ tag: 'work', sort: 'created' }))[0].id;
-    await repo.addItem(withItem, 'fruit');
-    renderWithRepo(() => <DashboardView filter="#work" onOpen={() => {}} />, repo);
-
-    const editors = () => [...document.querySelectorAll('.dashboard textarea.editor')] as HTMLTextAreaElement[];
-    await waitFor(() => expect(editors()).toHaveLength(5));
-    expect(document.querySelectorAll('.dashboard .page.column')).toHaveLength(5);
-    expect(editors()[0].value).toContain('entry 2'); // oldest first, newest at the right
-    expect(editors()[4].value).toContain('entry 6');
-    expect(editors().some((el) => el.value.includes('entry 1'))).toBe(false); // the cap truncates
-    // Children are editable here, unlike the stream's read-only rows.
-    expect(await screen.findByDisplayValue('fruit')).toBeTruthy();
-    expect(document.querySelector('.item-text')).toBeTruthy();
-
-    // The wide target under a note works per column: the newest one has a child, so it focuses the
-    // add row, and its neighbour (no items) focuses its own editor.
-    const add = await screen.findByLabelText('new item');
-    const columns = [...document.querySelectorAll('.dashboard .page.column')] as HTMLElement[];
-    fireEvent.mouseDown(columns[4]);
-    expect(document.activeElement).toBe(add);
-    const neighbourEditor = columns[3].querySelector('textarea.editor') as HTMLTextAreaElement;
-    fireEvent.mouseDown(columns[3]);
-    expect(document.activeElement).toBe(neighbourEditor);
-  });
-
-  it('[TAG-010] the dashboard applies the whole filter, text included', async () => {
-    clock();
-    const repo = testRepo();
-    const a = await repo.createNote('note');
-    await repo.saveBody(a, 'keep this\n\n#work');
-    const b = await repo.createNote('note');
-    await repo.saveBody(b, 'drop this\n\n#work');
-    renderWithRepo(() => <DashboardView filter="#work keep" onOpen={() => {}} />, repo);
-
-    const editors = () => [...document.querySelectorAll('.dashboard textarea.editor')] as HTMLTextAreaElement[];
-    await waitFor(() => expect(editors()).toHaveLength(1));
-    expect(editors()[0].value).toContain('keep this');
-  });
-
-  it('[TAG-010] an unmatched filter shows the empty dashboard, not every note', async () => {
-    clock();
-    const repo = testRepo();
-    const id = await repo.createNote('note');
-    await repo.saveBody(id, 'a note\n\n#work');
-    renderWithRepo(() => <DashboardView filter="#work nothing" onOpen={() => {}} />, repo);
-
-    expect(await screen.findByText('nothing matches #work nothing')).toBeTruthy();
-    expect(document.querySelectorAll('.dashboard .page.column')).toHaveLength(0);
   });
 });

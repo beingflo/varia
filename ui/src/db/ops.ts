@@ -10,47 +10,73 @@ export function beats(a: Stamp, b: Stamp | null | undefined): boolean {
 }
 
 const TAG = /^#[\p{L}\p{N}_-]+$/u;
+const ALIAS = /^@as\[([a-z0-9][a-z0-9_-]*)\]$/;
+
+export type TagMetadata = { tags: string[]; aliases: string[] };
 
 /**
- * The tag line, identical in the database and the editor. Split on `\n`, drop trailing blank lines,
- * then the last remaining line is the tag line only when every token is a tag **and** it is not the
- * first line. So `#idea` alone is plain text, while an empty first line lets a note without text
- * carry a tag line. Both readers call this one function, so they cannot disagree.
+ * The metadata line, identical in the database and the editor. Split on `\n`, drop trailing blank
+ * lines, then the last remaining line is metadata only when every token is a tag or an alias and it
+ * is not the first line. So `#idea` alone is plain text, while an empty first line lets a note
+ * without text carry metadata. Both readers call this one function, so they cannot disagree.
  */
-export function tagsOfLastLine(body: string): string[] {
+export function metadataOfLastLine(body: string): TagMetadata {
   const lines = body.split('\n');
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  if (lines.length < 2) return [];
+  if (lines.length < 2) return { tags: [], aliases: [] };
   const tokens = lines[lines.length - 1].trim().split(/\s+/).filter(Boolean);
-  if (!tokens.length || !tokens.every((token) => TAG.test(token))) return [];
-  return tokens.map((token) => token.slice(1));
+  if (
+    !tokens.length ||
+    !tokens.every((token) => TAG.test(token) || ALIAS.test(token))
+  ) return { tags: [], aliases: [] };
+  const tags: string[] = [];
+  const aliases: string[] = [];
+  for (const token of tokens) {
+    if (token.startsWith('#')) tags.push(token.slice(1));
+    else aliases.push(token.match(ALIAS)![1]);
+  }
+  return { tags, aliases };
 }
 
-/** The tag line as it is written back: blank line, then the tags. */
-export const tagLine = (tags: string[]): string => `\n\n${tags.map((tag) => `#${tag}`).join(' ')}`;
+export function tagsOfLastLine(body: string): string[] {
+  return metadataOfLastLine(body).tags;
+}
 
-/** The body without its trailing tag line: a tag stream shows the entry, not the frame. */
+export function aliasesOfLastLine(body: string): string[] {
+  return metadataOfLastLine(body).aliases;
+}
+
+/** The metadata line as it is written back: blank line, then the tags and aliases. */
+export const tagLine = (tags: string[], aliases: string[] = []): string =>
+  `\n\n${[
+    ...tags.map((tag) => `#${tag}`),
+    ...aliases.map((alias) => `@as[${alias}]`),
+  ].join(' ')}`;
+
+/** The body without its trailing metadata line: a stream shows the entry, not the frame. */
 export function withoutTagLine(body: string): string {
-  if (!tagsOfLastLine(body).length) return body;
+  const { tags, aliases } = metadataOfLastLine(body);
+  if (!tags.length && !aliases.length) return body;
   const lines = body.split('\n');
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
   lines.pop();
   return lines.join('\n').replace(/\n+$/, '');
 }
 
-/** The body with `tag` added to its tag line (or a fresh one), nothing else touched. The body's
- *  own trailing newlines are dropped, so the tag line is one blank line below the text. */
+/** The body with `tag` added to its metadata line (or a fresh one), nothing else touched. The
+ *  body's own trailing newlines are dropped, so the line is one blank line below the text. */
 export function addTag(body: string, tag: string): string {
-  const tags = tagsOfLastLine(body);
+  const { tags, aliases } = metadataOfLastLine(body);
   if (tags.includes(tag)) return body;
-  return withoutTagLine(body).replace(/\n+$/, '') + tagLine([...tags, tag]);
+  return withoutTagLine(body).replace(/\n+$/, '') + tagLine([...tags, tag], aliases);
 }
 
-/** The body with `tag` removed; an emptied tag line goes with it. */
+/** The body with `tag` removed; an emptied metadata line goes with it. */
 export function removeTag(body: string, tag: string): string {
-  const tags = tagsOfLastLine(body).filter((name) => name !== tag);
+  const { tags, aliases } = metadataOfLastLine(body);
+  const remaining = tags.filter((name) => name !== tag);
   const head = withoutTagLine(body);
-  return tags.length ? head + tagLine(tags) : head;
+  return remaining.length || aliases.length ? head + tagLine(remaining, aliases) : head;
 }
 
 /** Display title: the first non-empty line before the tag line, without heading marks. */

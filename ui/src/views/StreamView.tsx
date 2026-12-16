@@ -1,7 +1,7 @@
 import { batch, createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { useRepo } from '../db/context';
 import type { Item, NoteSummary } from '../db/api';
-import { tagsOfLastLine, withoutTagLine } from '../db/ops';
+import { metadataOfLastLine, withoutTagLine } from '../db/ops';
 import { onCommand, runCommand } from '../lib/commands';
 import { parseQuery } from '../lib/query';
 import { stamp } from '../lib/time';
@@ -150,13 +150,14 @@ export default function StreamView(props: {
     const lines = note.body.split('\n');
     let last = lines.length - 1;
     while (last >= 0 && !lines[last].trim()) last -= 1;
-    const tags = tagsOfLastLine(note.body);
-    const body = lines.slice(0, tags.length ? last : last + 1);
-    // The blank line that separates the body from its tag line is not a line of the body.
+    const { tags, aliases } = metadataOfLastLine(note.body);
+    const hasMeta = tags.length > 0 || aliases.length > 0;
+    const body = lines.slice(0, hasMeta ? last : last + 1);
+    // The blank line that separates the body from its metadata line is not a line of the body.
     while (body.length && !body[body.length - 1].trim()) body.pop();
     const clipped = body.length > MAX_LINES && !isExpanded(note.id);
     const head = (clipped ? body.slice(0, MAX_LINES) : body).join('\n');
-    return { head, foot: tags.length ? lines[last] : '', clipped, long: body.length > MAX_LINES };
+    return { head, foot: hasMeta ? lines[last] : '', clipped, long: body.length > MAX_LINES };
   };
   const toggleExpanded = (id: string) => setExpanded((all) => ({ ...all, [id]: !all[id] }));
 

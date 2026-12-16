@@ -22,7 +22,7 @@ import {
 } from '@codemirror/view';
 import { RangeSetBuilder } from '@codemirror/state';
 import { createEffect, on, onCleanup, onMount } from 'solid-js';
-import { tagsOfLastLine } from '../db/ops';
+import { metadataOfLastLine } from '../db/ops';
 import { linkAt, linksIn } from './links';
 import { minimalSearchPanel, toggleSearch } from './searchPanel';
 
@@ -83,7 +83,8 @@ function decorateTagLine(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const { doc } = view.state;
   // Same rule the database uses: the shared grammar, then the last non-blank line it names.
-  if (!tagsOfLastLine(doc.toString()).length) return builder.finish();
+  const { tags, aliases } = metadataOfLastLine(doc.toString());
+  if (!tags.length && !aliases.length) return builder.finish();
   for (let n = doc.lines; n > 0; n--) {
     const line = doc.line(n);
     if (!line.text.trim()) continue;
@@ -405,7 +406,8 @@ export default function Editor(props: EditorProps) {
    */
   const caretAtOpen = (): number => {
     const body = view!.state.doc.toString();
-    if (!tagsOfLastLine(body).length) return body.length;
+    const { tags, aliases } = metadataOfLastLine(body);
+    if (!tags.length && !aliases.length) return body.length;
     const lines = body.split('\n');
     let at = lines.length - 1;
     while (at >= 0 && !lines[at].trim()) at--; // the tag line itself

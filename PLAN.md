@@ -46,6 +46,7 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] improve mobile view
 - [x] Double check data format for forward compatibility
 - [x] remove dashboards
+- [x] named places: aliases, `/~<alias>` routes and dashboard, named-place search
 - [x] observability in acta
 - [x] check notes migration
 - [x] test sync thoroughly

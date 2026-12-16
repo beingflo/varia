@@ -1,6 +1,6 @@
 // The one surface views are allowed to touch: no SQL, no connection, just calls.
 import type {
-  Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair, WireOp,
+  Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair, WireOp,
 } from './types';
 
 /** `sort: 'created'` is a journal's chronology; the default stays "what did I touch last". */
@@ -37,6 +37,12 @@ export interface Handlers {
   /** One random live top-level note, or none on an empty database. */
   randomNote(): string | undefined;
   searchNotes(filter?: NoteFilter): SearchPage;
+  /** Alias names carried by a note's current head. */
+  aliasesOf(noteId: string): string[];
+  /** Ids of notes carrying an alias, newest first; includes done/deleted and items. */
+  notesForAlias(name: string, limit?: number): string[];
+  /** Named places matching a prefix once the query is at least two characters. */
+  places(q: string): PlaceHit[];
   getNote(id: string): Note | undefined;
   /** A new note: writes its first version and returns its id. */
   createNote(body?: string, container?: string): string;
@@ -89,4 +95,4 @@ export type Repo = { [K in keyof Handlers]: (...args: Parameters<Handlers[K]>) =
   readonly error?: Error | null;
 };
 
-export type { Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair };
+export type { Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair };

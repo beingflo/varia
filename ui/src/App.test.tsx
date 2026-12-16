@@ -71,18 +71,111 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'the first'));
   });
 
-  it('[TAG-015] a touch screen opens the stream, never the dashboard', async () => {
+  it('[CLNT-019] /~wk redirects a single-note alias to /note/<id> and opens that note', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'aliased body\n\n@as[wk]');
+    history.replaceState({}, '', '/~wk');
+    renderWithRepo(() => <App />, repo);
+
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'aliased body\n\n@as[wk]'));
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+  });
+
+  it('[CLNT-019 CLNT-020] /~wk opens the column dashboard when several notes share the alias', async () => {
+    const repo = testRepo();
+    const a = await repo.createNote('note');
+    await repo.saveBody(a, 'first\n\n@as[wk]');
+    const b = await repo.createNote('note');
+    await repo.saveBody(b, 'second\n\n@as[wk]');
+    history.replaceState({}, '', '/~wk');
+    renderWithRepo(() => <App />, repo);
+
+    await waitFor(() => expect(document.querySelectorAll('.dashboard .page.column')).toHaveLength(2));
+    expect(location.pathname).toBe('/~wk');
+    expect(document.querySelector('.dashboard-page header')).toBeNull();
+  });
+
+  it('[CLNT-019] an unknown alias falls back to a draft and cleans the url', async () => {
+    history.replaceState({}, '', '/~missing');
+    renderWithRepo(() => <App />, testRepo());
+
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
+    await waitFor(() => expect(location.pathname).toBe('/'));
+  });
+
+  it('[CLNT-019] aliases on done and deleted notes still resolve', async () => {
+    const repo = testRepo();
+    const done = await repo.createNote('note');
+    await repo.saveBody(done, 'archived\n\n#done @as[old]');
+    const gone = await repo.createNote('note');
+    await repo.saveBody(gone, 'gone\n\n@as[lost]');
+    await repo.removeItem(gone);
+
+    history.replaceState({}, '', '/~old');
+    const first = renderWithRepo(() => <App />, repo);
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'archived\n\n#done @as[old]'));
+    first.unmount();
+
+    history.replaceState({}, '', '/~lost');
+    renderWithRepo(() => <App />, repo);
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'gone\n\n#deleted @as[lost]'));
+  });
+
+  it('[CLNT-021] an old per-stream dashboard preference no longer changes the stream view', async () => {
     const repo = testRepo();
     const id = await repo.createNote('note');
     await repo.saveBody(id, 'entry\n\n#work');
-    // The tag is set to the dashboard for this device, but a coarse pointer gets the reader anyway.
     localStorage.setItem('varia:stream-view:work', 'dashboard');
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
     history.replaceState({}, '', '/stream?f=%23work');
     renderWithRepo(() => <App />, repo);
 
     await waitFor(() => expect(document.querySelector('.tag-page')).toBeTruthy());
     expect(document.querySelector('.dashboard')).toBeNull();
+  });
+
+  it('[SRCH-017] Enter on a matching named place opens it from the palette', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'plain text\n\n@as[wk]');
+    renderWithRepo(() => <App />, repo);
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
+
+    mod('list');
+    const search = await screen.findByLabelText('search notes');
+    fireEvent.input(search, { target: { value: 'wk' } });
+    expect(await screen.findByText('~wk')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Enter' });
+
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'plain text\n\n@as[wk]'));
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+  });
+
+  it('[SRCH-017] modified Enter on a named place opens /~alias in a new tab and keeps the palette', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'plain text\n\n@as[wk]');
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    renderWithRepo(() => <App />, repo);
+    mod('list');
+    const search = await screen.findByLabelText('search notes');
+    fireEvent.input(search, { target: { value: 'wk' } });
+    await screen.findByText('~wk');
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
+
+    expect(open.mock.calls[0][0]).toContain('/~wk');
+    expect(screen.getByLabelText('search notes')).toBeTruthy();
+  });
+
+  it('[EDIT-008] an alias link on first run does not get replaced by the welcome note', async () => {
+    history.replaceState({}, '', '/~missing');
+    const repo = testRepo();
+    renderWithRepo(() => <App firstRun />, repo);
+
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await repo.listNotes()).toHaveLength(0);
   });
 
   it('[CLNT-006] restores the stream and its filter from the url', async () => {

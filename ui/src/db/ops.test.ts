@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTag, beats, removeTag, tagLine, tagsOfLastLine, titleFromBody, withoutTagLine } from './ops';
+import { addTag, aliasesOfLastLine, beats, metadataOfLastLine, removeTag, tagLine, tagsOfLastLine, titleFromBody, withoutTagLine } from './ops';
 
 describe('stamps', () => {
   it('[DATA-015] orders by lamport, then device', () => {
@@ -22,6 +22,8 @@ describe('titles', () => {
     expect(titleFromBody('# Head\n\nbody\n\n#work')).toBe('Head');
     // A body whose only content is a tag line has no title at all.
     expect(titleFromBody('\n#work')).toBe('');
+    expect(titleFromBody('Head\n\n#work @as[wk]')).toBe('Head');
+    expect(titleFromBody('\n@as[wk]')).toBe('');
   });
 
   it('[DATA-053] truncates long titles', () => {
@@ -72,5 +74,29 @@ describe('tag lines', () => {
   it('[DATA-032] never leaves more than one blank line before a new tag line', () => {
     expect(addTag('Buy milk\n', 'done')).toBe('Buy milk\n\n#done');
     expect(addTag('Buy milk\n\n\n', 'done')).toBe('Buy milk\n\n#done');
+  });
+});
+
+describe('alias metadata', () => {
+  it('[DATA-054] reads tags and aliases from the same last line, lower-case ASCII slugs only', () => {
+    expect(metadataOfLastLine('entry\n\n#work @as[wk] @as[home-2]')).toEqual({
+      tags: ['work'],
+      aliases: ['wk', 'home-2'],
+    });
+    expect(aliasesOfLastLine('entry\n\n@as[alone]')).toEqual(['alone']);
+    expect(tagsOfLastLine('entry\n\n#work @as[wk]')).toEqual(['work']);
+    // The first line is never metadata; invalid slugs reject the whole line, like an invalid tag.
+    expect(metadataOfLastLine('@as[wk]')).toEqual({ tags: [], aliases: [] });
+    expect(metadataOfLastLine('entry\n\n@as[WK]')).toEqual({ tags: [], aliases: [] });
+    expect(metadataOfLastLine('entry\n\n#work @as[1bad space]')).toEqual({ tags: [], aliases: [] });
+  });
+
+  it('[DATA-054] strips and rewrites aliases with their tags, never losing them', () => {
+    expect(withoutTagLine('entry\n\n#work @as[wk]')).toBe('entry');
+    expect(tagLine(['work'], ['wk', 'home'])).toBe('\n\n#work @as[wk] @as[home]');
+    expect(addTag('Buy milk\n\n#work @as[wk]', 'done')).toBe('Buy milk\n\n#work #done @as[wk]');
+    expect(removeTag('Buy milk\n\n#work #done @as[wk]', 'done')).toBe('Buy milk\n\n#work @as[wk]');
+    expect(removeTag('Buy milk\n\n#work @as[wk]', 'work')).toBe('Buy milk\n\n@as[wk]');
+    expect(removeTag('Buy milk\n\n@as[wk]', 'done')).toBe('Buy milk\n\n@as[wk]');
   });
 });

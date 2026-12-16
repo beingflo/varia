@@ -2,10 +2,10 @@
 // so local edits and pulled ops share one code path (design/002).
 import { initSchema } from './schema';
 import { applyOps, deltaHash, writeDelta } from './delta';
-import { addTag, beats, removeTag, tagsOfLastLine, titleFromBody, withoutTagLine, type Stamp } from './ops';
+import { addTag, beats, metadataOfLastLine, removeTag, tagsOfLastLine, titleFromBody, withoutTagLine, type Stamp } from './ops';
 import type { DebugSearch, NoteFilter } from './api';
 import type {
-  Db, ExportNote, ImportedNote, Note, NoteSummary, Op, OpKind, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair, WireOp,
+  Db, ExportNote, ImportedNote, Note, NoteSummary, Op, OpKind, PlaceHit, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair, WireOp,
 } from './types';
 
 const stampOf = (op: { lamport: number; device: string }): Stamp => ({ l: op.lamport, d: op.device });
@@ -212,7 +212,7 @@ function writeBodyVersion(db: Db, op: Op, body: string, depth: number): void {
     [version_id, op.note_id, parent_version_id, body, container, depth, op.lamport, op.device, op.created],
   );
   if (head) {
-    writeTags(db, op.note_id, body);
+    writeMetadata(db, op.note_id, body);
     // The rank key is derived, never an op: the note by its own write, its container by the child,
     // and the container it left behind by a move.
     rankNote(db, op.note_id);
@@ -243,16 +243,22 @@ function safeContainer(db: Db, noteId: string, container: string | null): string
 // ---------------------------------------------------------------- tags and inherited state
 
 /**
- * `note_tag` is an index over the body, never a second source of truth: the tag line is the input
- * and deleting that line untags the note. Both paths that write a body call this, so a snapshot
- * pulled from another device re-derives exactly like a local save. The effective `done`/`deleted`
- * then cascade down the container chain; nothing inherited is ever written to a body or an op.
+ * `note_tag` and `note_alias` are indexes over the metadata line, never a second source of truth:
+ * the line is the input and deleting it drops the tags/aliases. Both paths that write a body call
+ * this, so a snapshot pulled from another device re-derives exactly like a local save. The
+ * effective `done`/`deleted` then cascade down the container chain; nothing inherited is ever
+ * written to a body or an op.
  */
-function writeTags(db: Db, noteId: string, body: string): void {
+function writeMetadata(db: Db, noteId: string, body: string): void {
+  const { tags, aliases } = metadataOfLastLine(body);
   db.run('DELETE FROM note_tag WHERE note_id = ?', [noteId]);
-  for (const name of tagsOfLastLine(body)) {
+  db.run('DELETE FROM note_alias WHERE note_id = ?', [noteId]);
+  for (const name of tags) {
     db.run('INSERT INTO tag(name) VALUES(?) ON CONFLICT(name) DO NOTHING', [name]);
     db.run('INSERT INTO note_tag(note_id, name) VALUES(?, ?) ON CONFLICT DO NOTHING', [noteId, name]);
+  }
+  for (const name of aliases) {
+    db.run('INSERT INTO note_alias(note_id, name) VALUES(?, ?) ON CONFLICT DO NOTHING', [noteId, name]);
   }
   // `tag` lists the palette: a name no live note carries any more leaves with the last one that
   // dropped it, so an untagged name cannot linger as a suggestion (`note_tag_name` keeps this a
@@ -506,9 +512,9 @@ function filterTags(filter: NoteFilter): string[] {
   return [...(filter.tags ?? []), ...(filter.tag ? [filter.tag] : [])];
 }
 
-/** A tag as a LIKE prefix. `%` and `_` are literal: a tag can contain `_`, and `%` can be typed. */
-function tagPrefix(tag: string): string {
-  return `${tag.replace(/[\\%_]/g, '\\$&')}%`;
+/** A name as a LIKE prefix. `%` and `_` are literal: a name can contain `_`, and `%` can be typed. */
+function likePrefix(name: string): string {
+  return `${name.replace(/[\\%_]/g, '\\$&')}%`;
 }
 
 /** Matches a note_tag name that starts with a tag, with no wildcard surprises. */
@@ -526,7 +532,7 @@ function tagWhere(tags: string[]): { clause: string[]; params: unknown[] } {
     // `done`/`deleted` are the derived columns' job; an inherited item carries no such tag row.
     if (tag === 'done' || tag === 'deleted') continue;
     clause.push(`EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND ${TAG_PREFIX})`);
-    params.push(tagPrefix(tag));
+    params.push(likePrefix(tag));
   }
   return { clause, params };
 }
@@ -611,7 +617,7 @@ export function listNotes(db: Db, filter: NoteFilter = {}): NoteSummary[] {
   const ownTag = tags.length
     ? `EXISTS(SELECT 1 FROM note_tag t WHERE t.note_id = n.id AND ${TAG_PREFIX})`
     : '1';
-  const ownParams = tags.length ? [tagPrefix(tags[0])] : [];
+  const ownParams = tags.length ? [likePrefix(tags[0])] : [];
   return db.all<NoteSummary>(
     `SELECT n.*,
        (SELECT count(*) FROM note i WHERE i.container = n.id AND i.deleted = 0 AND i.done = 0) AS open_items,
@@ -628,6 +634,34 @@ export function listNotes(db: Db, filter: NoteFilter = {}): NoteSummary[] {
 export function countNotes(db: Db, filter: NoteFilter = {}): number {
   const { from, clause, params } = noteWhere(filter);
   return db.get<{ n: number }>(`SELECT count(*) AS n FROM ${from} WHERE ${clause}`, params)?.n ?? 0;
+}
+
+/** Alias names carried by a note's current head, sorted. */
+export function aliasesOf(db: Db, noteId: string): string[] {
+  return db.all<{ name: string }>('SELECT name FROM note_alias WHERE note_id = ? ORDER BY name', [noteId]).map(
+    (a) => a.name,
+  );
+}
+
+/** Ids of notes carrying an alias, newest first; done, deleted and item notes are included. */
+export function notesForAlias(db: Db, name: string, limit?: number): string[] {
+  const rows = db.all<{ id: string }>(
+    `SELECT n.id FROM note n JOIN note_alias a ON a.note_id = n.id
+       WHERE a.name = ? ORDER BY n.created DESC, n.id DESC${limit ? ' LIMIT ?' : ''}`,
+    limit ? [name, limit] : [name],
+  );
+  return rows.map((row) => row.id);
+}
+
+/** Named places matching a prefix from two characters; one row per alias, all target states. */
+export function places(db: Db, q: string): PlaceHit[] {
+  const prefix = q.trim().toLowerCase();
+  if (prefix.length < 2) return [];
+  return db.all<PlaceHit>(
+    `SELECT name, count(*) AS count FROM note_alias
+       WHERE name LIKE ? ESCAPE '\\' GROUP BY name ORDER BY name`,
+    [likePrefix(prefix)],
+  );
 }
 
 /** One random live top-level note, or none on an empty database. Uniform over the same set the
@@ -745,7 +779,7 @@ export function unpushed(db: Db, limit = 500): Op[] {
 // ---------------------------------------------------------------- debug reads
 
 /** Whitelisted, read-only: the debug overlay never gets arbitrary SQL. */
-const DEBUG_TABLES = ['note', 'version', 'tag', 'note_tag', 'op', 'skipped_op', 'sync_state', 'meta'] as const;
+const DEBUG_TABLES = ['note', 'version', 'tag', 'note_tag', 'note_alias', 'op', 'skipped_op', 'sync_state', 'meta'] as const;
 
 const DEBUG_ORDER: Record<string, string> = {
   note: 'updated DESC',
@@ -853,7 +887,7 @@ export function resetSync(db: Db): void {
  */
 export function purge(db: Db): void {
   tx(db, () => {
-    for (const table of ['version', 'note_tag', 'tag', 'op', 'skipped_op', 'sync_state', 'note']) {
+    for (const table of ['version', 'note_tag', 'note_alias', 'tag', 'op', 'skipped_op', 'sync_state', 'note']) {
       db.run(`DELETE FROM ${table}`);
     }
     setMetaValue(db, 'cursor', '0');

@@ -59,7 +59,7 @@ describe('database setup', () => {
     expect(repo.openDb(db)).toBe('dev-a');
     expect(repo.getNote(db, id)?.body).toBe('kept across migration');
     expect(repo.exportOps(db)).toEqual(ops);
-    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(6);
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(7);
   });
 
   it('[DATA-026] adds the display indexes and backfills rank_updated when migrating a v2 database', () => {
@@ -119,7 +119,7 @@ describe('database setup', () => {
     expect(repo.tags(db)).toEqual(['live']);
     expect(repo.getNote(db, id)?.body).toBe('kept\n\n#live');
     expect(repo.exportOps(db)).toEqual(ops); // the log is untouched
-    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(6);
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(7);
     expect(
       db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'note_tag_name'"),
     ).toHaveLength(1);
@@ -153,6 +153,18 @@ describe('database setup', () => {
     repo.openDb(db);
     expect(() => repo.openDb(db)).not.toThrow();
     expect(repo.tags(db)).toEqual(['live']);
+  });
+
+  it('[DATA-026] migrates v6 by adding the alias table and its lookup index', () => {
+    const db = fresh();
+    const note = repo.createNote(db, 'x');
+    db.exec('DROP TABLE note_alias; PRAGMA user_version = 6');
+    expect(repo.openDb(db)).toBe('dev-a');
+    expect(db.get<{ user_version: number }>('PRAGMA user_version')?.user_version).toBe(7);
+    expect(repo.getNote(db, note)?.body).toBe('x');
+    expect(
+      db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'note_alias_name'"),
+    ).toHaveLength(1);
   });
 });
 
@@ -399,6 +411,85 @@ describe('tags and reserved state', () => {
     expect(repo.listNotes(db)).toEqual([]);
     expect(repo.listNotes(db, { tag: 'done' }).map((n) => n.id)).toEqual([id]);
     expect(repo.searchNotes(db, { q: 'entry' }).hits).toEqual([]);
+  });
+});
+
+describe('aliases', () => {
+  it('[DATA-055] derives note_alias from the head and keeps old alias text only in history', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'Old title\n\n#work @as[wk] @as[home]');
+    expect(repo.aliasesOf(db, id)).toEqual(['home', 'wk']);
+    expect(repo.notesForAlias(db, 'wk')).toEqual([id]);
+    // Renaming the note keeps its alias.
+    repo.saveBody(db, id, 'New title\n\n#work @as[wk] @as[home]');
+    expect(repo.notesForAlias(db, 'wk')).toEqual([id]);
+
+    repo.saveBody(db, id, 'New title\n\n#work @as[week]');
+    expect(repo.aliasesOf(db, id)).toEqual(['week']);
+    expect(repo.notesForAlias(db, 'wk')).toEqual([]);
+    expect(repo.notesForAlias(db, 'home')).toEqual([]);
+    expect(repo.notesForAlias(db, 'week')).toEqual([id]);
+    // The old versions still hold the old alias text.
+    expect(repo.versions(db, id).some((_, i) => {
+      const pair = repo.versionPair(db, id, repo.versions(db, id)[i].id);
+      return pair?.body.includes('@as[wk]');
+    })).toBe(true);
+  });
+
+  it('[DATA-055] re-derives aliases on pulled snapshots, and keeps them through tag toggles', () => {
+    const db = fresh();
+    snapshot(db, 'n1', 'theirs\n\n#work @as[shared]', 2);
+    expect(repo.aliasesOf(db, 'n1')).toEqual(['shared']);
+    snapshot(db, 'n2', 'mine\n\n@as[shared]', 3);
+    expect(repo.notesForAlias(db, 'shared').sort()).toEqual(['n1', 'n2']);
+
+    const note = repo.createNote(db, 'chore\n\n#work @as[chore]');
+    repo.removeItem(db, note);
+    expect(repo.getNote(db, note)!.body).toContain('@as[chore]');
+    expect(repo.aliasesOf(db, note)).toEqual(['chore']);
+    repo.restoreNote(db, note);
+    expect(repo.aliasesOf(db, note)).toEqual(['chore']);
+  });
+
+  it('[DATA-055] lets items own aliases and includes done/deleted notes in alias lookups', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'Work');
+    const item = repo.addItem(db, list, 'Buy milk');
+    repo.saveBody(db, item, 'Buy milk\n\n@as[milk]');
+    expect(repo.aliasesOf(db, item)).toEqual(['milk']);
+    expect(repo.notesForAlias(db, 'milk')).toEqual([item]);
+
+    const done = repo.createNote(db, 'archived\n\n@as[archived]');
+    repo.saveBody(db, done, 'archived\n\n#done @as[archived]');
+    const deleted = repo.createNote(db, 'gone\n\n@as[gone]');
+    repo.removeItem(db, deleted);
+    expect(repo.notesForAlias(db, 'archived')).toEqual([done]);
+    expect(repo.notesForAlias(db, 'gone')).toEqual([deleted]);
+  });
+
+  it('[SRCH-017] lists matching places from two characters, prefix-matched case-insensitively', () => {
+    const db = fresh();
+    repo.createNote(db, 'a\n\n@as[wk]');
+    repo.createNote(db, 'b\n\n@as[work]');
+    repo.createNote(db, 'c\n\n@as[home]');
+
+    expect(repo.places(db, 'w')).toEqual([]);
+    expect(repo.places(db, 'W')).toEqual([]);
+    expect(repo.places(db, 'WK')).toEqual([{ name: 'wk', count: 1 }]);
+    expect(repo.places(db, 'Wo')).toEqual([{ name: 'work', count: 1 }]);
+    expect(repo.places(db, 'wk')).toEqual([{ name: 'wk', count: 1 }]);
+    expect(repo.places(db, 'home')).toEqual([{ name: 'home', count: 1 }]);
+    expect(repo.places(db, '%k')).toEqual([]); // literal, never a LIKE wildcard
+  });
+
+  it('[CLNT-020] orders alias targets newest first and respects a dashboard cap', () => {
+    const db = fresh();
+    snapshot(db, 'old', 'old\n\n@as[wk]', 1);
+    snapshot(db, 'mid', 'mid\n\n@as[wk]', 2);
+    snapshot(db, 'new', 'new\n\n@as[wk]', 3);
+    expect(repo.notesForAlias(db, 'wk')).toEqual(['new', 'mid', 'old']);
+    expect(repo.notesForAlias(db, 'wk', 2)).toEqual(['new', 'mid']);
+    expect(repo.places(db, 'wk')).toEqual([{ name: 'wk', count: 3 }]);
   });
 });
 
@@ -1055,7 +1146,7 @@ describe('op log', () => {
     repo.addItem(db, list, 'milk');
     repo.purge(db);
     const counts = Object.fromEntries(repo.debugTables(db).map((t) => [t.name, t.count]));
-    expect(counts).toMatchObject({ note: 0, version: 0, op: 0, note_tag: 0, tag: 0 });
+    expect(counts).toMatchObject({ note: 0, version: 0, op: 0, note_tag: 0, note_alias: 0, tag: 0 });
     expect(repo.deviceId(db)).toBe('dev-keep');
     expect(repo.listNotes(db)).toEqual([]);
     expect(repo.versions(db, note)).toEqual([]);

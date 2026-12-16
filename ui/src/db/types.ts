@@ -87,6 +87,12 @@ export interface SearchPage {
   total: number;
 }
 
+/** One named place: an alias and how many notes currently carry it. */
+export interface PlaceHit {
+  name: string;
+  count: number;
+}
+
 export interface Version {
   id: string;
   note_id: string;

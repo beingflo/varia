@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Repo } from '../db/api';
+import type { PlaceHit, Repo } from '../db/api';
 import { testRepo } from '../db/inProcess';
 import { day } from '../lib/time';
 import { renderWithRepo } from '../test-utils';
@@ -309,6 +309,95 @@ describe('Note list overlay', () => {
 
     fireEvent.input(screen.getByLabelText('search notes'), { target: { value: '#' } });
     expect(await screen.findByText('a note')).toBeTruthy();
+  });
+});
+
+describe('named places', () => {
+  it('[SRCH-017] shows matching places above notes from two characters, one row per alias', async () => {
+    const repo = testRepo();
+    await repo.createNote('one\n\n@as[wk]');
+    await repo.createNote('two\n\n@as[wk]');
+    await repo.createNote('three\n\n@as[work]');
+    const onPlace = vi.fn();
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onPlace={onPlace} />, repo);
+    await screen.findByText('one');
+
+    const input = screen.getByLabelText('search notes');
+    fireEvent.input(input, { target: { value: 'w' } });
+    await new Promise((r) => setTimeout(r, 80));
+    expect(screen.queryByText('~wk')).toBeNull(); // one character is too short
+
+    fireEvent.input(input, { target: { value: 'W' } });
+    await new Promise((r) => setTimeout(r, 80));
+    expect(screen.queryByText('~wk')).toBeNull();
+
+    fireEvent.input(input, { target: { value: 'Wk' } });
+    const place = await screen.findByText('~wk');
+    expect(place.closest('a')?.textContent).toContain('2 notes');
+    expect(screen.queryByText('~work')).toBeNull();
+    // Inline as the first row of the ordinary notes list, with no places section or heading.
+    const firstRow = document.querySelector('ul.notes li');
+    expect(firstRow?.textContent).toContain('~wk');
+    expect(document.querySelector('ul.notes.places')).toBeNull();
+    expect([...document.querySelectorAll('.row-head')].some((h) => h.textContent === 'places')).toBe(false);
+
+    fireEvent.click(place);
+    expect(onPlace).toHaveBeenCalledWith('wk', false);
+
+    fireEvent.input(input, { target: { value: 'Wo' } });
+    expect(await screen.findByText('~work')).toBeTruthy();
+  });
+
+  it('[SRCH-017] keyboard Enter and modified Enter pick the place under the cursor', async () => {
+    const repo = testRepo();
+    await repo.createNote('one\n\n@as[wk]');
+    const onPlace = vi.fn();
+    renderWithRepo(
+      () => <NoteList initialQuery="wk" onOpen={() => {}} onClose={() => {}} onPlace={onPlace} />,
+      repo,
+    );
+
+    await screen.findByText('~wk');
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onPlace).toHaveBeenCalledWith('wk', false);
+
+    onPlace.mockClear();
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
+    expect(onPlace).toHaveBeenCalledWith('wk', true);
+  });
+
+  it('[SRCH-017] paints places and notes in one pass, never notes first and places popping in', async () => {
+    const repo = testRepo();
+    await repo.createNote('one\n\n@as[wk]');
+    let release!: (places: PlaceHit[]) => void;
+    const pending = new Promise<PlaceHit[]>((resolve) => (release = resolve));
+    const spy = vi.spyOn(repo, 'places').mockImplementation(() => pending);
+    renderWithRepo(
+      () => <NoteList initialQuery="wk" onOpen={() => {}} onClose={() => {}} onPlace={vi.fn()} />,
+      repo,
+    );
+
+    await new Promise((r) => setTimeout(r, 30));
+    // The note search may have finished, but the place query has not: nothing renders yet.
+    expect(screen.queryByText('one')).toBeNull();
+    expect(screen.queryByText('~wk')).toBeNull();
+
+    release([{ name: 'wk', count: 1 }]);
+    expect(await screen.findByText('~wk')).toBeTruthy();
+    expect(screen.getByText('one')).toBeTruthy();
+    spy.mockRestore();
+  });
+
+  it('[SRCH-017] includes done and deleted notes in the place count', async () => {
+    const repo = testRepo();
+    const done = await repo.createNote('done\n\n@as[wk]');
+    await repo.saveBody(done, 'done\n\n#done @as[wk]');
+    const gone = await repo.createNote('gone\n\n@as[wk]');
+    await repo.removeItem(gone);
+    renderWithRepo(() => <NoteList initialQuery="wk" onOpen={() => {}} onClose={() => {}} onPlace={vi.fn()} />, repo);
+
+    expect(await screen.findByText('~wk')).toBeTruthy();
+    expect(screen.getByText('2 notes')).toBeTruthy();
   });
 });
 

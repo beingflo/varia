@@ -21,7 +21,7 @@ is the whole feature: the text is the reminder, and removing the text is dismiss
 
 ### No format change
 
-Reminders are the third derived index over text, beside tags (`note_tag`) and search (`note_fts`):
+Reminders are another derived index over text, beside tags (`note_tag`), aliases (`note_alias`) and search (`note_fts`):
 
 - A derived `reminder` table, rebuilt on every write that touches the text — the body paths
   (`writeBodyVersion`, so every item version too) and all note text, notes and items alike — plus a

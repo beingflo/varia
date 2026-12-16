@@ -12,7 +12,6 @@ export type Command =
   | 'undo-delete'
   | 'save'
   | 'history'
-  | 'view'
   | 'toggle-done'
   | 'sync'
   | 'help'
@@ -145,7 +144,6 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
   },
   // ⌘R stays the browser's reload; like versions, the command lives on the ⌥⌘ form only.
   { command: 'random', label: 'random note', chords: [{ key: 'r', mods: ['mod', 'alt'] }] },
-  { command: 'view', label: 'switch stream view', chords: [{ key: 'l', mods: ['mod', 'shift'] }] },
   { command: 'sync', label: 'sync now', chords: [{ key: 's', mods: ['mod', 'shift'] }] },
   {
     command: 'help',

@@ -33,29 +33,3 @@ export const [railVisible, setRailVisible] = boolSetting('varia:rail');
 export const [noteDates, setNoteDates] = boolSetting('varia:dates');
 /** Vim keybindings in the full note editor. Off by default: most people want a plain editor. */
 export const [vimMode, setVimMode] = boolSetting('varia:vim', false);
-
-// The stream a filter opens in: the reader by default, or the read-write dashboard. Chosen per
-// stream, per device, and never in the url: a shared /stream?f= link opens in the reader's own choice.
-const streamViewKey = (tag: string) => `varia:stream-view:${tag}`;
-const [streamViews, setStreamViews] = createSignal<Record<string, boolean>>({});
-
-/** Whether this stream opens as a dashboard. Lazily reads storage once, then follows the signal. */
-export function streamDashboard(tag: string): boolean {
-  const known = streamViews()[tag];
-  if (known !== undefined) return known;
-  try {
-    return localStorage.getItem(streamViewKey(tag)) === 'dashboard';
-  } catch {
-    return false;
-  }
-}
-
-export function toggleStreamView(tag: string): void {
-  const next = !streamDashboard(tag);
-  try {
-    localStorage.setItem(streamViewKey(tag), next ? 'dashboard' : 'stream');
-  } catch {
-    // the preference is memory-only this session
-  }
-  setStreamViews((views) => ({ ...views, [tag]: next }));
-}

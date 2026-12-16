@@ -35,6 +35,19 @@ earns its place.
 - **CLNT-010** The `q` param is read once and dropped from the url in the same load, so a
   reload or Back does not reopen the palette over whatever came next.
 
+## Named places
+
+- **CLNT-019** `/~<alias>` is a deep link to every note whose head metadata line carries
+  `@as[<alias>]` (items and done/deleted notes included): exactly one note replaces the url with
+  `/note/<id>` and opens it; several open the place dashboard; none falls back to a draft.
+- **CLNT-020** A multi-note place dashboard shows up to five notes as read-write columns, oldest
+  left and newest right, each whole (editor and items), all as tall as the tallest, the page
+  scrolling as one, with no header above the columns. The view-level commands (`⌘S`, `⌘⇧E`,
+  `⌘⌥A`) act on the focused column and the dashboard has no history. On a coarse pointer or a window
+  under 700px the columns stack vertically.
+- **CLNT-021** Streams have no dashboard: `/stream` always opens the reader, there is no `⌘⇧L`
+  view toggle, and no per-stream `localStorage` view choice.
+
 ## Stream view
 
 A stream is every note in chronological order, newest first: `/stream` with no filter lists the
@@ -44,7 +57,7 @@ is stored for the view.
 
 - **TAG-001** An entry is the note's body as text, in the app's font with `pre-wrap`; no
   Markdown is interpreted and there is no CodeMirror.
-- **TAG-002** The tag line closes each entry, on its own line, muted and a point
+- **TAG-002** The metadata line closes each entry, on its own line, muted and a point
   smaller.
 - **TAG-003** The timestamp is a link to `note/<id>`, right- and top-aligned with the
   entry, and a modified click opens it in a tab. Under 60rem it moves above the entry.
@@ -59,19 +72,13 @@ is stored for the view.
 - **TAG-008** A modified click anywhere on an entry opens its note in a new tab.
 - **TAG-009** The header is the filter field on the left and the entry count in the far
   corner; the view has no button.
-- **TAG-010** A stream can open as a dashboard instead: its newest five notes as read-write
-  columns, oldest left and newest right, each whole (editor and items), all as tall as the
-  tallest, the page scrolling as one. The dashboard shows the same notes as the reader: the whole
-  filter (tags and text) applies.
-- **TAG-011** The dashboard shows at most five notes and has no `load older` and no new
-  entry.
-- **TAG-012** The view-level commands (`⌘S`, `⌘⇧E`, `⌘⌥A`) act on the focused column,
-  not on all of them; the dashboard has no history.
-- **TAG-013** The stream/dashboard choice is per stream and per device in `localStorage`, the
-  reader by default, and never in the url.
-- **TAG-014** `⌘⇧L` flips the current stream between the reader and the dashboard, with
-  or without a tag in its filter.
-- **TAG-015** A phone always gets the reader.
+- **TAG-010** _(retired)_ Stream dashboards were removed; named-place dashboards are `CLNT-020`.
+- **TAG-011** _(retired)_ The stream dashboard cap moved with `CLNT-020`.
+- **TAG-012** _(retired)_ Focused-column commands now belong to `CLNT-020`.
+- **TAG-013** _(retired)_ Per-stream dashboard `localStorage` choice was removed (`CLNT-021`).
+- **TAG-014** _(retired)_ The `⌘⇧L` stream-view toggle was removed (`CLNT-021`).
+- **TAG-015** _(retired)_ Phones get the reader because streams have no dashboard (`CLNT-021`);
+  a place dashboard stacks columns (`CLNT-020`).
 - **TAG-016** `⌘J` (on a phone, the bar's `new entry` then `save`) opens one editable draft
   at the top of the stream, filed under the filter's tag or no tag when it names none.
 - **TAG-017** The note on disk is the draft's text plus a tag line with the filter's
@@ -95,11 +102,11 @@ is stored for the view.
 
 ## Search
 
-The palette is one flat list — title matches first, then top-level notes, then items — with tags
-below.
+The palette is one flat list — matching named places first (`SRCH-017`), then title matches,
+top-level notes and items — with tags below.
 
-- **SRCH-001** Titled notes and plain entries are one list; a heading and a log line are
-  the same row kind, and nothing groups or labels them.
+- **SRCH-001** Within the note list, titled notes and plain entries are one list; a heading and a
+  log line are the same row kind, and nothing groups or labels them.
 - **SRCH-002** The query matches every word as a prefix, all of them required.
 - **SRCH-003** A burst of keystrokes becomes one query, for the final text.
 - **SRCH-004** A note with a container is an item, drawn `container › item`.
@@ -119,6 +126,12 @@ below.
   grammar the stream's filter shares (`design/004` Stream view).
   - The prefix is literal: `_` and `%` in a tag are not wildcards, and a repeated operator counts
     once.
+- **SRCH-017** Named places sit inline as the first rows of the ordinary note list (no separate
+  heading or section) once the plain query is at least two characters, matched as a
+  case-insensitive prefix on the alias, one row per alias with its note count in the date slot.
+  The place query loads with the note page so the list paints once, never notes then places.
+  Clicking or Enter opens the alias route (single note or dashboard), and `⌘/Ctrl+Enter` opens
+  `/~<alias>` in a new tab. Aliases on items and done/deleted notes are included.
 - **SRCH-011** The cursor walks the order shown, and a key pressed while the list still
   belongs to the previous query settles it instead of acting on stale rows.
 - **SRCH-012** The row for the open note is marked.
@@ -148,7 +161,7 @@ below.
 - **EDIT-011** A task item's `[ ]` is text; a plain click on it checks or unchecks it, the
   one place a click edits instead of placing the caret.
 - **EDIT-012** _(manual: browser-only)_ `⌘/Ctrl+F` is the editor's own search, not the browser's find.
-- **EDIT-013** A note opens with its caret above a trailing tag line, never after it.
+- **EDIT-013** A note opens with its caret above a trailing metadata line, never after it.
 - **EDIT-014** _(manual: layout, checked by eye)_ A note shows its tags where they are written: the last line is drawn muted;
   there is no chip row.
 - **EDIT-015** When the text on screen equals the last saved text, a flush takes the
@@ -172,7 +185,7 @@ The note view is one page: the editor on top, the item rows below it.
 - **ITEM-004** ↓ on the last text line moves to the first item, ↑/↓ walk the rows flattened
   across both levels, ↑ from the first row returns to the editor, ↓ past the last lands in the add
   field, and `⌘S` in a row is its Enter.
-- **ITEM-005** A row shows the item's body without its tag line and edits only that
+- **ITEM-005** A row shows the item's body without its metadata line and edits only that
   first line, so an inline edit cannot truncate a multi-line item; more lines show `…`.
 - **ITEM-006** Two levels are shown inline; only a second-level item with children keeps a
   `▸` marker and deeper nesting is not drawn.

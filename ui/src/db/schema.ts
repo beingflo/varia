@@ -124,6 +124,15 @@ const MIGRATIONS = [
   (db: Db) => db.exec(`
     CREATE INDEX IF NOT EXISTS note_tag_name ON note_tag(name);
     DELETE FROM tag WHERE NOT EXISTS (SELECT 1 FROM note_tag WHERE note_tag.name = tag.name)`),
+  // Aliases are derived from the metadata line like tags; the head body is the only source, so no
+  // backfill is needed for existing notes (they predate the syntax).
+  (db: Db) => db.exec(`
+    CREATE TABLE IF NOT EXISTS note_alias(
+      note_id TEXT NOT NULL REFERENCES note(id),
+      name TEXT NOT NULL,
+      PRIMARY KEY (note_id, name)
+    );
+    CREATE INDEX IF NOT EXISTS note_alias_name ON note_alias(name)`),
 ];
 
 export function initSchema(db: Db): void {
