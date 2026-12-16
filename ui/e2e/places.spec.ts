@@ -139,3 +139,42 @@ test('[CLNT-009] a cold ?q= non-match reveals the palette already prefilled, nev
   expect(seen.length).toBeGreaterThan(0);
   expect(seen.every((value) => value === 'coalesce')).toBe(true);
 });
+
+test('[CLNT-009] a cold ?q= shared alias keeps boot up until the dashboard is loaded', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await newNote(page, 'first note\n@as[team]');
+  await newNote(page, 'second note\n@as[team]');
+
+  await page.addInitScript(() => {
+    const seen: { columns: number; plain: number }[] = [];
+    let done = false;
+    const tick = () => {
+      const boot = document.getElementById('boot');
+      const hidden = !boot || getComputedStyle(boot).display === 'none';
+      if (hidden) {
+        seen.push({
+          columns: document.querySelectorAll('.dashboard .page.column').length,
+          plain: document.querySelectorAll('.page:not(.column)').length,
+        });
+      }
+      if (!done) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    (window as unknown as { __stopBootWatch: () => void }).__stopBootWatch = () => {
+      done = true;
+    };
+    (window as unknown as { __seenBoot: { columns: number; plain: number }[] }).__seenBoot = seen;
+  });
+
+  await page.goto('/?q=team');
+  await ready(page);
+  await expect(page.locator('.dashboard .page.column')).toHaveCount(2);
+  await page.waitForTimeout(80);
+  const seen = await page.evaluate(() => {
+    (window as unknown as { __stopBootWatch: () => void }).__stopBootWatch();
+    return (window as unknown as { __seenBoot: { columns: number; plain: number }[] }).__seenBoot;
+  });
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((frame) => frame.columns === 2 && frame.plain === 0)).toBe(true);
+});

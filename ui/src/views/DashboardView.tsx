@@ -22,10 +22,21 @@ export default function DashboardView(props: { alias: string; onOpen: (id: strin
   );
   const ids = () => [...(page() ?? [])].reverse(); // oldest left, newest right
   const loaded = new Set<string>();
+  let signaled = false;
+  let frame: number | undefined;
+
+  const markViewReady = () => {
+    if (signaled) return;
+    signaled = true;
+    frame = requestAnimationFrame(() => signalViewReady());
+  };
 
   onMount(() => {
     const stop = repo.onChange?.(() => void refetch());
-    onCleanup(() => stop?.());
+    onCleanup(() => {
+      stop?.();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    });
   });
 
   createEffect(() => {
@@ -36,9 +47,7 @@ export default function DashboardView(props: { alias: string; onOpen: (id: strin
   createEffect(() => {
     if (page() === undefined) return;
     const list = ids();
-    if (!list.length || list.every((id) => loaded.has(id))) {
-      requestAnimationFrame(() => signalViewReady());
-    }
+    if (!list.length || list.every((id) => loaded.has(id))) markViewReady();
   });
 
   return (
@@ -60,9 +69,7 @@ export default function DashboardView(props: { alias: string; onOpen: (id: strin
                   onLoaded={() => {
                     loaded.add(id);
                     const list = ids();
-                    if (list.length && list.every((n) => loaded.has(n))) {
-                      requestAnimationFrame(() => signalViewReady());
-                    }
+                    if (list.length && list.every((n) => loaded.has(n))) markViewReady();
                   }}
                   onOpen={props.onOpen}
                 />
