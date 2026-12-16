@@ -14,6 +14,9 @@ const ALIAS = /^@as\[([a-z0-9][a-z0-9_-]*)\]$/;
 
 export type TagMetadata = { tags: string[]; aliases: string[] };
 
+/** Whether a whitespace-separated token belongs on the metadata line. */
+export const isMetadataToken = (token: string): boolean => TAG.test(token) || ALIAS.test(token);
+
 /**
  * The metadata line, identical in the database and the editor. Split on `\n`, drop trailing blank
  * lines, then the last remaining line is metadata only when every token is a tag or an alias and it
@@ -27,7 +30,7 @@ export function metadataOfLastLine(body: string): TagMetadata {
   const tokens = lines[lines.length - 1].trim().split(/\s+/).filter(Boolean);
   if (
     !tokens.length ||
-    !tokens.every((token) => TAG.test(token) || ALIAS.test(token))
+    !tokens.every(isMetadataToken)
   ) return { tags: [], aliases: [] };
   const tags: string[] = [];
   const aliases: string[] = [];

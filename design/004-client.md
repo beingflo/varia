@@ -180,6 +180,12 @@ top-level notes and items — with tags below.
 - **EDIT-018** If the body equals the current one, no op is written.
 - **EDIT-019** Typing `->` draws `→` (not inside code, and never on paste).
 
+- **EDIT-020** On the last non-empty line (never the first), and only when the surrounding line
+  tokens are valid metadata, typing `#` opens a caret-anchored inline completion list of tags
+  from the current `tag` table, prefix-matched case-insensitively; arrows and Ctrl+J/K move the
+  selection, Enter accepts, Escape closes, and a complete tag needs no picker. Aliases are not
+  suggested.
+
 ## Items
 
 The note view is one page: the editor on top, the item rows below it.

@@ -632,6 +632,7 @@ export default function NoteView(props: {
         }}
         onBlur={() => void flush()}
         onSlashTodo={() => void activateItems()}
+        loadTags={() => repo.tags()}
         onDownFromEnd={() => {
           const first = flatVisible()[0];
           if (first) inputs.get(first.id)?.focus();

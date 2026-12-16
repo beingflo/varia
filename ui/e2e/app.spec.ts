@@ -849,6 +849,48 @@ test('[EDIT-009] continues markdown lists, nests with tab, and steps out one lev
   await expectBody(page, '- one\n  - two\n- three\nplain');
 });
 
+test('[EDIT-020] completes tags inline on the metadata line with arrows and Ctrl+J/K', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await editor(page).fill('first\n\n#work');
+  await press(page, 's');
+  await press(page, 'e');
+  await editor(page).fill('second\n\n#workshop #home');
+  await press(page, 's');
+  await press(page, 'e');
+  await editor(page).fill('third\n\n#wo');
+
+  const tooltip = page.locator('.cm-tooltip-autocomplete');
+  const options = tooltip.locator('li');
+  const selected = tooltip.locator('li[aria-selected]');
+  await expect(options).toHaveText(['#work', '#workshop']);
+  await expect(selected).toHaveText('#work');
+  // The list must actually be on screen, not just present in the DOM.
+  await expect
+    .poll(() =>
+      tooltip.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+      }),
+    )
+    .toBe(true);
+  // CodeMirror ignores completion keys for 75ms after a list opens, so a quick Enter stays a newline.
+  await page.waitForTimeout(100);
+
+  await page.keyboard.press('Control+j');
+  await expect(selected).toHaveText('#workshop');
+  await page.keyboard.press('Control+k');
+  await expect(selected).toHaveText('#work');
+  // Ctrl+K belongs to the completion list while it is open, never the search palette.
+  await expect(page.getByLabel('search notes')).toHaveCount(0);
+  await page.keyboard.press('ArrowDown');
+  await expect(selected).toHaveText('#workshop');
+  await page.keyboard.press('Enter');
+
+  await expect(page.locator('.cm-line').last()).toHaveText('#workshop');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0);
+});
+
 test('[EDIT-011] checks a markdown task item by clicking its box, wherever the note is scrolled', async ({ page }) => {
   await page.goto('/');
   await ready(page);

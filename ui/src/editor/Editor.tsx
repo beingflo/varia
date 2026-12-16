@@ -7,6 +7,7 @@ import { defaultHighlightStyle, HighlightStyle, syntaxTree, syntaxHighlighting }
 import { tags } from '@lezer/highlight';
 import { languages } from '@codemirror/language-data';
 import { vim, Vim } from '@replit/codemirror-vim';
+import { autocompletion, completionStatus, moveCompletionSelection } from '@codemirror/autocomplete';
 import { closeSearchPanel, findNext, findPrevious, search } from '@codemirror/search';
 import { Compartment, EditorState, Prec, type Extension, type Range } from '@codemirror/state';
 import type { SyntaxNode } from '@lezer/common';
@@ -24,6 +25,7 @@ import { RangeSetBuilder } from '@codemirror/state';
 import { createEffect, on, onCleanup, onMount } from 'solid-js';
 import { metadataOfLastLine } from '../db/ops';
 import { linkAt, linksIn } from './links';
+import { tagCompletions } from './tags';
 import { minimalSearchPanel, toggleSearch } from './searchPanel';
 
 export type EditorApi = { focusEnd(): void };
@@ -226,6 +228,14 @@ const theme = EditorView.theme({
   },
   '.cm-search-minimal input:focus': { outline: 'none' },
   '.cm-search-minimal input::placeholder': { color: 'var(--muted)' },
+  '.cm-tooltip.cm-tooltip-autocomplete': {
+    backgroundColor: 'var(--bg)', color: 'var(--fg)', border: '1px solid var(--line)',
+    borderRadius: '3px', boxShadow: 'none', fontFamily: 'inherit', fontSize: '0.85rem',
+  },
+  '.cm-tooltip-autocomplete > ul': { fontFamily: 'inherit', maxHeight: '14rem' },
+  '.cm-tooltip-autocomplete > ul > li': { padding: '0.18rem 0.5rem', color: 'var(--fg)' },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--line)', color: 'var(--fg)' },
+  '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600', color: 'var(--fg)' },
   '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--warn) 20%, transparent)' },
   '.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, var(--warn) 50%, transparent)' },
 });
@@ -309,8 +319,11 @@ function extensions(props: EditorProps): Extension[] {
     props.onSlashTodo?.();
     return true;
   };
+  const moveCompletion = (forward: boolean) => (view: EditorView): boolean =>
+    completionStatus(view.state) !== null && moveCompletionSelection(forward)(view);
   /** ↓ on the last line hands off to the item section; the two scroll as one page. */
   const downFromEnd = (view: EditorView): boolean => {
+    if (completionStatus(view.state) !== null) return false; // completion list owns the arrows
     const selection = view.state.selection.main;
     if (!selection.empty) return false;
     if (view.state.doc.lineAt(selection.head).number !== view.state.doc.lines) return false;
@@ -324,6 +337,8 @@ function extensions(props: EditorProps): Extension[] {
     vimCompartment.of(props.vim ? [vim(), vimCursor] : []),
     // Markdown first: Enter continues lists and quotes, Backspace undoes the marker.
     Prec.highest(keymap.of([
+      { key: 'Ctrl-j', run: moveCompletion(true), stopPropagation: true },
+      { key: 'Ctrl-k', run: moveCompletion(false), stopPropagation: true },
       { key: 'Enter', run: slashTodo },
       { key: 'Enter', run: emptyItemEnter },
       { key: 'ArrowDown', run: downFromEnd },
@@ -332,6 +347,9 @@ function extensions(props: EditorProps): Extension[] {
     // No setext headings: a lone `-` under a paragraph would style that line as a heading until
     // the list item is finished. ATX (`#`) still works; `---` stays a horizontal rule.
     markdown({ codeLanguages: languages, extensions: { remove: ['SetextHeading'] } }),
+    ...(props.loadTags
+      ? [autocompletion({ override: [tagCompletions(props.loadTags)], icons: false })]
+      : []),
     search({ literal: true, createPanel: minimalSearchPanel }),
     // Not `fallback`: our code style is a second highlighter, and fallback would disable this one.
     // `high` so its rules win where a tag (the heading) overlaps the stock style.
@@ -360,7 +378,11 @@ function extensions(props: EditorProps): Extension[] {
     // The page scrolls, not the editor, so CodeMirror's scroll margin is what keeps the caret off
     // the viewport bottom while moving around a note. At the document end it is clamped by the
     // page's own bottom padding, which is what actually sets the room below the last line.
-    EditorView.scrollMargins.of(() => ({ bottom: 64 })),
+    // The bottom margin keeps the caret clear of the viewport edge, but CodeMirror also subtracts
+    // it from the tooltip's visible area, which would hide a completion list on a short note.
+    EditorView.scrollMargins.of((view) => ({
+      bottom: completionStatus(view.state) === null ? 64 : 0,
+    })),
     theme,
     placeholder(props.placeholder ?? ''),
     EditorView.contentAttributes.of({ 'aria-label': props.ariaLabel, 'aria-multiline': 'true' }),
@@ -402,6 +424,8 @@ export interface EditorProps {
   onBlur?(): void;
   onSlashTodo?(): void;
   onDownFromEnd?(): void;
+  /** Load the current tag names for inline completion on the metadata line. */
+  loadTags?(): Promise<readonly string[]>;
   onReady?(api: EditorApi): void;
 }
 
