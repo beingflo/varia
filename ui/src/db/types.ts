@@ -120,6 +120,9 @@ export interface VersionMeta {
 /** A version's body and the body of the version it was written from: `null` for a root. */
 export type VersionPair = { body: string; parentBody: string | null };
 
+/** One local calendar day of activity: raw `op.created` timestamps counted per day. */
+export type ActivityDay = { day: string; count: number };
+
 export interface VersionHead {
   id: string;
   container: string | null;

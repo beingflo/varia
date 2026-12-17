@@ -21,13 +21,14 @@ import { SyncProvider } from "./sync/context";
 import { idbAccount } from "./sync/keystore";
 import StreamView from "./views/StreamView";
 import DashboardView from "./views/DashboardView";
+import StatsView from "./views/StatsView";
 import NoteList from "./views/NoteList";
 import NoteView from "./views/NoteView";
 
 // A stream is every note, or the notes a filter names: a `#tag` operator plus search text. It has
 // no id, so `filter` is where it lives. A place is an alias while several notes share it.
 type Open = {
-  kind: "note" | "stream" | "place";
+  kind: "note" | "stream" | "place" | "stats";
   id?: string;
   /** The stream's filter, as typed; also the url's `f` param. */
   filter?: string;
@@ -65,6 +66,7 @@ export default function App(props: { firstRun?: boolean }) {
   // (an spa fallback).
   const linkedId = location.pathname.match(/\/note\/([\w-]+)/)?.[1] ?? null;
   const linkedStream = /\/stream\/?$/.test(location.pathname);
+  const linkedStats = /\/stats\/?$/.test(location.pathname);
   const linkedAlias = aliasFromPath();
   // A quick-search bookmark (`?q=bla`) opens the palette on the term instead of a note. An empty
   // `?q=` is a bookmark to a fresh note, not a search, but the param is still dropped from the url.
@@ -81,12 +83,16 @@ export default function App(props: { firstRun?: boolean }) {
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [helpTab, setHelpTab] = createSignal<"help" | "sync">("help");
   const [linked, setLinked] = createSignal(
-    linkedId === null && !linkedStream && linkedAlias === null,
+    linkedId === null && !linkedStream && !linkedStats && linkedAlias === null,
   );
   const [listOpen, setListOpen] = createSignal(false);
   const [quick, setQuick] = createSignal(quickQuery ?? "");
   // Whether the open note has items, so the touch rail can offer the done toggle only then.
   const [hasItems, setHasItems] = createSignal(false);
+  // Where the stats shortcut returns to, and whether opening stats pushed a history entry.
+  let statsReturn: Open | undefined;
+  let statsPushed = false;
+  let replaceNextUrl = false;
 
   /** The place a url names: an alias, a note if it exists, else its stream, else a draft. */
   const openFromUrl = async () => {
@@ -100,8 +106,10 @@ export default function App(props: { firstRun?: boolean }) {
     }
     const id = location.pathname.match(/\/note\/([\w-]+)/)?.[1];
     const stream = /\/stream\/?$/.test(location.pathname);
+    const stats = /\/stats\/?$/.test(location.pathname);
     const note = id ? await repo.getNote(id) : undefined;
     if (note) setOpen({ kind: "note", id: note.id });
+    else if (stats) setOpen({ kind: "stats" });
     else if (stream)
       setOpen({
         kind: "stream",
@@ -122,23 +130,29 @@ export default function App(props: { firstRun?: boolean }) {
     const path =
       current.kind === "stream"
         ? `${base}stream`
-        : current.kind === "place"
-          ? `${base}~${encodeURIComponent(current.alias ?? "")}`
-          : current.id
-            ? `${base}note/${current.id}`
-            : base;
+        : current.kind === "stats"
+          ? `${base}stats`
+          : current.kind === "place"
+            ? `${base}~${encodeURIComponent(current.alias ?? "")}`
+            : current.id
+              ? `${base}note/${current.id}`
+              : base;
     const url = new URL(location.href);
     url.pathname = path;
     if (current.kind === "stream" && current.filter)
       url.searchParams.set("f", current.filter);
     else url.searchParams.delete("f");
-    if (url.pathname + url.search === location.pathname + location.search) return;
+    if (url.pathname + url.search === location.pathname + location.search) {
+      replaceNextUrl = false;
+      return;
+    }
     // A draft that gains its id is the same place, and a blank draft is nowhere to go back to:
     // those entries are replaced, as is a stream's filter tweak. Every other step is a move.
     const fromDraft = !was || (was.kind === "note" && !was.id);
-    if (fromDraft || url.pathname === location.pathname)
+    if (fromDraft || replaceNextUrl || url.pathname === location.pathname)
       history.replaceState(null, "", url);
     else history.pushState(null, "", url);
+    replaceNextUrl = false;
   });
 
   onMount(() => {
@@ -191,6 +205,7 @@ export default function App(props: { firstRun?: boolean }) {
           props.firstRun &&
           linkedId === null &&
           !linkedStream &&
+          !linkedStats &&
           linkedAlias === null &&
           (await repo.countNotes()) === 0
         ) {
@@ -200,7 +215,8 @@ export default function App(props: { firstRun?: boolean }) {
       }
       setLinked(true); // a url naming a deleted or unknown note falls back to the draft
       const current = open();
-      const waitsForView = current.kind === "note" || current.kind === "place";
+      const waitsForView =
+        current.kind === "note" || current.kind === "place" || current.kind === "stats";
       const ready = waitsForView ? armViewReady() : null;
       setResolved(true);
       if (ready) {
@@ -248,6 +264,7 @@ export default function App(props: { firstRun?: boolean }) {
       }),
       onCommand("sync", () => void engine.run("manual")),
       onCommand("stream", () => void openStream("")),
+      onCommand("stats", () => void openStats()),
       onCommand("help", () => {
         setListOpen(false);
         setHelpTab("help");
@@ -286,13 +303,31 @@ export default function App(props: { firstRun?: boolean }) {
 
   const railKind = () => {
     const kind = open().kind;
-    return kind === "place" ? "stream" : kind;
+    return kind === "place" || kind === "stats" ? "stream" : kind;
   };
 
   const openStream = async (filter: string) => {
     await flushAll(); // the note being left is saved before the stream is built
     setListOpen(false);
     setOpen({ kind: "stream", filter });
+  };
+
+  const openStats = async () => {
+    await flushAll();
+    setListOpen(false);
+    const current = open();
+    if (current.kind === "stats") {
+      if (statsPushed) {
+        history.back();
+        return;
+      }
+      replaceNextUrl = true;
+      setOpen(statsReturn ?? { kind: "note" });
+      return;
+    }
+    statsReturn = current;
+    statsPushed = !(current.kind === "note" && !current.id);
+    setOpen({ kind: "stats" });
   };
 
   /** Open a named place: its sole note, or the dashboard when several notes share the alias. */
@@ -320,7 +355,7 @@ export default function App(props: { firstRun?: boolean }) {
           kind={railKind()}
           deleted={deleted()}
           hasItems={hasItems()}
-          off={!railVisible()}
+          off={!railVisible() || open().kind === "stats"}
           onUndoDelete={() => runCommand("undo-delete")}
         />
       </div>
@@ -331,6 +366,9 @@ export default function App(props: { firstRun?: boolean }) {
             onFilter={(filter) => setOpen({ kind: "stream", filter })}
             onOpen={(note) => setOpen({ kind: "note", id: note.id })}
           />
+        </Match>
+        <Match when={open().kind === "stats"}>
+          <StatsView />
         </Match>
         <Match when={open().kind === "place"}>
           <DashboardView

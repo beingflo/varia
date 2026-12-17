@@ -8,6 +8,7 @@
   --warn: #b06000;
   --danger: #b3261e;
   --ok: #3f7d4f;
+  --heat-0: #ebebe8; --heat-1: #b7d3bd; --heat-2: #82b18e; --heat-3: #4f8f61; --heat-4: #2e6b3e;
   /* Line length of the writing column; the page itself stays wide. */
   --measure: 74ch;
   font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -15,6 +16,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --fg: #e6e6e3; --ink: #f2f2f0; --muted: #85857f; --bg: #131313; --line: #262624; --warn: #e0a050; --ok: #6cae7e; --danger: #f2837a;
+    --heat-0: #262624; --heat-1: #24422f; --heat-2: #356648; --heat-3: #4e8f63; --heat-4: #6cae7e;
   }
 }
 * { box-sizing: border-box; }
@@ -332,6 +334,35 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
    it fill the column, and pull the first one away from the title's edge. */
 .page.column .editor, .page.column .note-body-column { max-width: none; margin-inline: 0; }
 .dashboard-empty { margin: 0; }
+
+/* Activity stats: one GitHub-style calendar per year; up to two sit on a row when there is room,
+   the group is centred, and the header/legend stay left-aligned. On a phone a chart scrolls
+   sideways instead of shrinking squares below a legible size. */
+.stats-page { max-width: none; padding-inline: clamp(0.75rem, 1.5vw, 1.5rem); }
+/* The title, legend and year grids share one shrink-wrapped column, so they align on its left
+   edge while the column itself sits centred in the page. */
+.stats-content { width: fit-content; max-width: 100%; margin-inline: auto; display: flex; flex-direction: column; align-items: flex-start; }
+.stats-title { margin: 0 0 1.5rem; font-size: 1.4rem; font-weight: 600; }
+.stats-years { display: grid; grid-template-columns: auto; gap: 1.5rem 1rem; max-width: 100%; }
+@media (min-width: 1510px) { .stats-years { grid-template-columns: repeat(2, auto); } }
+.stats-year { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; }
+.stats-scroll { max-width: 100%; overflow-x: auto; padding-bottom: 0.25rem; }
+.heatmap { display: block; }
+.heat-month, .heat-day { fill: var(--muted); font-size: 9px; }
+.heat-cell { fill: var(--heat-0); background: var(--heat-0); }
+.heat-cell.level-1 { fill: var(--heat-1); background: var(--heat-1); }
+.heat-cell.level-2 { fill: var(--heat-2); background: var(--heat-2); }
+.heat-cell.level-3 { fill: var(--heat-3); background: var(--heat-3); }
+.heat-cell.level-4 { fill: var(--heat-4); background: var(--heat-4); }
+.heat-legend { display: flex; align-items: center; gap: 0.25rem; margin: 0 0 0.75rem; font-size: 0.75rem; color: var(--muted); }
+.heat-legend .heat-cell { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.stats-year-head { display: flex; align-items: baseline; gap: 0.75rem; margin-bottom: 0.35rem; }
+.stats-year-head h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+.heat-tip {
+  position: fixed; z-index: 60; pointer-events: none; white-space: nowrap;
+  padding: 0.2rem 0.4rem; border: 1px solid var(--line); border-radius: 3px;
+  background: var(--bg); color: var(--fg); font-size: 0.75rem; line-height: 1.4;
+}
 .tag-draft { position: relative; display: flex; min-height: 4rem; }
 .tag-draft .bare-note { flex: 1; }
 /* Desktop dismisses an empty draft with Escape; the tap control is for a phone. */

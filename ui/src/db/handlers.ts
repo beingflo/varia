@@ -43,6 +43,7 @@ export function createHandlers(db: Db, kinds: readonly string[] = repo.KINDS): H
     skippedOps: () => repo.skippedOps(db),
     resetSync: () => repo.resetSync(db),
     purge: () => repo.purge(db),
+    activity: () => repo.activity(db),
     debugTables: () => repo.debugTables(db),
     debugRows: (table, offset, limit) => repo.debugRows(db, table, offset, limit),
     debugSearch: (filter) => repo.debugSearch(db, filter),

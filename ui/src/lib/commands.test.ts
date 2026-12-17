@@ -25,6 +25,12 @@ describe('shortcut table', () => {
     expect(chord('/', { alt: true }, 'Slash')).toBe('help');
   });
 
+  it('[CLNT-015 STAT-001] maps ⌥⌘T to the stats page and leaves ⌘⇧T to the browser', () => {
+    expect(chord('t', { alt: true })).toBe('stats');
+    expect(chord('t', { shift: true })).toBeUndefined();
+    expect(chord('t')).toBeUndefined();
+  });
+
   it('[CLNT-021] no longer maps ⌘⇧L: streams have no dashboard view switch', () => {
     expect(chord('l', { shift: true })).toBeUndefined();
   });

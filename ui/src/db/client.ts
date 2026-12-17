@@ -56,7 +56,7 @@ export function createClient(worker: Worker, channel = new BroadcastChannel('var
     'heads', 'items', 'itemTree', 'itemTrees', 'addItem', 'toggleItem', 'setItemText', 'removeItem', 'clearDone',
     'tags', 'tagsOf', 'unpushed', 'markPushed', 'applyRemote', 'syncCursor', 'resetCursor', 'applyRemotePage', 'skippedOps', 'resetSync',
     'purge',
-    'debugTables', 'debugRows', 'debugSearch',
+    'activity', 'debugTables', 'debugRows', 'debugSearch',
   ] as (keyof Handlers)[]) {
     repo[method] = (...args) => call(method, args);
   }

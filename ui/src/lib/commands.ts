@@ -4,6 +4,7 @@ import { flushAll } from './flush';
 export type Command =
   | 'list'
   | 'stream'
+  | 'stats'
   | 'random'
   | 'new-note'
   | 'add-item'
@@ -88,6 +89,11 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
     command: 'stream',
     label: 'stream',
     chords: [{ key: 'k', mods: ['mod', 'shift'] }],
+  },
+  {
+    command: 'stats',
+    label: 'activity',
+    chords: [{ key: 't', mods: ['mod', 'alt'] }],
   },
   {
     command: 'new-note',

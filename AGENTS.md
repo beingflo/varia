@@ -51,7 +51,7 @@ stays high-level.
 
 Area codes: `CLNT` client shell, `TAG` tag views, `SRCH` search, `EDIT` editing, `ITEM` items,
 `HIST` history, `TOUCH` touch, `SYNC` sync, `DATA` data model, `SVC` service, `EXP`/`IMP`
-export/import, `PWA`, `DBG` debug, `TEST` test strategy.
+export/import, `PWA`, `STAT` stats, `DBG` debug, `TEST` test strategy.
 
 When a change alters the schema, the sync protocol, client structure, deployment or the phases,
 update the matching doc. Keep edits crisp and trim before adding.

@@ -205,6 +205,64 @@ describe('App', () => {
     expect(await screen.findByLabelText('filter notes')).toBeTruthy();
   });
 
+  it('[STAT-001] restores /stats from the url and keeps it in the address bar', async () => {
+    const repo = testRepo();
+    await repo.createNote('note');
+    history.replaceState({}, '', '/stats');
+    renderWithRepo(() => <App />, repo);
+
+    expect(await screen.findByRole('img', { name: /activity:/ })).toBeTruthy();
+    expect(location.pathname).toBe('/stats');
+  });
+
+  it('[STAT-001 CLNT-015] opens stats on the command and Back returns to the note', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'linked body');
+    history.replaceState({}, '', `/note/${id}`);
+    renderWithRepo(() => <App />, repo);
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'linked body'));
+
+    mod('stats');
+    await waitFor(() => expect(location.pathname).toBe('/stats'));
+    await screen.findByRole('img', { name: /activity:/ });
+
+    history.back();
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'linked body'));
+  });
+
+  it('[STAT-001 CLNT-015] the stats shortcut toggles back to the note it came from', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('note');
+    await repo.saveBody(id, 'linked body');
+    history.replaceState({}, '', `/note/${id}`);
+    renderWithRepo(() => <App />, repo);
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'linked body'));
+
+    mod('stats');
+    await waitFor(() => expect(location.pathname).toBe('/stats'));
+    await screen.findByRole('img', { name: /activity:/ });
+    // The rail is hidden on the stats page.
+    expect(document.querySelector('.rail')).toHaveProperty('classList');
+    expect((document.querySelector('.rail') as HTMLElement).classList.contains('off')).toBe(true);
+
+    mod('stats');
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'linked body'));
+    expect((document.querySelector('.rail') as HTMLElement).classList.contains('off')).toBe(false);
+  });
+
+  it('[STAT-001] the stats shortcut leaves a deep-linked stats page for a draft', async () => {
+    history.replaceState({}, '', '/stats');
+    renderWithRepo(() => <App />, testRepo());
+    await screen.findByRole('img', { name: /activity:/ });
+
+    mod('stats');
+    await waitFor(() => expect(location.pathname).toBe('/'));
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', ''));
+  });
+
   it('[CLNT-006] /stream with no filter is the whole stream, and drops the param', async () => {
     const repo = testRepo();
     const id = await repo.createNote('note');

@@ -1,6 +1,6 @@
 // The one surface views are allowed to touch: no SQL, no connection, just calls.
 import type {
-  Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair, WireOp,
+  ActivityDay, Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair, WireOp,
 } from './types';
 
 /** `sort: 'created'` is a journal's chronology; the default stays "what did I touch last". */
@@ -80,6 +80,8 @@ export interface Handlers {
   resetSync(): void;
   /** Delete every note and its history on this device. */
   purge(): void;
+  /** Ops per local calendar day, from the raw op log timestamps. */
+  activity(): ActivityDay[];
   debugTables(): DebugTable[];
   debugRows(table: string, offset?: number, limit?: number): DebugPage;
   debugSearch(filter?: NoteFilter): DebugSearch;
@@ -95,4 +97,4 @@ export type Repo = { [K in keyof Handlers]: (...args: Parameters<Handlers[K]>) =
   readonly error?: Error | null;
 };
 
-export type { Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair };
+export type { ActivityDay, Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair };

@@ -5,7 +5,7 @@ import { applyOps, deltaHash, writeDelta } from './delta';
 import { addTag, beats, metadataOfLastLine, removeTag, tagsOfLastLine, titleFromBody, withoutTagLine, type Stamp } from './ops';
 import type { DebugSearch, NoteFilter } from './api';
 import type {
-  Db, ExportNote, ImportedNote, Note, NoteSummary, Op, OpKind, PlaceHit, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair, WireOp,
+  ActivityDay, Db, ExportNote, ImportedNote, Note, NoteSummary, Op, OpKind, PlaceHit, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair, WireOp,
 } from './types';
 
 const stampOf = (op: { lamport: number; device: string }): Stamp => ({ l: op.lamport, d: op.device });
@@ -774,6 +774,14 @@ export function unpushed(db: Db, limit = 500): Op[] {
       [limit],
     )
     .map((r) => ({ ...r, payload: JSON.parse(r.payload) }));
+}
+
+/** Ops per local calendar day, straight from the op log's wall-clock timestamps. */
+export function activity(db: Db): ActivityDay[] {
+  return db.all<ActivityDay>(
+    `SELECT strftime('%Y-%m-%d', created / 1000, 'unixepoch', 'localtime') AS day, count(*) AS count
+       FROM op GROUP BY day ORDER BY day`,
+  );
 }
 
 // ---------------------------------------------------------------- debug reads

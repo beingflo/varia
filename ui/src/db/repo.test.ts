@@ -41,6 +41,37 @@ function snapshot(
   });
 }
 
+describe('activity', () => {
+  it('[STAT-002] groups raw op timestamps into local calendar days, including synced ops', () => {
+    const db = fresh();
+    const spy = vi.spyOn(Date, 'now');
+    const day1 = new Date(2024, 0, 15, 9).getTime();
+    const day1Later = new Date(2024, 0, 15, 18).getTime();
+    const day2 = new Date(2024, 0, 16, 12).getTime();
+    spy.mockReturnValueOnce(day1);
+    repo.createNote(db, 'one');
+    spy.mockReturnValueOnce(day1Later);
+    repo.createNote(db, 'two');
+    spy.mockReturnValueOnce(day2);
+    repo.createNote(db, 'three');
+    remote(db, {
+      device: 'dev-b',
+      id: 'op-remote',
+      kind: 'note_snapshot',
+      note_id: 'remote-note',
+      lamport: 1,
+      created: day2,
+      payload: { version_id: 'remote-v', parent_version_id: null, body: 'pulled' },
+    });
+    spy.mockRestore();
+
+    expect(repo.activity(db)).toEqual([
+      { day: '2024-01-15', count: 2 },
+      { day: '2024-01-16', count: 2 },
+    ]);
+  });
+});
+
 describe('database setup', () => {
   it('[DATA-052] keeps the device id across opens and initialises no notes', () => {
     const db = nodeDb();
