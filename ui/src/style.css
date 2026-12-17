@@ -315,6 +315,9 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
    narrow and touch screens stack the columns instead. */
 .dashboard-page {
   width: 100%; min-height: 100dvh; padding: 1.25rem clamp(1rem, 2vw, 2rem) 2rem;
+  /* The rail floats at the top right on a keyboard screen; this right-only gutter keeps the last
+     column's row buttons, the child × included, clear of it. */
+  padding-right: calc(clamp(1rem, 2vw, 2rem) + 3.5rem);
   display: flex; flex-direction: column;
 }
 .dashboard { display: flex; align-items: stretch; flex: 1 1 auto; width: 100%; }
@@ -324,6 +327,8 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   .dashboard { flex-direction: column; }
   .dashboard > .page.column + .page.column { border-left: none; border-top: 1px solid var(--line); }
   .dashboard > .page.column { padding-inline: 0; }
+  /* Touch has no right gutter for the rail, as elsewhere. */
+  .dashboard-page { padding-right: clamp(1rem, 2vw, 2rem); }
 }
 /* No side padding at the edges, so the first note's text starts on the title's edge and the last
    reaches the column's edge; the rest keep the padding that separates them from the hairline. */

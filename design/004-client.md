@@ -51,6 +51,9 @@ earns its place.
   under 700px the columns stack vertically.
 - **CLNT-021** Streams have no dashboard: `/stream` always opens the reader, there is no `⌘⇧L`
   view toggle, and no per-stream `localStorage` view choice.
+- **CLNT-022** _(manual: layout, checked by eye)_ On a keyboard screen the place dashboard keeps a
+  right-only gutter wide enough that the rail never covers the last column's row buttons; touch
+  stacks the columns with no gutter.
 
 ## Stream view
 
