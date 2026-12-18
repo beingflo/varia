@@ -191,6 +191,7 @@ export default function StreamView(props: {
           ref={filterEl}
           class="stream-filter"
           type="search"
+          autocomplete="off"
           aria-label="filter notes"
           value={props.filter}
           onInput={(event) => {

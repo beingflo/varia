@@ -268,6 +268,7 @@ export default function NoteList(props: {
         ref={search}
         class="search"
         type="search"
+        autocomplete="off"
         placeholder="search"
         aria-label="search notes"
         value={q()}

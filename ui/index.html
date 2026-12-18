@@ -28,7 +28,9 @@
       }
     </style>
   </head>
-  <body>
+  <!-- Not a login page: 1Password's per-page opt-out stops it decorating every field (the search
+       palette worst of all). Field-level `data-1p-ignore` is the alternative if a sign-in form arrives. -->
+  <body data-1p-ignore>
     <div id="root"></div>
     <div id="boot" aria-hidden="true">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
