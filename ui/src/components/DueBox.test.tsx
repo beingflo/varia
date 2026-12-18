@@ -5,7 +5,10 @@ import { testRepo } from '../db/inProcess';
 import { renderWithRepo } from '../test-utils';
 import DueBox from './DueBox';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 /** A repo whose change ping the test can fire by hand, like the worker's BroadcastChannel would. */
 function pinging(base: Repo) {
@@ -60,6 +63,21 @@ it('[CLNT-023] draws nothing until a date has arrived', async () => {
   atNoon();
   const repo = testRepo();
   await repo.createNote('Future\n\n#2030-01-01');
+  renderWithRepo(() => <DueBox onOpen={() => {}} />, repo);
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(document.querySelector('.due-box')).toBeNull();
+});
+
+it('[CLNT-023] a failed read draws nothing rather than breaking the screen', async () => {
+  atNoon();
+  const repo: Repo = {
+    ...testRepo(),
+    dueNotes: async () => {
+      throw new Error('boom');
+    },
+  };
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   renderWithRepo(() => <DueBox onOpen={() => {}} />, repo);
 
   await new Promise((resolve) => setTimeout(resolve, 10));

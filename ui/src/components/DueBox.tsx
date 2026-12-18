@@ -12,8 +12,16 @@ import { localDay } from '../lib/time';
 export default function DueBox(props: { onOpen: (id: string, item?: string) => void }) {
   const repo = useRepo();
   // A fresh read per change; the local day is captured with it, so the box rolls over at midnight
-  // the next time anything changes or the view is remounted.
-  const [due, { refetch }] = createResource(() => repo.dueNotes(localDay()));
+  // the next time anything changes or the view is remounted. A failed read draws nothing: this box
+  // is mounted on every screen, so it must never take the shell down with it.
+  const [due, { refetch }] = createResource(async () => {
+    try {
+      return await repo.dueNotes(localDay());
+    } catch (err) {
+      console.warn('due list unavailable', err);
+      return [];
+    }
+  });
 
   onMount(() => {
     const stop = repo.onChange?.(() => void refetch());
