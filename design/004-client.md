@@ -111,7 +111,7 @@ is stored for the view.
 
 - **STAT-001** `/stats` is a deep-linked read-only page, reopened on load and kept in the address bar like the stream; `⌥⌘T` toggles it open and back to the view it came from, and the shortcut list includes it. The rail is hidden on it.
 - **STAT-002** Activity is counted from the raw `op` log's `created` timestamps (local writes and synced ops alike), grouped by each device's local calendar day; no extra table, schema change or derived state.
-- **STAT-003** The page draws one Sunday-to-Saturday calendar per year from the earliest op year through the current year, newest first with the current year at the top, up to two years per row where the screen allows; each has one square per day (including empty days), month and weekday labels, four non-zero shade bands from fixed thresholds shared by every year, the `less … more` legend above the charts, and an immediate hover tooltip with date and count. Current-year future days are blank.
+- **STAT-003** The page draws one Sunday-to-Saturday calendar per year from the earliest op year through the current year, newest first with the current year at the top in a single column, and up to two years per row where the screen allows with the older of the pair on the left so each row reads oldest to newest left to right; each has one square per day (including empty days), month and weekday labels, four non-zero shade bands from fixed thresholds shared by every year, the `less … more` legend above the charts, and an immediate hover tooltip with date and count. Current-year future days are blank.
 - **STAT-004** The chart redraws when the local database changes.
 
 ## Search

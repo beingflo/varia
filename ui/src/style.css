@@ -349,7 +349,12 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .stats-content { width: fit-content; max-width: 100%; margin-inline: auto; display: flex; flex-direction: column; align-items: flex-start; }
 .stats-title { margin: 0 0 1.5rem; font-size: 1.4rem; font-weight: 600; }
 .stats-years { display: grid; grid-template-columns: auto; gap: 1.5rem 1rem; max-width: 100%; }
-@media (min-width: 1510px) { .stats-years { grid-template-columns: repeat(2, auto); } }
+/* Two per row: flip the row's inline axis so the older year sits on the left and each row reads
+   oldest-to-newest left to right; a single column stays newest-first top to bottom. */
+@media (min-width: 1510px) {
+  .stats-years { grid-template-columns: repeat(2, auto); direction: rtl; }
+  .stats-year { direction: ltr; }
+}
 .stats-year { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; }
 .stats-scroll { max-width: 100%; overflow-x: auto; padding-bottom: 0.25rem; }
 .heatmap { display: block; }
