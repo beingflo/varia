@@ -11,6 +11,7 @@ import HistoryHost from "./components/History";
 import Help from "./components/Help";
 import Rail from "./components/Rail";
 import SyncDot from "./components/SyncDot";
+import DueBox from "./components/DueBox";
 import { useRepo } from "./db/context";
 import { focusEditor, onCommand, runCommand } from "./lib/commands";
 import { flushAll } from "./lib/flush";
@@ -347,6 +348,13 @@ export default function App(props: { firstRun?: boolean }) {
     else if (ids.length > 1) setOpen({ kind: "place", alias });
   };
 
+  /** Open a due row: the note itself, or an item's container with the item scrolled into view. */
+  const openDue = async (id: string, item?: string) => {
+    await flushAll(); // the note being left is saved first, like any other move
+    setListOpen(false);
+    setOpen({ kind: "note", id, item });
+  };
+
   return (
     <SyncProvider engine={engine}>
       <Show when={resolved()}>
@@ -427,6 +435,9 @@ export default function App(props: { firstRun?: boolean }) {
       </Show>
       <Show when={helpOpen()}>
         <Help initialTab={helpTab()} onClose={() => setHelpOpen(false)} />
+      </Show>
+      <Show when={open().kind !== "stats"}>
+        <DueBox onOpen={(id, item) => void openDue(id, item)} />
       </Show>
       <SyncDot />
       </Show>

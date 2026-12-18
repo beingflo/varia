@@ -60,6 +60,9 @@ export interface Note {
 /** A note shown as a row in an item list: its live children count drives the marker. */
 export type Item = Note & { child_count: number };
 
+/** A note whose due-date tag has arrived: `due` is the `YYYY-MM-DD` it carries. */
+export type DueNote = { id: string; container: string | null; title: string; due: string };
+
 export interface NoteSummary extends Note {
   open_items: number;
   item_count: number;

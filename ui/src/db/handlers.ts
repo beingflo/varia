@@ -34,6 +34,7 @@ export function createHandlers(db: Db, kinds: readonly string[] = repo.KINDS): H
     clearDone: (containerId) => repo.clearDone(db, containerId),
     tags: () => repo.tags(db),
     tagsOf: (noteId) => repo.tagsOf(db, noteId),
+    dueNotes: (today) => repo.dueNotes(db, today),
     unpushed: () => repo.unpushed(db),
     markPushed: (ops) => repo.markPushed(db, ops),
     applyRemote: (ops) => repo.applyRemoteOps(db, ops, kinds),

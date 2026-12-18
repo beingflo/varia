@@ -11,6 +11,24 @@ export function beats(a: Stamp, b: Stamp | null | undefined): boolean {
 
 const TAG = /^#[\p{L}\p{N}_-]+$/u;
 const ALIAS = /^@as\[([a-z0-9][a-z0-9_-]*)\]$/;
+const DUE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Whether a tag name is a due date: `YYYY-MM-DD`, and a real calendar day. `2026-02-30` is a tag
+ * like any other, never clamped to the day it would have fallen on. Pure calendar arithmetic —
+ * no epoch, no offset — so a DST boundary cannot move it.
+ */
+export function isDueDate(name: string): boolean {
+  const m = DUE.exec(name);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const at = new Date(Date.UTC(2000, month - 1, day));
+  at.setUTCFullYear(year);
+  return at.getUTCMonth() === month - 1 && at.getUTCDate() === day;
+}
 
 export type TagMetadata = { tags: string[]; aliases: string[] };
 

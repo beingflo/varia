@@ -1227,3 +1227,56 @@ describe('a few hundred items stay fast', () => {
     expect(performance.now() - started).toBeLessThan(2000);
   });
 });
+
+describe('dueNotes', () => {
+  it('[DATA-056] lists live notes whose date tag has arrived, earliest first, items included', () => {
+    const db = fresh();
+    const later = repo.createNote(db, 'Later\n\n#2026-03-02');
+    const earlier = repo.createNote(db, 'Earlier\n\n#2026-03-01');
+    const list = repo.createNote(db, 'List');
+    const item = repo.createNote(db, 'Item\n\n#2026-03-01', list);
+    const future = repo.createNote(db, 'Future\n\n#2026-03-06');
+
+    // Due today counts, and a tag away is not yet.
+    expect(repo.dueNotes(db, '2026-02-28')).toEqual([]);
+    const onFirst = repo.dueNotes(db, '2026-03-01');
+    expect(onFirst.map((r) => r.id).sort()).toEqual([earlier, item].sort());
+    // Earliest first across dates, one row per date.
+    expect(repo.dueNotes(db, '2026-03-02').map((r) => r.due)).toEqual(['2026-03-01', '2026-03-01', '2026-03-02']);
+    expect(repo.dueNotes(db, '2026-03-06').map((r) => r.id).at(-1)).toBe(future);
+    // An item carries its container, which is where its row opens.
+    expect(onFirst.find((r) => r.id === item)?.container).toBe(list);
+    expect(onFirst.find((r) => r.id === earlier)?.title).toBe('Earlier');
+  });
+
+  it('[DATA-056] drops done and deleted notes, invalid days and non-strict names; a due tag stays a tag', () => {
+    const db = fresh();
+    const live = repo.createNote(db, 'Live\n\n#2026-03-01');
+    repo.createNote(db, 'Archived\n\n#2026-03-01 #done');
+    repo.createNote(db, 'Trashed\n\n#2026-03-01 #deleted');
+    const parent = repo.createNote(db, 'Parent\n\n#done');
+    repo.createNote(db, 'Inherited\n\n#2026-03-01', parent);
+    const clamped = repo.createNote(db, 'Clamped\n\n#2026-02-30');
+    const loose = repo.createNote(db, 'Loose\n\n#2026-3-1');
+    const bodyOnly = repo.createNote(db, '#2026-03-01');
+
+    expect(repo.dueNotes(db, '2027-01-01').map((r) => r.id)).toEqual([live]);
+    // The rejects are ordinary tags, and the date on the live note is one too.
+    expect(repo.tagsOf(db, live)).toEqual(['2026-03-01']);
+    expect(repo.tagsOf(db, clamped)).toEqual(['2026-02-30']);
+    expect(repo.tagsOf(db, loose)).toEqual(['2026-3-1']);
+    expect(repo.tagsOf(db, bodyOnly)).toEqual([]);
+  });
+
+  it('[DATA-056] a note with several date tags is one row per date, and dropping a tag dismisses', () => {
+    const db = fresh();
+    const id = repo.createNote(db, 'Two\n\n#2026-03-01 #2026-04-01');
+    expect(repo.dueNotes(db, '2026-03-15').map((r) => [r.id, r.due])).toEqual([[id, '2026-03-01']]);
+    expect(repo.dueNotes(db, '2026-04-01').map((r) => r.due)).toEqual(['2026-03-01', '2026-04-01']);
+    // Editing the tag out is the dismissal: the index re-derives on the write.
+    repo.saveBody(db, id, 'Two\n\n#2026-04-01');
+    expect(repo.dueNotes(db, '2026-04-01').map((r) => r.due)).toEqual(['2026-04-01']);
+    repo.saveBody(db, id, 'Two');
+    expect(repo.dueNotes(db, '2030-01-01')).toEqual([]);
+  });
+});

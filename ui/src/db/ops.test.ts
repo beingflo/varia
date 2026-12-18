@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTag, aliasesOfLastLine, beats, metadataOfLastLine, removeTag, tagLine, tagsOfLastLine, titleFromBody, withoutTagLine } from './ops';
+import { addTag, aliasesOfLastLine, beats, isDueDate, metadataOfLastLine, removeTag, tagLine, tagsOfLastLine, titleFromBody, withoutTagLine } from './ops';
 
 describe('stamps', () => {
   it('[DATA-015] orders by lamport, then device', () => {
@@ -98,5 +98,22 @@ describe('alias metadata', () => {
     expect(removeTag('Buy milk\n\n#work #done @as[wk]', 'done')).toBe('Buy milk\n\n#work @as[wk]');
     expect(removeTag('Buy milk\n\n#work @as[wk]', 'work')).toBe('Buy milk\n\n@as[wk]');
     expect(removeTag('Buy milk\n\n@as[wk]', 'done')).toBe('Buy milk\n\n@as[wk]');
+  });
+
+  it('[DATA-056] accepts only a strict YYYY-MM-DD naming a real calendar day', () => {
+    expect(isDueDate('2026-12-28')).toBe(true);
+    expect(isDueDate('2024-02-29')).toBe(true); // leap
+    expect(isDueDate('0099-01-01')).toBe(true); // a four-digit year, never read as 1999
+    // Not the strict shape: still a tag, never a due date.
+    expect(isDueDate('2026-1-1')).toBe(false);
+    expect(isDueDate('2026-12-28x')).toBe(false);
+    expect(isDueDate('26-12-28')).toBe(false);
+    // The shape but not a day: rejected, never clamped to the day it would have fallen on.
+    expect(isDueDate('2026-02-29')).toBe(false); // 2026 is not a leap year
+    expect(isDueDate('2026-02-30')).toBe(false);
+    expect(isDueDate('2026-13-01')).toBe(false);
+    expect(isDueDate('2026-00-10')).toBe(false);
+    expect(isDueDate('2026-12-00')).toBe(false);
+    expect(isDueDate('work')).toBe(false);
   });
 });

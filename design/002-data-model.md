@@ -139,6 +139,16 @@ note_alias(note_id, name)
   pulled snapshot or delta, never a new op kind: editing the line updates the index, history keeps
   the old alias text, and aliases on items or done/deleted notes remain in the index.
 
+### Due dates
+
+- **DATA-056** A due date is an ordinary tag whose name is `YYYY-MM-DD` and a real calendar day
+  (`2026-02-30`, `2026-3-1` and `2026-13-01` are plain tags, never clamped to the day they would
+  have fallen on). It stays in `note_tag`, so it chips, streams and searches like any tag; the due
+  list is a read, not a table — no schema change and no backfill of its own. `dueNotes(today)` is
+  every live note, item or top-level, whose due tag is on or before the device's local calendar day,
+  earliest first, one row per `(note, date)`. `isDueDate` is the one date test, using pure calendar
+  arithmetic with no epoch, so a DST boundary cannot move it.
+
 ### Reserved tags and inheritance
 
 `#done` and `#deleted` are reserved tags on the metadata line, indexed in `note_tag` like any tag; what is

@@ -62,7 +62,7 @@ Detail and rationale per area:
 - `003-sync.md` — accounts, encryption, endpoints, cursors, limits, conflict policy.
 - `004-client.md` — frontend structure, worker boundary, editors, PWA behaviour.
 - `005-service.md` — server, deployment, backups, operations.
-- `006-future.md` — future possibilities discussed but not decided (reminders first).
+- `006-future.md` — future possibilities discussed but not decided.
 
 ### Open questions
 

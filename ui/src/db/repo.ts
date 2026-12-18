@@ -2,10 +2,10 @@
 // so local edits and pulled ops share one code path (design/002).
 import { initSchema } from './schema';
 import { applyOps, deltaHash, writeDelta } from './delta';
-import { addTag, beats, metadataOfLastLine, removeTag, tagsOfLastLine, titleFromBody, withoutTagLine, type Stamp } from './ops';
+import { addTag, beats, isDueDate, metadataOfLastLine, removeTag, tagsOfLastLine, titleFromBody, withoutTagLine, type Stamp } from './ops';
 import type { DebugSearch, NoteFilter } from './api';
 import type {
-  ActivityDay, Db, ExportNote, ImportedNote, Note, NoteSummary, Op, OpKind, PlaceHit, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair, WireOp,
+  ActivityDay, Db, DueNote, ExportNote, ImportedNote, Note, NoteSummary, Op, OpKind, PlaceHit, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair, WireOp,
 } from './types';
 
 const stampOf = (op: { lamport: number; device: string }): Stamp => ({ l: op.lamport, d: op.device });
@@ -763,6 +763,27 @@ export function tagsOf(db: Db, noteId: string): string[] {
   return db.all<{ name: string }>('SELECT name FROM note_tag WHERE note_id = ? ORDER BY name', [noteId]).map(
     (t) => t.name,
   );
+}
+
+/**
+ * The due list: every live note — item or not — whose metadata line carries a `#YYYY-MM-DD` on or
+ * before `today` (the device's local day), earliest first, one row per date. A due date is an
+ * ordinary tag too, so this reads `note_tag`; no table and no backfill of its own. The name range
+ * rides the `note_tag_name` index and the GLOB narrows it to the date shape; `isDueDate` then drops
+ * what only looks like a day (`2026-02-30`).
+ */
+export function dueNotes(db: Db, today: string): DueNote[] {
+  return db
+    .all<DueNote>(
+      `SELECT n.id, n.container, n.title, t.name AS due
+         FROM note_tag t JOIN note n ON n.id = t.note_id
+        WHERE n.done = 0 AND n.deleted = 0
+          AND t.name BETWEEN '0000-01-01' AND ?
+          AND t.name GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+        ORDER BY t.name, n.id`,
+      [today],
+    )
+    .filter((row) => isDueDate(row.due));
 }
 
 export function unpushed(db: Db, limit = 500): Op[] {

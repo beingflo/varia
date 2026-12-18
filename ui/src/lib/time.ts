@@ -30,3 +30,12 @@ export function stamp(timestamp: number): string {
     minute: '2-digit',
   });
 }
+
+/**
+ * The device's local calendar day as `YYYY-MM-DD`: the form a due-date tag is compared in. Read
+ * from the local getters, never `toISOString`, so no UTC offset and no DST boundary can shift it.
+ */
+export function localDay(now = new Date()): string {
+  const pad = (n: number) => `${n}`.padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}

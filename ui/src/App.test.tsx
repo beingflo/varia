@@ -620,4 +620,48 @@ describe('App', () => {
     await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
     expect(((await repo.listNotes())[0] as { title: string }).title).toBe('draft that must survive the switch');
   });
+
+  it('[CLNT-023] shows a reached due date on the note view and opens its note', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('Pay rent\n\n#2020-01-01');
+    renderWithRepo(() => <App />, repo);
+
+    const row = (await screen.findByText('Pay rent')).closest('button')!;
+    fireEvent.click(row);
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+    await waitFor(() =>
+      expect(screen.getByLabelText('note body')).toHaveProperty('value', 'Pay rent\n\n#2020-01-01'),
+    );
+  });
+
+  it('[CLNT-023] shows the due box on the stream view too, but never on stats', async () => {
+    const repo = testRepo();
+    await repo.createNote('Pay rent\n\n#2020-01-01');
+    history.replaceState({}, '', '/stream');
+    renderWithRepo(() => <App />, repo);
+    expect(await screen.findByText('Pay rent')).toBeTruthy();
+    expect(document.querySelector('.due-box')).toBeTruthy();
+
+    mod('stats');
+    await waitFor(() => expect(location.pathname).toBe('/stats'));
+    await screen.findByRole('img', { name: /activity:/ });
+    expect(document.querySelector('.due-box')).toBeNull();
+  });
+
+  it('[CLNT-023] a due row saves the draft being left before opening the note', async () => {
+    const repo = testRepo();
+    const id = await repo.createNote('Pay rent\n\n#2020-01-01');
+    renderWithRepo(() => <App />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), {
+      target: { value: 'half-written, must not be lost' },
+    });
+    fireEvent.click((await screen.findByText('Pay rent')).closest('button')!);
+
+    await waitFor(() => expect(location.pathname).toBe(`/note/${id}`));
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(2));
+    expect(
+      ((await repo.listNotes()).find((n) => n.id !== id) as { title: string }).title,
+    ).toBe('half-written, must not be lost');
+  });
 });

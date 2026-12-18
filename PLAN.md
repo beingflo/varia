@@ -38,7 +38,9 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] sync state dot in the bottom-right corner on every screen
 - [x] eviction recovery: an empty database reads its cursor as 0, so the whole log replays
 - [x] Backup mechanism
-- [x] brainstorm if todo reminders change data format (`design/006`)
+- [x] due dates: a `#YYYY-MM-DD` tag is both an ordinary tag and a due date, surfaced in a
+      bottom-left box on the note, stream and place views (`design/002` DATA-056, `design/004`
+      CLNT-023)
 - [x] quick search: `.../?q=bla` opens varia on the search view with `bla` prefilled and prefiltered
 - [x] Add help overlay
 - [x] Change sync shortcut, add sync settings to separate screen

@@ -1,6 +1,6 @@
 // The one surface views are allowed to touch: no SQL, no connection, just calls.
 import type {
-  ActivityDay, Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair, WireOp,
+  ActivityDay, Db, DueNote, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair, WireOp,
 } from './types';
 
 /** `sort: 'created'` is a journal's chronology; the default stays "what did I touch last". */
@@ -70,6 +70,8 @@ export interface Handlers {
   clearDone(containerId: string): boolean;
   tags(): string[];
   tagsOf(noteId: string): string[];
+  /** Notes whose metadata line carries a due date on or before `today` (a local `YYYY-MM-DD`). */
+  dueNotes(today: string): DueNote[];
   unpushed(): Op[];
   markPushed(ops: { id: string }[]): void;
   applyRemote(ops: Op[]): number;
@@ -97,4 +99,4 @@ export type Repo = { [K in keyof Handlers]: (...args: Parameters<Handlers[K]>) =
   readonly error?: Error | null;
 };
 
-export type { ActivityDay, Db, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair };
+export type { ActivityDay, Db, DueNote, ExportNote, ImportedNote, Item, Note, NoteSummary, Op, PlaceHit, SearchHit, SearchPage, VersionHead, VersionMeta, VersionPair };

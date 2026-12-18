@@ -5,64 +5,6 @@ merely possible directions, kept out of the numbered docs because those describe
 feature moves out of this file into the matching doc once it ships. `PLAN.md` is still the roadmap;
 this file is the design-level detail behind it.
 
-## Reminders
-
-Surface a note or an item at a future date. A body or item text containing `@remind[2026-03-01]`
-is the whole feature: the text is the reminder, and removing the text is dismissing it.
-
-### Syntax
-
-- `@remind[<absolute date/time>]`, in a note body and in an item's text.
-- **Absolute on purpose.** A relative shorthand (`@remind[2w]`) has no shared anchor: every device's
-  clock, and every later body edit, would move the due time. An absolute date derives identically
-  everywhere with nothing stored, so the text stays the single source of truth.
-- Relative shorthand is only worth adding if it is resolved to an absolute time at write time
-  (see the alternative below), never derived.
-
-### No format change
-
-Reminders are another derived index over text, beside tags (`note_tag`), aliases (`note_alias`) and search (`note_fts`):
-
-- A derived `reminder` table, rebuilt on every write that touches the text — the body paths
-  (`writeBodyVersion`, so every item version too) and all note text, notes and items alike — plus a
-  one-time backfill flag in `meta`, as `tags_indexed` already does.
-- **No new op kind, no payload change, no server change, no migration.** Syncing the text is
-  syncing the reminder.
-- Editing `@remind[…]` out removes the reminder on every device in the same op, so dismissal needs
-  no state of its own. The version tree keeps the old text.
-
-### Dismissal
-
-Removing the block from the body or the item text is the dismissal
-action — an ordinary edit.
-
-- Chosen over a **local flag**: that would fire the same reminder once per device and re-show it on
-  the next one.
-- Chosen over a **synced done-flag keyed to a reminder id**: it adds an op kind and a second source
-  of truth, and an old client removing the text could not emit it, so a reminder could outlive its
-  text.
-- Two devices dismissing at once converge: both edits drop the block, last writer wins, same result.
-
-### Surfacing
-
-A query for `due <= now` over the derived table, shown somewhere in the app while it runs. No push
-and no OS notification: an iOS PWA has none reliable, so a reminder is checked on open and fires
-late on a wrong clock, never wrong. *Where* it shows — a search section, a list indicator, a popup —
-is undecided and deliberately not constrained by the data model.
-
-### Alternative not taken: a `reminder` op kind
-
-If relative syntax is ever wanted, the due time must be frozen when it is written, and pure
-derivation cannot. That is a new op kind beside `note_snapshot`, payload `{id, due, …}`, which old
-clients skip and a repair re-pulls — no migration either way. Its cost is the second source of
-truth described above, which is why it is not chosen while absolute syntax works.
-
-### Still open
-
-- A reminder's identity for display and dedupe when the same text appears twice.
-- The removal gesture in the editor and in a todo row, and how a due reminder is drawn.
-- Whether dismissing the last content of a note should be allowed to leave an empty note.
-
 ## Future op kinds
 
 Beside the two kinds that exist (`note_snapshot`, `note_delta`), one is designed but not built. It slots in without a migration: an

@@ -55,6 +55,16 @@ earns its place.
   right-only gutter wide enough that the rail never covers the last column's row buttons; touch
   stacks the columns with no gutter.
 
+## Due dates
+
+- **CLNT-023** A fixed box in the viewport's bottom-left, stacked above the note's date stamp, lists
+  the reached due dates (`DATA-056`) on the note, stream and place views, never on stats. One row per
+  `(note, date)`, earliest first, the whole box scrolling rather than capping rows; a row is the
+  note's first line clamped with an ellipsis and its `YYYY-MM-DD` at the end. Clicking a row saves
+  the draft being left, then opens the note — or, for an item, its container with the item scrolled
+  into view — as an ordinary move. The list re-reads on every database change, so editing the date
+  tag out is the only dismissal; there is no snooze and no per-note flag.
+
 ## Stream view
 
 A stream is every note in chronological order, newest first: `/stream` with no filter lists the
