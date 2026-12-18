@@ -156,21 +156,11 @@ describe('database setup', () => {
     ).toHaveLength(1);
   });
 
-  it('[DATA-026] leaves a name carried only by a deleted note for the palette', () => {
-    const db = fresh();
-    const id = repo.createNote(db, 'thing\n\n#archived');
-    repo.removeItem(db, id); // the body still carries #archived; the tombstone only adds #deleted
-    db.exec('DROP INDEX note_tag_name; PRAGMA user_version = 5');
-
-    repo.openDb(db);
-    expect(repo.tags(db)).toEqual(['archived', 'deleted']);
-  });
-
-  it('[DATA-026] seeks the note_tag_name index for the orphan sweep, not a full scan of note_tag', () => {
+  it('[DATA-026] seeks the note_tag_name index for the palette sweep, not a full scan of note_tag', () => {
     const db = fresh();
     const plan = db
       .all<{ detail: string }>(
-        'EXPLAIN QUERY PLAN DELETE FROM tag WHERE NOT EXISTS (SELECT 1 FROM note_tag WHERE note_tag.name = tag.name)',
+        'EXPLAIN QUERY PLAN DELETE FROM tag WHERE NOT EXISTS (SELECT 1 FROM note_tag t WHERE t.name = tag.name AND EXISTS (SELECT 1 FROM note n WHERE n.id = t.note_id AND n.done = 0 AND n.deleted = 0))',
       )
       .map((r) => r.detail)
       .join(' ');
@@ -346,25 +336,61 @@ describe('tags and reserved state', () => {
     expect(repo.tags(db)).toEqual(['one', 'three', 'two']);
   });
 
-  it('[DATA-031 DATA-032] a reserved tag leaves the palette once no note carries it', () => {
+  it('[DATA-031 DATA-032] a done note takes its tags out of the palette, and unchecking brings them back', () => {
     const db = fresh();
-    const id = repo.createNote(db, 'chore\n\n#done');
-    expect(repo.tags(db)).toEqual(['done']);
+    const id = repo.createNote(db, 'chore\n\n#home');
+    expect(repo.tags(db)).toEqual(['home']);
 
-    repo.saveBody(db, id, 'chore');
+    repo.saveBody(db, id, 'chore\n\n#home #done'); // the note is hidden, so #home is not suggested
     expect(repo.tags(db)).toEqual([]);
+    expect(repo.getNote(db, id)?.done).toBe(1);
+
+    repo.saveBody(db, id, 'chore\n\n#home'); // un-done: note and tag are live again
+    expect(repo.tags(db)).toEqual(['home']);
     expect(repo.getNote(db, id)?.done).toBe(0); // the derived state follows, not the palette entry
   });
 
-  it('[DATA-031 DATA-032] delete and restore do not leave a reserved name behind', () => {
+  it('[DATA-031 DATA-032] delete and restore take every name with it, and bring them back', () => {
     const db = fresh();
-    const id = repo.createNote(db, 'trash');
-    repo.removeItem(db, id);
-    expect(repo.tags(db)).toEqual(['deleted']);
+    const id = repo.createNote(db, 'trash\n\n#archived #urgent');
+    expect(repo.tags(db)).toEqual(['archived', 'urgent']);
 
-    repo.restoreNote(db, id);
+    repo.removeItem(db, id); // hidden by the tombstone: nothing live carries them
     expect(repo.tags(db)).toEqual([]);
+    expect(repo.getNote(db, id)?.deleted).toBe(1);
+
+    repo.restoreNote(db, id); // restore rewrites the body, so its own names come home
+    expect(repo.tags(db)).toEqual(['archived', 'urgent']);
     expect(repo.getNote(db, id)?.deleted).toBe(0);
+  });
+
+  it('[DATA-031] a shared name stays when one of its notes is deleted, and the dead one does not', () => {
+    const db = fresh();
+    const a = repo.createNote(db, 'a\n\n#shared #only-a');
+    repo.createNote(db, 'b\n\n#shared');
+
+    repo.removeItem(db, a);
+    expect(repo.tags(db)).toEqual(['shared']); // only-a left with a; shared lives on b
+
+    repo.restoreNote(db, a);
+    expect(repo.tags(db)).toEqual(['only-a', 'shared']);
+  });
+
+  it('[DATA-031] an item under a deleted note loses its name, and gets it back on its own next write', () => {
+    const db = fresh();
+    const list = repo.createNote(db, 'list');
+    const item = repo.createNote(db, 'task\n\n#chore', list);
+    expect(repo.tags(db)).toEqual(['chore']);
+
+    repo.removeItem(db, list); // the item inherits deleted, so no live carrier is left
+    expect(repo.tags(db)).toEqual([]);
+
+    // Restoring the container does not rewrite the item's body, so its name returns only when the
+    // item itself is next written (design/002 DATA-031).
+    repo.restoreNote(db, list);
+    expect(repo.tags(db)).toEqual([]);
+    repo.setItemText(db, item, 'task edited');
+    expect(repo.tags(db)).toEqual(['chore']);
   });
 
   it('[DATA-031] derives a pulled snapshot too, not just a local save', () => {
@@ -382,6 +408,15 @@ describe('tags and reserved state', () => {
     expect(repo.tags(db)).toEqual(['shared']);
 
     snapshot(db, 'n2', 'mine, untagged', 5);
+    expect(repo.tags(db)).toEqual([]);
+  });
+
+  it('[DATA-031] a pulled tombstone purges the name, so a note deleted elsewhere cannot keep it alive', () => {
+    const db = fresh();
+    snapshot(db, 'n1', 'theirs\n\n#ghost', 2);
+    expect(repo.tags(db)).toEqual(['ghost']);
+
+    snapshot(db, 'n1', 'theirs\n\n#ghost #deleted', 3); // another device deletes it
     expect(repo.tags(db)).toEqual([]);
   });
 

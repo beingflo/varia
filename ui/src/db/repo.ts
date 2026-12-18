@@ -260,11 +260,13 @@ function writeMetadata(db: Db, noteId: string, body: string): void {
   for (const name of aliases) {
     db.run('INSERT INTO note_alias(note_id, name) VALUES(?, ?) ON CONFLICT DO NOTHING', [noteId, name]);
   }
-  // `tag` lists the palette: a name no live note carries any more leaves with the last one that
-  // dropped it, so an untagged name cannot linger as a suggestion (`note_tag_name` keeps this a
-  // lookup, not a scan).
-  db.run('DELETE FROM tag WHERE NOT EXISTS (SELECT 1 FROM note_tag WHERE note_tag.name = tag.name)');
+  // The cascade runs first: the purge reads `note.done`/`note.deleted`, which recomputeState has
+  // not updated until it runs. `tag` lists the palette, so a name no live note carries leaves with
+  // the last one that dropped it (`note_tag_name` keeps this a lookup, not a scan).
   recomputeState(db, noteId, new Set());
+  db.run(
+    'DELETE FROM tag WHERE NOT EXISTS (SELECT 1 FROM note_tag t WHERE t.name = tag.name AND EXISTS (SELECT 1 FROM note n WHERE n.id = t.note_id AND n.done = 0 AND n.deleted = 0))',
+  );
 }
 
 /** Effective done/deleted = own reserved tag or any ancestor's effective state, then the children. */

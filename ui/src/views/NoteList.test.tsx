@@ -248,6 +248,27 @@ describe('Note list overlay', () => {
     expect(onTag).toHaveBeenCalledWith('work');
   });
 
+  it('[DATA-031] a tag whose last live note is deleted leaves the palette on the change ping', async () => {
+    const base = testRepo();
+    const id = await base.createNote('thing\n\n#archived');
+    const listeners = new Set<() => void>();
+    const repo: Repo = {
+      ...base,
+      onChange(fn) {
+        listeners.add(fn);
+        return () => {
+          listeners.delete(fn);
+        };
+      },
+    };
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+    expect(await screen.findByText('#archived')).toBeTruthy();
+
+    await repo.removeItem(id); // soft delete: the note is hidden, so the tag has no live carrier
+    listeners.forEach((fn) => fn());
+    await waitFor(() => expect(screen.queryByText('#archived')).toBeNull());
+  });
+
   it('[SRCH-016] `#tag` narrows the list to the notes carrying the tag, prefix-matched', async () => {
     const repo = testRepo();
     await repo.createNote('a real note\n\n#work');

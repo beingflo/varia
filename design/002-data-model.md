@@ -126,8 +126,11 @@ note_alias(note_id, name)
   tags (`addTag`/`removeTag`) preserves alias tokens.
 - **DATA-031** `note_tag` is an index over the body, written by both a local and a pulled
   `note_snapshot`, so a note re-derives the same way whichever device wrote it; deleting the line is
-  untagging. `tag` is the name table the palette lists: a name kept by no live `note_tag` row is
-  removed with the last note that dropped it, so an untagged name cannot linger in suggestions.
+  untagging. `tag` is the name table the palette lists: a name carried by no **live** note (own or
+  inherited done/deleted excluded) is removed with the last note that dropped it, so a tag nothing
+  visible uses cannot linger as a suggestion. The sweep runs after the inheritance cascade because
+  it reads `note.done`/`note.deleted`; an item that becomes live under a restored container
+  re-enters the palette when its own body is next written.
 
 ### Aliases
 
