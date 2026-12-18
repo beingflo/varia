@@ -302,8 +302,8 @@ buttons.
 - **TOUCH-001** _(manual: layout, checked by eye)_ The rail sits on the right edge, pinned near the top so the keyboard never
   covers it, and rides a sticky zero-height host over a normally-scrolling document.
 - **TOUCH-002** A note's rail shows search, new note, add item, the done toggle (only once
-  the note has items), save, delete and settings; a stream's shows search, new entry, save and
-  settings.
+  the note has items), save, save with today (touch only), delete and settings; a stream's shows
+  search, new entry, save and settings.
 - **TOUCH-003** Save commits the field in hand like Enter — a typed add row is written, a
   focused row hands off to the next empty row — and syncs, answering with a brief pulse.
 - **TOUCH-004** Delete swaps to a crossed-out bin on a red disc for four seconds, which
@@ -313,6 +313,9 @@ buttons.
   the edge and the sync dot clear of the home indicator; content stays full width.
 - **TOUCH-007** _(manual: layout, checked by eye)_ Opening an existing note on touch does not take the caret; tapping the
   editor, opening search, and creating a note still focus.
+- **TOUCH-008** A touch rail's clock button (under save) files the note under today
+  (`#{local day}`) and saves it: the date is merged into the metadata line, shown in the editor at
+  once, and the note lands in the due box. An empty draft is left unwritten, like save.
 - **CLNT-011** _(manual: layout, checked by eye)_ On a keyboard screen the same rail sits fixed at the top right, shown by
   default, floating over the content's right edge.
 - **CLNT-012** The help/settings appearance tab (second, after help) toggles the rail

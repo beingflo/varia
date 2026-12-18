@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup, type JSX } from 'solid-js';
 import { runCommand, type Command } from '../lib/commands';
+import { touchScreen } from '../lib/pointer';
 
 /** One stroke set so the rail reads as a single family: 24px grid, round caps, same weight. */
 const icon = (shapes: JSX.Element): JSX.Element => (
@@ -55,10 +56,21 @@ const ICON = {
       <path d="M9 14.75l2 2 4-4.5" />
     </>,
   ),
+  // The save glyph with a small clock at its top-right: save, filed under today.
+  today: icon(
+    <>
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
+      <path d="M7 21v-8h10v8" />
+      <path d="M7 3v5h8V3" />
+      <circle cx="18.1" cy="5.9" r="5.5" fill="var(--bg)" stroke="none" />
+      <circle cx="18.1" cy="5.9" r="5" />
+      <path d="M18.1 3.7V5.9l1.5 1" />
+    </>,
+  ),
 } as const;
 
 /** `needsItems` marks a button that only makes sense on a note that already has children. */
-type Action = { command: Command; icon: JSX.Element; label: string; needsItems?: boolean };
+type Action = { command: Command; icon: JSX.Element; label: string; needsItems?: boolean; touchOnly?: boolean };
 
 /**
  * A rail of icon buttons on the right edge, low enough for a thumb. Touch is a reduced surface:
@@ -72,6 +84,7 @@ const ACTIONS: Record<BarKind, Action[]> = {
     { command: 'add-item', icon: ICON.todo, label: 'add item' },
     { command: 'toggle-done', icon: ICON.items, label: 'toggle all items', needsItems: true },
     { command: 'save', icon: ICON.save, label: 'save' },
+    { command: 'save-today', icon: ICON.today, label: 'save with today', touchOnly: true },
     { command: 'delete', icon: ICON.trash, label: 'delete note' },
     { command: 'settings', icon: ICON.settings, label: 'settings' },
   ],
@@ -93,7 +106,7 @@ export default function Rail(props: { kind: BarKind; deleted?: string; onUndoDel
   onCleanup(() => clearTimeout(timer));
 
   const press = (action: Action) => {
-    if (action.command === 'save') {
+    if (action.command === 'save' || action.command === 'save-today') {
       setSaved(true);
       clearTimeout(timer);
       timer = window.setTimeout(() => setSaved(false), 500);
@@ -103,14 +116,18 @@ export default function Rail(props: { kind: BarKind; deleted?: string; onUndoDel
 
   return (
     <nav class="rail" classList={{ off: props.off }} aria-label="actions">
-      <For each={ACTIONS[props.kind].filter((action) => !action.needsItems || props.hasItems)}>
+      <For
+        each={ACTIONS[props.kind].filter(
+          (action) => (!action.needsItems || props.hasItems) && (!action.touchOnly || touchScreen()),
+        )}
+      >
         {(action) => {
           // The delete slot doubles as the undo for a few seconds after a delete.
           const undo = () => action.command === 'delete' && !!props.deleted;
           return (
             <button
               type="button"
-              classList={{ undo: undo(), pulsing: action.command === 'save' && saved() }}
+              classList={{ undo: undo(), pulsing: (action.command === 'save' || action.command === 'save-today') && saved() }}
               aria-label={undo() ? 'undo delete' : action.label}
               title={undo() ? 'undo delete' : action.label}
               // Keep the caret where it is: a command reads what is focused (save commits that row).

@@ -61,6 +61,25 @@ describe('Mobile bar', () => {
     expect(screen.getByLabelText('search').closest('nav')?.classList.contains('off')).toBe(true);
   });
 
+  it('[TOUCH-008] has no clock button on a keyboard screen', () => {
+    render(() => <Rail kind="note" />);
+
+    expect(screen.queryByLabelText('save with today')).toBeNull();
+  });
+
+  it('[TOUCH-008] a touch screen gets the clock button, which runs save with today', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const today = vi.fn();
+    const off = onCommand('save-today', today);
+    render(() => <Rail kind="note" />);
+
+    fireEvent.click(screen.getByLabelText('save with today'));
+
+    expect(today).toHaveBeenCalledTimes(1);
+    off();
+    vi.unstubAllGlobals();
+  });
+
   it('[TOUCH-004] replaces delete with an undo button while a delete is pending', () => {
     const undo = vi.fn();
     render(() => <Rail kind="note" deleted="note-1" onUndoDelete={undo} />);

@@ -13,6 +13,7 @@ export type Command =
   | 'delete'
   | 'undo-delete'
   | 'save'
+  | 'save-today'
   | 'history'
   | 'toggle-done'
   | 'sync'

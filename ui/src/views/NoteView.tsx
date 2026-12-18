@@ -486,6 +486,16 @@ export default function NoteView(props: {
               onCommand('save', () => {
                 if (!wantsFocus()) saveNow();
               }),
+              onCommand('save-today', () => {
+                // The phone's inbox: file the note under today and save, so it shows in the due box.
+                if (!noteId() && !body().trim()) return;
+                const next = addTag(body(), localDay());
+                if (next !== body()) {
+                  editor?.applyBody(next);
+                  setBody(next);
+                }
+                runCommand('save');
+              }),
               onCommand('toggle-done', () => setShowDone((on) => !on)),
             ]),
     ];

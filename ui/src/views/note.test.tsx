@@ -805,4 +805,28 @@ describe('item section', () => {
     runCommand('save');
     await waitFor(async () => expect((await repo.getNote(id))!.body).toBe('old edited\n\n#2026-12-20'));
   });
+
+  it('[TOUCH-008] save with today files the note under today, straight into the due box', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 18, 12));
+    const repo = testRepo();
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'call the plumber' } });
+    runCommand('save-today');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    expect((await repo.listNotes())[0].body).toBe('call the plumber\n\n#2026-12-18');
+    expect(screen.getByLabelText('note body')).toHaveProperty('value', 'call the plumber\n\n#2026-12-18');
+    expect((await repo.dueNotes('2026-12-18')).map((row) => row.title)).toEqual(['call the plumber']);
+  });
+
+  it('[TOUCH-008] save with today leaves an empty draft unwritten', async () => {
+    const repo = testRepo();
+    renderWithRepo(() => <NoteView />, repo);
+    await screen.findByLabelText('note body');
+
+    runCommand('save-today');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await repo.listNotes()).toHaveLength(0);
+  });
 });
