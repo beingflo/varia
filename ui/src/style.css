@@ -149,8 +149,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline
   position: fixed; left: max(0.85rem, env(safe-area-inset-left));
   bottom: calc(max(0.85rem, env(safe-area-inset-bottom)) + 1.7rem);
   z-index: 40; width: min(24rem, calc(100vw - 1.7rem)); max-height: 40vh; overflow: auto;
-  margin: 0; padding: 0.35rem 0.6rem; background: var(--bg); font-weight: 300;
-  border: 1px solid var(--muted); border-radius: 0.3rem;
+  margin: 0; padding: 0.35rem 0.6rem; background: light-dark(#edeae6, #403c35); font-weight: 300;
 }
 .due-box ul { list-style: none; margin: 0; padding: 0; }
 .due-row {
