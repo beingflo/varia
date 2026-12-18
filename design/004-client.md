@@ -65,6 +65,18 @@ earns its place.
   into view — as an ordinary move. The list re-reads on every database change, so editing the date
   tag out is the only dismissal; there is no snooze and no per-note flag.
 
+## Context tag
+
+- **CLNT-024** Exactly one global context tag, or none, held per device as a UI preference (never
+  an op or a synced field). While set, a chip sits in the viewport's top-left on the note, stream and
+  search views — never on stats or a place dashboard; its name opens the picker, its `×` clears it.
+  The picker, opened by `⌘P` or the chip, is a minimal overlay whose first row is `none` while the
+  input is empty, then the existing tag names, prefix-matched as you type; Enter or a click sets the
+  context (or clears it on `none`) and closes, Escape closes, and a pick never navigates. A context
+  whose tag later leaves the palette stays set (no auto-clear).
+- **CLNT-025** The context narrows `⌘R` random to top-level notes carrying it; with no such note the
+  command does nothing.
+
 ## Stream view
 
 A stream is every note in chronological order, newest first: `/stream` with no filter lists the
@@ -116,6 +128,10 @@ is stored for the view.
 - **TAG-024** The filter shares the search grammar: every `#tag` is a tag operator (own or inherited,
   prefix-matched), the other words are body terms, and every one of them must match. The operators
   are also what `⌘J` files the new entry under.
+- **TAG-025** A context tag (`CLNT-024`) is ANDed onto the stream, except on the reserved
+  `#done`/`#deleted` streams. A `⌘J` entry started under a context is filed with the filter's tags
+  and the context tag; the context is frozen when the entry is created, so a later change does not
+  retag it.
 
 ## Stats
 
@@ -156,6 +172,9 @@ top-level notes and items — with tags below.
   The place query loads with the note page so the list paints once, never notes then places.
   Clicking or Enter opens the alias route (single note or dashboard), and `⌘/Ctrl+Enter` opens
   `/~<alias>` in a new tab. Aliases on items and done/deleted notes are included.
+- **SRCH-018** A context tag is prepended to every palette query, so the field stays empty and the
+  list is still narrowed to it; the tag-suggestion rows are hidden under a context (their streams
+  would be empty anyway), while named places stay.
 - **SRCH-011** The cursor walks the order shown, and a key pressed while the list still
   belongs to the previous query settles it instead of acting on stale rows.
 - **SRCH-012** The row for the open note is marked.
@@ -205,6 +224,11 @@ top-level notes and items — with tags below.
   from the current `tag` table, prefix-matched case-insensitively; arrows and Ctrl+J/K move the
   selection, Enter accepts, Escape closes, and a complete tag needs no picker. Aliases are not
   suggested.
+- **EDIT-021** A new top-level note created while a context tag is set (`CLNT-024`) is stamped with
+  its tag once, at creation: appended to the body like a manually typed tag (merged into an
+  existing metadata line, never duplicated), visible in the editor at once, with the caret left
+  where it was. Later saves and edits never re-add it, so editing the tag out dismisses it for that
+  note. An existing note edited under a context is not stamped, and items are never stamped.
 
 ## Items
 

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testRepo } from '../db/inProcess';
 import { runCommand } from '../lib/commands';
 import { flushAll } from '../lib/flush';
+import { setAutotag } from '../lib/settings';
 import { renderWithRepo } from '../test-utils';
 import StreamView from './StreamView';
 
@@ -24,7 +25,10 @@ async function seed() {
   return { repo, first, second };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  setAutotag('');
+});
 
 describe('tag stream', () => {
   it('[TAG-005 TAG-001 TAG-002 TAG-009] shows the entries newest first, whole, their tag line muted at the end', async () => {
@@ -567,5 +571,47 @@ describe('tag stream', () => {
 
     expect(await screen.findByText('nothing matches')).toBeTruthy();
     expect(screen.getByText('0 entries')).toBeTruthy();
+  });
+
+  it('[TAG-025] ANDs the context tag onto the stream, even with no filter', async () => {
+    clock();
+    const repo = testRepo();
+    await repo.createNote('work one\n\n#work');
+    await repo.createNote('home one\n\n#home');
+    setAutotag('work');
+    renderWithRepo(() => <StreamView filter="" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    expect(await screen.findByText(/work one/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/home one/)).toBeNull());
+    expect(screen.getByText('1 entry')).toBeTruthy();
+  });
+
+  it('[TAG-025] a reserved stream ignores the context tag', async () => {
+    clock();
+    const repo = testRepo();
+    await repo.createNote('gone\n\n#deleted');
+    setAutotag('work');
+    renderWithRepo(() => <StreamView filter="#deleted" onFilter={() => {}} onOpen={() => {}} />, repo);
+
+    expect(await screen.findByText(/gone/)).toBeTruthy();
+  });
+
+  it('[TAG-025] a new entry under a context carries the filter tag and the context tag', async () => {
+    clock();
+    const repo = testRepo();
+    await repo.createNote('seed\n\n#home #work');
+    setAutotag('work');
+    renderWithRepo(() => <StreamView filter="#home" onFilter={() => {}} onOpen={() => {}} />, repo);
+    await screen.findByText(/seed/);
+
+    runCommand('new-entry');
+    const editor = (await screen.findByLabelText('note body')) as HTMLTextAreaElement;
+    fireEvent.input(editor, { target: { value: 'a task' } });
+    runCommand('save');
+
+    await waitFor(async () => {
+      const entries = await repo.listNotes({ tags: ['home', 'work'], sort: 'created' });
+      expect(entries.map((note) => note.body)).toContain('a task\n\n#home #work');
+    });
   });
 });

@@ -65,6 +65,9 @@ Each phase is shippable on its own. Later phases must not force a change to the 
       timestamp rail, `/` filters (an FTS query plus the `#tag` operator), `⌘J` files an entry
       tagged with the filter's tag; the tag stream is the filter `#name` (`design/004`)
 - [x] `#deleted` shows deleted notes for recovery (and `#done` the archived ones)
+- [x] context tag: one global tag per device filters search/stream/random and is stamped on new
+      notes at creation, shown as a top-left chip with a picker (`design/004` CLNT-024, SRCH-018,
+      TAG-025, EDIT-021)
 - [x] `note_delta` bodies: a line diff against the stored parent carried as copy/insert ops (`design/002`)
 
 ## Not planned

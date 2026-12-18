@@ -7,6 +7,7 @@ export type Command =
   | 'stats'
   | 'random'
   | 'new-note'
+  | 'context'
   | 'add-item'
   | 'new-entry'
   | 'delete'
@@ -101,6 +102,14 @@ export const BINDINGS: { command: Command; label: string; chords: Chord[]; hidde
     chords: [
       { key: 'e', mods: ['mod'] },
       { key: 'e', mods: ['mod', 'alt'] },
+    ],
+  },
+  {
+    command: 'context',
+    label: 'context tag',
+    chords: [
+      { key: 'p', mods: ['mod'] },
+      { key: 'p', mods: ['mod', 'alt'] },
     ],
   },
   {

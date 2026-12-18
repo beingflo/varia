@@ -1315,3 +1315,16 @@ describe('dueNotes', () => {
     expect(repo.dueNotes(db, '2030-01-01')).toEqual([]);
   });
 });
+
+describe('randomNote', () => {
+  it('[CLNT-024 CLNT-025] picks only a top-level note carrying every given tag', () => {
+    const db = fresh();
+    const work = repo.createNote(db, 'work\n\n#work');
+    repo.createNote(db, 'home\n\n#home');
+    // An item carrying the tag is not a random destination: random never lands inside a list.
+    repo.createNote(db, 'item\n\n#work', work);
+    expect(repo.randomNote(db, ['work'])).toBe(work);
+    expect(repo.randomNote(db, ['nope'])).toBeUndefined();
+    expect(repo.randomNote(db)).toBeTruthy();
+  });
+});

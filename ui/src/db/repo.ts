@@ -670,9 +670,9 @@ export function places(db: Db, q: string): PlaceHit[] {
  *  list shows, so an item is never picked and a done or deleted note is never surfaced.
  *  shortcut: ORDER BY RANDOM() scans the note table, fine for thousands; a count + offset pick
  *  if it ever gets large. */
-export function randomNote(db: Db): string | undefined {
-  const { clause } = noteWhere({});
-  return db.get<{ id: string }>(`SELECT n.id FROM note n WHERE ${clause} ORDER BY RANDOM() LIMIT 1`)?.id;
+export function randomNote(db: Db, tags: string[] = []): string | undefined {
+  const { from, where, params } = searchQuery({ tags, section: 'top' });
+  return db.get<{ id: string }>(`SELECT n.id FROM ${from} WHERE ${where} ORDER BY RANDOM() LIMIT 1`, params)?.id;
 }
 
 /**

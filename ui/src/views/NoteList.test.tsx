@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlaceHit, Repo } from '../db/api';
 import { testRepo } from '../db/inProcess';
+import { setAutotag } from '../lib/settings';
 import { day } from '../lib/time';
 import { renderWithRepo } from '../test-utils';
 import NoteList from './NoteList';
@@ -26,6 +27,7 @@ async function seed() {
 }
 
 describe('Note list overlay', () => {
+  afterEach(() => setAutotag(''));
   it('[SRCH-009] lists notes and hides items until the query is three characters', async () => {
     const { repo } = await seed();
     renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
@@ -246,6 +248,29 @@ describe('Note list overlay', () => {
 
     fireEvent.click(screen.getByText('#work'));
     expect(onTag).toHaveBeenCalledWith('work');
+  });
+
+  it('[SRCH-018] prefilters the palette to the context tag, leaving the field empty', async () => {
+    const { repo } = await seed();
+    setAutotag('lab');
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+
+    expect(await screen.findByText('Lab note')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Work')).toBeNull());
+    expect((screen.getByLabelText('search notes') as HTMLInputElement).value).toBe('');
+  });
+
+  it('[SRCH-018] hides the tag suggestions under a context but keeps named places', async () => {
+    const repo = testRepo();
+    await repo.createNote('A note\n\n#lab');
+    await repo.createNote('B note\n\n@as[wk]');
+    setAutotag('lab');
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} onPlace={vi.fn()} />, repo);
+    await screen.findByText('A note');
+
+    fireEvent.input(screen.getByLabelText('search notes'), { target: { value: 'wk' } });
+    expect(await screen.findByText('~wk')).toBeTruthy();
+    expect(screen.queryByText('tags')).toBeNull();
   });
 
   it('[DATA-031] a tag whose last live note is deleted leaves the palette on the change ping', async () => {

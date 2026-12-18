@@ -35,7 +35,7 @@ export interface Handlers {
   listNotes(filter?: NoteFilter): NoteSummary[];
   countNotes(filter?: NoteFilter): number;
   /** One random live top-level note, or none on an empty database. */
-  randomNote(): string | undefined;
+  randomNote(tags?: string[]): string | undefined;
   searchNotes(filter?: NoteFilter): SearchPage;
   /** Alias names carried by a note's current head. */
   aliasesOf(noteId: string): string[];

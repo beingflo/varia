@@ -2,6 +2,7 @@ import { createEffect, createResource, createSignal, For, onCleanup, onMount, Sh
 import { useRepo } from '../db/context';
 import type { PlaceHit, SearchHit, SearchPage } from '../db/api';
 import { parseQuery } from '../lib/query';
+import { autotag } from '../lib/settings';
 import { day } from '../lib/time';
 
 /** Tags are a shortcut, not a section: ten at a time. */
@@ -61,6 +62,11 @@ export default function NoteList(props: {
   const parsed = () => parseQuery(query());
   const text = () => parsed().text;
   const queryTags = () => parsed().tags;
+  /** The context tag rides every query, so an empty field still narrows to it (`SRCH-018`). */
+  const contextTags = () => {
+    const context = autotag();
+    return context ? [context, ...queryTags().filter((tag) => tag !== context)] : queryTags();
+  };
   // Suggest tags for the tag being typed; with no tag in the query, the raw text filters them.
   const tagPrefix = () => {
     const tags = queryTags();
@@ -68,8 +74,9 @@ export default function NoteList(props: {
   };
 
   // Tags are listed before anything is typed: the streams are a place to go, not only a match.
+  // A context tag hides them: every one of those streams would be empty under it anyway.
   const [tags, { refetch: refetchTags }] = createResource(
-    () => (props.onTag ? tagPrefix() : null),
+    () => (props.onTag && !autotag() ? tagPrefix() : null),
     async (prefix) => (prefix === null ? [] : (await repo.tags()).filter((name) => name.toLowerCase().startsWith(prefix))),
   );
   const tagNames = (): string[] => (tags() ?? []).slice(0, allTags() ? undefined : TAG_HINT);
@@ -80,7 +87,7 @@ export default function NoteList(props: {
   const [page, { refetch }] = createResource(
     () => ({
       query: text(),
-      tags: queryTags(),
+      tags: contextTags(),
       limit: LIMIT + more(),
       place: props.onPlace ? placePrefix() : '',
     }),
@@ -299,7 +306,7 @@ export default function NoteList(props: {
               </li>
             )}
           </For>
-          <For each={hits()} fallback={nothing() && !placeList().length ? <li class="muted">{text() || queryTags().length ? 'no match' : 'nothing yet'}</li> : null}>
+          <For each={hits()} fallback={nothing() && !placeList().length ? <li class="muted">{text() || contextTags().length ? 'no match' : 'nothing yet'}</li> : null}>
             {(note, index) => noteRow(note, index())}
           </For>
         </ul>

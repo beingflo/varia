@@ -12,10 +12,12 @@ import Help from "./components/Help";
 import Rail from "./components/Rail";
 import SyncDot from "./components/SyncDot";
 import DueBox from "./components/DueBox";
+import AutotagChip from "./components/AutotagChip";
+import AutotagPicker from "./components/AutotagPicker";
 import { useRepo } from "./db/context";
 import { focusEditor, onCommand, runCommand } from "./lib/commands";
 import { flushAll } from "./lib/flush";
-import { railVisible } from "./lib/settings";
+import { autotag, railVisible } from "./lib/settings";
 import { armViewReady } from "./lib/ready";
 import { createEngine } from "./sync/engine";
 import { SyncProvider } from "./sync/context";
@@ -83,6 +85,7 @@ export default function App(props: { firstRun?: boolean }) {
   let undoTimer: number | undefined;
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [helpTab, setHelpTab] = createSignal<"help" | "sync">("help");
+  const [pickerOpen, setPickerOpen] = createSignal(false);
   const [linked, setLinked] = createSignal(
     linkedId === null && !linkedStream && !linkedStats && linkedAlias === null,
   );
@@ -250,7 +253,8 @@ export default function App(props: { firstRun?: boolean }) {
         // The note being left is saved first, like any other move: random is a read, not a leap.
         await flushAll();
         setListOpen(false);
-        const id = await repo.randomNote();
+        // A context means random stays inside it, not a jump back out.
+        const id = await repo.randomNote(autotag() ? [autotag()] : []);
         if (id) setOpen({ kind: "note", id });
       }),
       onCommand("new-note", async () => {
@@ -264,6 +268,12 @@ export default function App(props: { firstRun?: boolean }) {
         await pending;
       }),
       onCommand("sync", () => void engine.run("manual")),
+      onCommand("context", () => {
+        setListOpen(false);
+        setHelpOpen(false);
+        if (pickerOpen()) closePicker();
+        else setPickerOpen(true);
+      }),
       onCommand("stream", () => void openStream("")),
       onCommand("stats", () => void openStats()),
       onCommand("help", () => {
@@ -355,6 +365,12 @@ export default function App(props: { firstRun?: boolean }) {
     setOpen({ kind: "note", id, item });
   };
 
+  /** Closing the picker hands the caret back to the note underneath, like the search palette. */
+  const closePicker = () => {
+    setPickerOpen(false);
+    focusEditor();
+  };
+
   return (
     <SyncProvider engine={engine}>
       <Show when={resolved()}>
@@ -435,6 +451,14 @@ export default function App(props: { firstRun?: boolean }) {
       </Show>
       <Show when={helpOpen()}>
         <Help initialTab={helpTab()} onClose={() => setHelpOpen(false)} />
+      </Show>
+      <Show when={pickerOpen()}>
+        <AutotagPicker onClose={closePicker} />
+      </Show>
+      <Show
+        when={(open().kind === "note" || open().kind === "stream" || listOpen()) && !helpOpen()}
+      >
+        <AutotagChip />
       </Show>
       <Show when={open().kind !== "stats"}>
         <DueBox onOpen={(id, item) => void openDue(id, item)} />

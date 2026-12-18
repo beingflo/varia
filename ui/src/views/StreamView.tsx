@@ -4,8 +4,15 @@ import type { Item, NoteSummary } from '../db/api';
 import { metadataOfLastLine, withoutTagLine } from '../db/ops';
 import { onCommand, runCommand } from '../lib/commands';
 import { parseQuery } from '../lib/query';
+import { autotag } from '../lib/settings';
 import { stamp } from '../lib/time';
 import NoteView from './NoteView';
+
+/** The context tag joins a stream's own tags, except on a reserved visibility stream. */
+function withContext(tags: string[], context: string): string[] {
+  if (!context || tags.includes('done') || tags.includes('deleted') || tags.includes(context)) return tags;
+  return [context, ...tags];
+}
 
 /** The first page; each "older" then loads a hundred more. */
 const FIRST = 50;
@@ -52,10 +59,11 @@ export default function StreamView(props: {
   const parts = createMemo(() => parseQuery(props.filter));
 
   const [page, { refetch }] = createResource(
-    () => ({ filter: props.filter, limit: limit() }),
+    () => ({ filter: props.filter, limit: limit(), context: autotag() }),
     // One extra row: its presence is what says there is an older page to offer.
-    async ({ filter, limit: size }) => {
-      const { tags, text } = parseQuery(filter);
+    async ({ filter, limit: size, context }) => {
+      const { tags: own, text } = parseQuery(filter);
+      const tags = withContext(own, context);
       const notes = await repo.listNotes({ tags, q: text, sort: 'created', limit: size + 1 });
       // The visible page's open items, drawn read-only under each entry. Two reads, not one per entry.
       const visible = notes.slice(0, size).map((note) => note.id);

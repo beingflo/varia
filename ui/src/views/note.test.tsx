@@ -1,13 +1,16 @@
 import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testRepo } from '../db/inProcess';
 import { runCommand } from '../lib/commands';
-import { setNoteDates } from '../lib/settings';
+import { setAutotag, setNoteDates } from '../lib/settings';
 import { renderWithRepo } from '../test-utils';
 import NoteView from './NoteView';
 
 // CodeMirror needs a real browser; the tests use the same props on a textarea.
 vi.mock('../editor/Editor', async () => ({ default: (await import('../editor/TextareaDouble')).default }));
+
+// The context tag is module state, so one test cannot leak it into the next.
+afterEach(() => setAutotag(''));
 
 describe('Note view', () => {
   it('[EDIT-007] does not create a note for an empty draft', async () => {
@@ -661,5 +664,89 @@ describe('item section', () => {
 
     await new Promise((r) => setTimeout(r, 20));
     expect(document.title).toBe('varia');
+  });
+
+  it('[EDIT-021] stamps a new note with the context tag, visible in the editor', async () => {
+    const repo = testRepo();
+    setAutotag('work');
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'Buy milk' } });
+    runCommand('save');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    const [note] = await repo.listNotes();
+    expect(note.body).toBe('Buy milk\n\n#work');
+    // The tag is normal text, on screen at once, not hidden until the note is reopened.
+    expect(screen.getByLabelText('note body')).toHaveProperty('value', 'Buy milk\n\n#work');
+  });
+
+  it('[EDIT-021] merges the context tag into a metadata line already typed', async () => {
+    const repo = testRepo();
+    setAutotag('work');
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'Buy milk\n\n#urgent' } });
+    runCommand('save');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    expect((await repo.listNotes())[0].body).toBe('Buy milk\n\n#urgent #work');
+  });
+
+  it('[EDIT-021] stamps only the creating save, so editing the tag out later sticks', async () => {
+    const repo = testRepo();
+    setAutotag('work');
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'Buy milk' } });
+    runCommand('save');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    const [note] = await repo.listNotes();
+
+    // The user deletes the tag line while the context is still set; a second save must not re-add it.
+    fireEvent.input(screen.getByLabelText('note body'), { target: { value: 'Buy milk' } });
+    runCommand('save');
+    await waitFor(async () => expect((await repo.getNote(note.id))!.body).toBe('Buy milk'));
+  });
+
+  it('[EDIT-021] two saves queued on a new note keep the tag', async () => {
+    const repo = testRepo();
+    setAutotag('work');
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'Buy milk' } });
+    runCommand('save');
+    runCommand('save'); // the second flush was captured before the first appended the tag
+    await new Promise((resolve) => setTimeout(resolve, 50)); // let both queued saves settle
+    const notes = await repo.listNotes();
+    expect(notes).toHaveLength(1);
+    expect(notes[0].body).toBe('Buy milk\n\n#work');
+  });
+
+  it('[EDIT-021] does not stamp an existing note edited under a context', async () => {
+    const repo = testRepo();
+    setAutotag('work');
+    const id = await repo.createNote('old');
+    renderWithRepo(() => <NoteView id={id} />, repo);
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'old'));
+
+    fireEvent.input(screen.getByLabelText('note body'), { target: { value: 'old edited' } });
+    runCommand('save');
+    await waitFor(async () => expect((await repo.getNote(id))!.body).toBe('old edited'));
+  });
+
+  it('[EDIT-021] freezes the context at creation: changing it later does not retag', async () => {
+    const repo = testRepo();
+    setAutotag('work');
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'Buy milk' } });
+    runCommand('save');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    const [note] = await repo.listNotes();
+
+    setAutotag('home');
+    // The tag is in the document now: editing the first line keeps it, and the new context does not replace it.
+    fireEvent.input(screen.getByLabelText('note body'), { target: { value: 'Buy milk and eggs\n\n#work' } });
+    runCommand('save');
+    await waitFor(async () => expect((await repo.getNote(note.id))!.body).toBe('Buy milk and eggs\n\n#work'));
   });
 });

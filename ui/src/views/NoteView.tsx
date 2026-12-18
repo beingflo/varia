@@ -3,10 +3,10 @@ import History from '../components/History';
 import Editor, { type EditorApi } from '../editor/Editor';
 import { useRepo } from '../db/context';
 import { onCommand, onEditorFocus, runCommand } from '../lib/commands';
-import { tagLine, titleFromBody, withoutTagLine } from '../db/ops';
+import { addTag, metadataOfLastLine, tagLine, titleFromBody, withoutTagLine } from '../db/ops';
 import { registerFlush } from '../lib/flush';
 import { touchScreen } from '../lib/pointer';
-import { noteDates, vimMode } from '../lib/settings';
+import { autotag, noteDates, vimMode } from '../lib/settings';
 import { stamp } from '../lib/time';
 import { signalViewReady } from '../lib/ready';
 import type { Item } from '../db/types';
@@ -216,7 +216,8 @@ export default function NoteView(props: {
   let queue: Promise<void> = Promise.resolve();
   // The note a queued flush of this draft created, so a second queued flush saves into it
   // instead of creating another note. Scoped by load generation: a fresh draft never reuses it.
-  let draftNote: { id: string; gen: number } | undefined;
+  // `context` is the context tag frozen when the note was created: a later change does not retag it.
+  let draftNote: { id: string; gen: number; context?: string } | undefined;
 
   const flush = (): Promise<void> => {
     const snapshot = {
@@ -248,19 +249,39 @@ export default function NoteView(props: {
     const reused = !startId && draftNote?.gen === gen ? draftNote.id : undefined;
     const created = !startId && !reused;
     const id = startId ?? reused ?? crypto.randomUUID();
-    if (created) draftNote = { id, gen };
+    if (created) draftNote = { id, gen, context: autotag() || undefined };
+    const context = draftNote?.gen === gen ? draftNote.context : undefined;
+    // A stream entry is the one draft that hides its tag line from the document.
+    const streamDraft = props.tags !== undefined;
 
-    // A tagged draft keeps its tag line out of the document: the note on disk is `text` plus that
-    // line, so the caret can never end up after it and the entry cannot lose its tag by typing.
-    // An ending newline is dropped first, so the tag line is always one blank line below the text.
-    const footer = props.tags?.length && (created || draftNote?.gen === gen) ? tagLine(props.tags) : '';
-    await repo.saveBody(id, (footer ? text.replace(/\n+$/, '') : text) + footer);
-    if (mine()) setSaved(text);
+    let next = text;
+    if (streamDraft) {
+      // The stream draft keeps its tag line out of the document: the note on disk is `text` plus
+      // that line, so the caret can never end up after it and the entry cannot lose its tag by
+      // typing. It is rebuilt on every save of the draft, so the context tag stays put. An ending
+      // newline is dropped first, so the tag line is always one blank line below the text.
+      const tags = [...props.tags!];
+      if (context && !tags.includes(context)) tags.push(context);
+      if (tags.length && (created || draftNote?.gen === gen)) next = text.replace(/\n+$/, '') + tagLine(tags);
+    } else if (context) {
+      // A new plain note: the context tag is appended like a manual one, visible in the editor.
+      // Only once — a save whose baseline already carried the tag must not re-add it after the user
+      // deletes it, but a still-queued flush whose snapshot predates the append (no tag in its
+      // baseline) re-appends the frozen tag rather than overwriting the note without it.
+      next = metadataOfLastLine(baseline).tags.includes(context) ? text : addTag(text, context);
+    }
+
+    await repo.saveBody(id, next);
+    // A stream draft's document is its typed text, so the baseline is that; a plain note's is what
+    // was saved, tag line and all, so the appended tag does not read as an unsaved change.
+    if (mine()) setSaved(streamDraft ? text : next);
     if (created && mine()) {
       // The read that would carry the timestamps is skipped for the note this editor just made.
       batch(() => {
         setNoteId(id);
         setCreated(Date.now());
+        // Show the appended tag in place; the editor keeps the caret where it was.
+        if (!streamDraft && next !== text) setBody(next);
       });
       ownNote = id;
       props.onCreated?.(id);

@@ -492,6 +492,16 @@ export default function Editor(props: EditorProps) {
       // A draft that just got its id is the same note, still on screen: keep the state, the caret
       // and the scroll. Only a real switch replaces the document and goes back to the top.
       if (next === doc) return;
+      // The same note, with its context tag appended at creation: insert only the suffix and leave
+      // the caret where it was, before the new tag line.
+      if (next.startsWith(doc)) {
+        view.dispatch({
+          changes: { from: doc.length, insert: next.slice(doc.length) },
+          selection: { anchor: Math.min(view.state.selection.main.head, doc.length) },
+          scrollIntoView: false,
+        });
+        return;
+      }
       view.setState(makeState(next));
       if (props.autoFocus !== false) focusEnd();
       return;

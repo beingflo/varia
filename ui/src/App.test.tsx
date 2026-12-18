@@ -1,7 +1,9 @@
 import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testRepo } from './db/inProcess';
+import type { Repo } from './db/api';
 import { runCommand } from './lib/commands';
+import { setAutotag } from './lib/settings';
 import { renderWithRepo } from './test-utils';
 import App from './App';
 
@@ -20,6 +22,7 @@ describe('App', () => {
   afterEach(() => {
     history.replaceState({}, '', '/');
     localStorage.clear();
+    setAutotag('');
     vi.unstubAllGlobals();
   });
 
@@ -663,5 +666,175 @@ describe('App', () => {
     expect(
       ((await repo.listNotes()).find((n) => n.id !== id) as { title: string }).title,
     ).toBe('half-written, must not be lost');
+  });
+
+  it('[CLNT-024] shows the context chip and clears it with the x', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note\n\n#work');
+    setAutotag('work');
+    renderWithRepo(() => <App />, repo);
+
+    expect(await screen.findByRole('button', { name: '#work' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'clear context tag' }));
+    await waitFor(() => expect(document.querySelector('.autotag')).toBeNull());
+  });
+
+  it('[CLNT-024] the context command opens the picker, and a pick sets the tag', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note\n\n#work');
+    renderWithRepo(() => <App />, repo);
+
+    mod('context');
+    await screen.findByLabelText('context tag');
+    fireEvent.click(await screen.findByRole('button', { name: '#work' }));
+    await waitFor(() => expect(document.querySelector('.autotag')?.textContent).toContain('#work'));
+    expect(screen.queryByLabelText('context tag')).toBeNull();
+  });
+
+  it('[CLNT-024] closing the picker returns focus to the note', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note\n\n#work');
+    renderWithRepo(() => <App />, repo);
+    const note = await screen.findByLabelText('note body');
+
+    mod('context');
+    fireEvent.keyDown(await screen.findByLabelText('context tag'), { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(note));
+  });
+
+  it('[CLNT-024] the picker swallows ctrl+k and moves on ctrl+j/k', async () => {
+    const repo = testRepo();
+    await repo.createNote('a\n\n#home');
+    await repo.createNote('b\n\n#work');
+    renderWithRepo(() => <App />, repo);
+
+    mod('context');
+    const input = await screen.findByLabelText('context tag');
+    await screen.findByRole('button', { name: '#home' }); // the tags have loaded
+
+    // A bubble listener stands in for the global search handler: the picker's capture listener must stop it.
+    const global = vi.fn();
+    window.addEventListener('keydown', global);
+
+    // none -> home -> work -> (ctrl+k) home. Ctrl+K moves and never opens search.
+    fireEvent.keyDown(input, { key: 'j', ctrlKey: true });
+    fireEvent.keyDown(input, { key: 'j', ctrlKey: true });
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true });
+    expect(global).not.toHaveBeenCalled();
+    window.removeEventListener('keydown', global);
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(document.querySelector('.autotag')?.textContent).toContain('#home'));
+  });
+
+  it('[CLNT-024] the chip stays visible while the picker is open', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note\n\n#work');
+    setAutotag('work');
+    renderWithRepo(() => <App />, repo);
+
+    mod('context');
+    await screen.findByLabelText('context tag');
+    expect(document.querySelector('.autotag')?.textContent).toContain('#work');
+  });
+
+  it('[CLNT-024] none is the first row, so the command then Enter clears the context', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note\n\n#work');
+    setAutotag('work');
+    renderWithRepo(() => <App />, repo);
+
+    mod('context');
+    await screen.findByLabelText('context tag');
+    fireEvent.keyDown(window, { key: 'Enter' }); // cursor starts on "none"
+    await waitFor(() => expect(document.querySelector('.autotag')).toBeNull());
+    expect(screen.queryByLabelText('context tag')).toBeNull();
+  });
+
+  it('[CLNT-024] typing moves the cursor to the first matching tag', async () => {
+    const repo = testRepo();
+    await repo.createNote('a\n\n#work');
+    await repo.createNote('b\n\n#home');
+    renderWithRepo(() => <App />, repo);
+
+    mod('context');
+    fireEvent.input(await screen.findByLabelText('context tag'), { target: { value: 'ho' } });
+    await new Promise((resolve) => setTimeout(resolve, 10)); // the cursor effect settles
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await waitFor(() => expect(document.querySelector('.autotag')?.textContent).toContain('#home'));
+  });
+
+  it('[CLNT-024] typing hides the none row', async () => {
+    const repo = testRepo();
+    await repo.createNote('a\n\n#work');
+    renderWithRepo(() => <App />, repo);
+
+    mod('context');
+    const input = await screen.findByLabelText('context tag');
+    expect(await screen.findByRole('button', { name: 'none' })).toBeTruthy();
+    fireEvent.input(input, { target: { value: 'w' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'none' })).toBeNull());
+  });
+
+  it('[CLNT-024] the picker shows no empty state before the tag list has loaded', async () => {
+    const base = testRepo();
+    let release: (names: string[]) => void = () => {};
+    const slow = new Promise<string[]>((resolve) => {
+      release = resolve;
+    });
+    const repo: Repo = { ...base, tags: () => slow };
+    renderWithRepo(() => <App />, repo);
+
+    mod('context');
+    await screen.findByLabelText('context tag');
+    expect(screen.queryByText(/no tags yet/)).toBeNull(); // pending is not "empty"
+    release(['work']);
+    expect(await screen.findByRole('button', { name: '#work' })).toBeTruthy();
+  });
+
+  it('[CLNT-024] no context chip on stats or the place dashboard', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note\n\n#work');
+    setAutotag('work');
+
+    history.replaceState({}, '', '/stats');
+    renderWithRepo(() => <App />, repo);
+    await screen.findByRole('img', { name: /activity:/ });
+    expect(document.querySelector('.autotag')).toBeNull();
+  });
+
+  it('[CLNT-024] no context chip on a place dashboard', async () => {
+    const repo = testRepo();
+    await repo.createNote('one\n\n@as[wk]');
+    await repo.createNote('two\n\n@as[wk]');
+    setAutotag('work');
+
+    history.replaceState({}, '', '/~wk');
+    renderWithRepo(() => <App />, repo);
+    expect((await screen.findAllByLabelText('note body')).length).toBe(2);
+    expect(document.querySelector('.autotag')).toBeNull();
+  });
+
+  it('[CLNT-024 CLNT-025] random stays inside the context', async () => {
+    const repo = testRepo();
+    const work = await repo.createNote('work note\n\n#work');
+    await repo.createNote('home note\n\n#home');
+    setAutotag('work');
+    renderWithRepo(() => <App />, repo);
+
+    mod('random');
+    await waitFor(() => expect(location.pathname).toBe(`/note/${work}`));
+  });
+
+  it('[CLNT-024] a new note typed under a context is stamped with it', async () => {
+    const repo = testRepo();
+    setAutotag('work');
+    renderWithRepo(() => <App />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'fresh' } });
+    mod('save');
+    await waitFor(async () => {
+      expect((await repo.listNotes()).map((note) => note.body)).toContain('fresh\n\n#work');
+    });
   });
 });
