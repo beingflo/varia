@@ -242,9 +242,12 @@ describe('Note list overlay', () => {
     expect(await screen.findByText('#work')).toBeTruthy();
     expect(screen.getByText('a real note')).toBeTruthy();
     expect(screen.getByText('journal line')).toBeTruthy();
-    // One flat list: no subheaders, only the tags heading.
-    const heads = [...document.querySelectorAll('.row-head')].map((h) => h.textContent);
-    expect(heads).toEqual(['tags']);
+    // One flat list with no section headings at all; a gap sets the tag rows apart, below the notes
+    // on an empty query.
+    expect(document.querySelectorAll('.row-head')).toHaveLength(0);
+    const part = document.querySelector('.tag-part')!;
+    const notes = document.querySelector('.overlay > ul.notes')!;
+    expect(notes.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(screen.getByText('#work'));
     expect(onTag).toHaveBeenCalledWith('work');
@@ -488,5 +491,77 @@ describe('palette with thousands of notes', () => {
 
     expect(await screen.findByText('a needle')).toBeTruthy();
     await waitFor(() => expect(screen.queryByText(`note ${COUNT - 1}`)).toBeNull());
+  });
+  it('[SRCH-010] the tag group sits above the notes and does not move when a tag is typed', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note\n\n#work');
+    renderWithRepo(() => <NoteList initialQuery="#work" onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+    await screen.findByText('a note');
+    await waitFor(() => expect(screen.queryByText('#work')).toBeTruthy());
+
+    const overlay = document.querySelector('.overlay')!;
+    const part = overlay.querySelector('.tag-part')!;
+    const note = [...overlay.querySelectorAll('ul.notes li')].find((li) => li.textContent?.includes('a note'))!;
+    expect(part.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('[SRCH-010] a tag query that matches nothing draws no tags group and no empty-state line', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note\n\n#work');
+    renderWithRepo(() => <NoteList initialQuery="#nope" onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    expect(document.querySelector('.tag-part')).toBeNull();
+    expect(screen.queryByText('no tag matches')).toBeNull();
+  });
+  it('[SRCH-010] a lone # keeps the tag suggestions instead of blanking them', async () => {
+    const repo = testRepo();
+    await repo.createNote('a note\n\n#work');
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+    await screen.findByText('#work'); // suggested before typing
+
+    fireEvent.input(screen.getByLabelText('search notes'), { target: { value: '#' } });
+    await new Promise((resolve) => setTimeout(resolve, 80)); // past the debounce
+    expect(screen.getByText('#work')).toBeTruthy();
+  });
+  it('[SRCH-016] a lone # neither reorders the notes nor blanks the tag suggestions', async () => {
+    const repo = testRepo();
+    // Fixed stamps: `createNote` in the same millisecond would order the two by a random id.
+    await repo.importNotes([
+      { body: 'prose # here\nmore', createdAt: 1000, modifiedAt: 1000 }, // a `#` in prose, not a tag
+      { body: 'tagged\n\n#work', createdAt: 1000, modifiedAt: 2000 },
+    ]);
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} onTag={vi.fn()} />, repo);
+    await screen.findByText('tagged');
+
+    fireEvent.input(screen.getByLabelText('search notes'), { target: { value: '#' } });
+    await new Promise((resolve) => setTimeout(resolve, 80)); // past the debounce
+
+    // The suggestions are still there (the tag prefix is empty, not `#`).
+    expect(screen.getByText('#work')).toBeTruthy();
+    // The note whose title holds `#` is not boosted above the newest note.
+    const rows = [...document.querySelectorAll('ul.notes li')].map((li) => li.textContent);
+    expect(rows.findIndex((t) => t?.includes('prose # here'))).toBeGreaterThan(
+      rows.findIndex((t) => t?.includes('tagged')),
+    );
+  });
+
+  it('[SRCH-016] clearing the field brings the full list back at once, not after a debounce', async () => {
+    const repo = testRepo();
+    await repo.createNote('one');
+    await repo.createNote('two\n\n#work');
+    renderWithRepo(() => <NoteList onOpen={() => {}} onClose={() => {}} />, repo);
+    await screen.findByText('one');
+    const input = screen.getByLabelText('search notes');
+
+    fireEvent.input(input, { target: { value: '#work' } });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(screen.queryByText('one')).toBeNull();
+
+    fireEvent.input(input, { target: { value: '' } });
+    // Under the debounce window: only an immediate flush has already restored the list.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByText('one')).toBeTruthy();
+    expect(screen.getByText('two')).toBeTruthy();
   });
 });

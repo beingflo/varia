@@ -230,6 +230,9 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .overlay kbd.or { border: none; background: none; color: var(--muted); padding-inline: 0.1rem; }
 
 .notes { list-style: none; margin: 0; padding: 0; }
+/* The tag group sits above or below the notes, set apart by a gap, with no heading. */
+.tag-part { margin-top: 0.9rem; }
+.tag-part.lead { margin-top: 0; margin-bottom: 0.9rem; }
 /* The matched text inside a title: a faint tint, enough to spot, not a highlighter. */
 .notes mark { background: color-mix(in srgb, var(--fg) 9%, transparent); color: inherit; border-radius: 2px; }
 /* A note that has items: a small `≡` right after the title, centered on the row rather than sitting

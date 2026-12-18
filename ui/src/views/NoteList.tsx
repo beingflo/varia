@@ -15,8 +15,8 @@ const LIMIT = 50;
 const MIN_ITEMS = 3;
 /** Nothing loaded yet. */
 const EMPTY: SearchPage = { hits: [], total: 0 };
-const EMPTY_PAGE: Page = { top: EMPTY, items: EMPTY, places: [] };
-type Page = { top: SearchPage; items: SearchPage; places: PlaceHit[] };
+const EMPTY_PAGE: Page = { top: EMPTY, items: EMPTY, places: [], tags: [], leading: false };
+type Page = { top: SearchPage; items: SearchPage; places: PlaceHit[]; tags: string[]; leading: boolean };
 
 /** Fullscreen, opaque, keyboard driven: ⌘K opens it, Esc closes it, arrows and Enter pick. */
 export default function NoteList(props: {
@@ -60,48 +60,51 @@ export default function NoteList(props: {
 
   // The same grammar as the stream: `#tag` operators plus search text, every one required.
   const parsed = () => parseQuery(query());
-  const text = () => parsed().text;
+  // A punctuation-only token (a lone `#` while a tag is being started) matches nothing in the FTS,
+  // but as raw text it would drive the title boost and reorder the list. Drop it from the needle.
+  const text = () => parsed().text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).join(' ');
   const queryTags = () => parsed().tags;
   /** The context tag rides every query, so an empty field still narrows to it (`SRCH-018`). */
   const contextTags = () => {
     const context = autotag();
     return context ? [context, ...queryTags().filter((tag) => tag !== context)] : queryTags();
   };
-  // Suggest tags for the tag being typed; with no tag in the query, the raw text filters them.
+  // Suggest tags for the tag being typed. A lone `#` is a tag being started, so its prefix is empty
+  // (all tags), not `#` itself: the suggestions must not blank out the moment `#` is typed.
   const tagPrefix = () => {
     const tags = queryTags();
-    return (tags[tags.length - 1] ?? text()).toLowerCase();
+    if (tags.length) return tags[tags.length - 1].toLowerCase();
+    const last = query().trim().split(/\s+/).pop() ?? '';
+    return last.replace(/^#/, '').toLowerCase();
   };
 
-  // Tags are listed before anything is typed: the streams are a place to go, not only a match.
-  // A context tag hides them: every one of those streams would be empty under it anyway.
-  const [tags, { refetch: refetchTags }] = createResource(
-    () => (props.onTag && !autotag() ? tagPrefix() : null),
-    async (prefix) => (prefix === null ? [] : (await repo.tags()).filter((name) => name.toLowerCase().startsWith(prefix))),
-  );
-  const tagNames = (): string[] => (tags() ?? []).slice(0, allTags() ? undefined : TAG_HINT);
-  /** Tags the query matched but the list is not showing yet. */
-  const tagsLeft = (): number => (tags() ?? []).length - tagNames().length;
-
   const placePrefix = () => text().trim().toLowerCase();
+  // One resource for the whole palette, so the tag group and the notes land in the same paint: the
+  // group never relocates ahead of its own contents. `leading` is the position for the query that
+  // produced this page, so an empty query keeps the notes on top.
   const [page, { refetch }] = createResource(
     () => ({
       query: text(),
       tags: contextTags(),
+      typedTags: queryTags(),
       limit: LIMIT + more(),
       place: props.onPlace ? placePrefix() : '',
+      tagPrefix: props.onTag && !autotag() ? tagPrefix() : null,
     }),
-    async ({ query, tags, limit, place }): Promise<Page> => {
+    async ({ query, tags, typedTags, limit, place, tagPrefix }): Promise<Page> => {
       const search = (section: 'top' | 'items') =>
         repo.searchNotes({ q: query, tags, title: query, section, limit });
-      // Places load with the note pages so the list paints once, never notes then places above.
-      const [top, items, places] = await Promise.all([
+      // Places and tags load with the note pages so the list paints once, never notes then tags above.
+      const [top, items, places, names] = await Promise.all([
         search('top'),
         // A tag operator is specific enough on its own; plain text waits for three characters.
         query.length >= MIN_ITEMS || tags.length ? search('items') : EMPTY,
-        place.length >= 2 ? repo.places(place) : Promise.resolve([]),
+        place.length >= 2 ? repo.places(place) : Promise.resolve<PlaceHit[]>([]),
+        tagPrefix === null
+          ? Promise.resolve<string[]>([])
+          : repo.tags().then((all) => all.filter((name) => name.toLowerCase().startsWith(tagPrefix))),
       ]);
-      return { top, items, places };
+      return { top, items, places, tags: names, leading: typedTags.length > 0 && names.length > 0 };
     },
   );
   // The previous page stays on screen while the next one loads: typing must not blank the list.
@@ -111,14 +114,17 @@ export default function NoteList(props: {
     if (loaded) setLastPage(loaded);
   });
   const shown = (): Page => page() ?? lastPage() ?? EMPTY_PAGE;
+  const tagNames = (): string[] => (shown().tags ?? []).slice(0, allTags() ? undefined : TAG_HINT);
+  /** Tags the query matched but the list is not showing yet. */
+  const tagsLeft = (): number => (shown().tags ?? []).length - tagNames().length;
   const placeList = (): PlaceHit[] => shown().places;
   const topList = (): SearchHit[] => shown().top.hits;
   const itemList = (): SearchHit[] => shown().items.hits;
   /** A row whose title (its first line) holds the query: these lead, whatever section they are. */
   const titleHit = (hit: SearchHit): boolean =>
     Boolean(text()) && hit.title.toLowerCase().includes(text().toLowerCase());
-  /** The flat order the cursor walks, which is also the order on screen: title matches, the rest,
-   *  then tags. The partition is stable, so each group keeps its newest-first order. */
+  /** The flat order the cursor walks, which is also the order on screen: title matches, the rest.
+   *  The partition is stable, so each group keeps its newest-first order. */
   const hits = (): SearchHit[] => {
     const all = [...topList(), ...itemList()];
     const titled = all.filter(titleHit);
@@ -130,6 +136,23 @@ export default function NoteList(props: {
     shown().top.total - topList().length + (shown().items.total - itemList().length);
   /** Every note list empty: nothing matched, rather than one section being empty. */
   const nothing = (): boolean => !hits().length;
+  /** The tag group leads when the query named a matching tag. The resolved page decides both the
+   *  order and the contents, so they move together and the group never jumps ahead of its rows. */
+  const tagsFirst = (): boolean => shown().leading;
+  const sectionOrder = (): ('tags' | 'places' | 'hits')[] =>
+    tagsFirst() ? ['tags', 'places', 'hits'] : ['places', 'hits', 'tags'];
+  const sectionCount = (section: 'places' | 'tags' | 'hits'): number =>
+    section === 'places' ? placeList().length : section === 'tags' ? tagNames().length : hits().length;
+  /** Where a section starts in the flat cursor order, matching the DOM. */
+  const startOf = (section: 'places' | 'tags' | 'hits'): number => {
+    let at = 0;
+    for (const s of sectionOrder()) {
+      if (s === section) return at;
+      at += sectionCount(s);
+    }
+    return at;
+  };
+  const rowIndex = (section: 'places' | 'tags' | 'hits', i: number): number => startOf(section) + i;
   /** The query as a plain substring, wrapped where it lands in a title: the cue that a title match
    *  is why the row is up here. The same substring rule the SQL boost orders by. */
   const highlight = (title: string): (string | JSX.Element)[] => {
@@ -154,19 +177,34 @@ export default function NoteList(props: {
 
   /** The row under the cursor as a value: a new page shifts the rows below it, an index does not. */
   const rowAt = (index: number): string | undefined => {
-    const place = placeList()[index];
-    if (place) return `place:${place.name}`;
-    const offset = placeList().length;
-    return hits()[index - offset]?.id ?? tagNames()[index - offset - hits().length];
+    let at = index;
+    for (const section of sectionOrder()) {
+      const count = sectionCount(section);
+      if (at < count) {
+        if (section === 'places') return `place:${placeList()[at].name}`;
+        if (section === 'tags') return tagNames()[at];
+        return hits()[at].id;
+      }
+      at -= count;
+    }
+    return undefined;
   };
   const indexOfRow = (row: string): number => {
-    const place = placeList().findIndex((hit) => `place:${hit.name}` === row);
-    if (place >= 0) return place;
-    const offset = placeList().length;
-    const at = hits().findIndex((hit) => hit.id === row);
-    if (at >= 0) return offset + at;
-    const tag = tagNames().indexOf(row);
-    return tag >= 0 ? offset + hits().length + tag : -1;
+    let at = 0;
+    for (const section of sectionOrder()) {
+      if (section === 'places') {
+        const i = placeList().findIndex((hit) => `place:${hit.name}` === row);
+        if (i >= 0) return at + i;
+      } else if (section === 'tags') {
+        const i = tagNames().indexOf(row);
+        if (i >= 0) return at + i;
+      } else {
+        const i = hits().findIndex((hit) => hit.id === row);
+        if (i >= 0) return at + i;
+      }
+      at += sectionCount(section);
+    }
+    return -1;
   };
 
   // Load more keeps the highlight where it was: the page is appended above the rows below it.
@@ -184,16 +222,23 @@ export default function NoteList(props: {
   });
 
   const pick = (index: number, newTab = false) => {
-    const place = placeList()[index];
-    if (place) {
-      props.onPlace?.(place.name, newTab);
-      return;
+    let at = index;
+    for (const section of sectionOrder()) {
+      const count = sectionCount(section);
+      if (at < count) {
+        if (section === 'places') {
+          props.onPlace?.(placeList()[at].name, newTab);
+          return;
+        }
+        if (section === 'tags') {
+          props.onTag?.(tagNames()[at]);
+          return;
+        }
+        const hit = hits()[at];
+        return newTab && props.onOpenInNewTab ? props.onOpenInNewTab(hit) : props.onOpen(hit);
+      }
+      at -= count;
     }
-    const offset = placeList().length;
-    const hit = hits()[index - offset];
-    if (hit) return newTab && props.onOpenInNewTab ? props.onOpenInNewTab(hit) : props.onOpen(hit);
-    const tag = tagNames()[index - offset - hits().length];
-    if (tag) props.onTag?.(tag);
   };
 
   const move = (delta: number) => {
@@ -232,16 +277,13 @@ export default function NoteList(props: {
     search?.setSelectionRange(search.value.length, search.value.length);
     window.addEventListener('keydown', onKey, true);
     // Another tab wrote: show it without reopening the list.
-    const stop = repo.onChange?.(() => {
-      void refetch();
-      void refetchTags();
-    });
+    const stop = repo.onChange?.(() => void refetch());
     onCleanup(() => stop?.());
   });
   onCleanup(() => window.removeEventListener('keydown', onKey, true));
 
   const noteRow = (note: SearchHit, index: number) => (
-    <li class={placeList().length + index === cursor() ? 'on' : ''}>
+    <li class={rowIndex('hits', index) === cursor() ? 'on' : ''}>
       <a
         href="/"
         aria-current={note.id === props.currentId ? 'true' : undefined}
@@ -266,6 +308,45 @@ export default function NoteList(props: {
     </li>
   );
 
+  // The tag rows sit above the notes, set apart by a gap and no heading. A query that named a dead
+  // tag simply shows no group. Fixed position, so typing never makes it jump.
+  const tagSection = () => (
+    <Show when={tagNames().length}>
+      <div class="tag-part" classList={{ lead: tagsFirst() }}>
+        <ul class="notes">
+          <For each={tagNames()}>
+            {(name, index) => (
+              <li class={rowIndex('tags', index()) === cursor() ? 'on' : ''}>
+                <a
+                  href={`${import.meta.env.BASE_URL}stream?f=${encodeURIComponent('#' + name)}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    props.onTag?.(name);
+                  }}
+                >
+                  <span class="dot" aria-hidden="true" />
+                  <span class="title-text">#{name}</span>
+                </a>
+              </li>
+            )}
+          </For>
+        </ul>
+        <Show when={tagsLeft() > 0}>
+          <p class="muted small">
+            <button
+              type="button"
+              class="more"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setAllTags(true)}
+            >
+              {tagsLeft()} more
+            </button>
+          </p>
+        </Show>
+      </div>
+    </Show>
+  );
+
   return (
     <section class="overlay" aria-label="notes">
       <button type="button" class="overlay-close" onClick={props.onClose}>
@@ -280,16 +361,20 @@ export default function NoteList(props: {
         aria-label="search notes"
         value={q()}
         onInput={(e) => {
-          setQ(e.currentTarget.value);
-          settle();
+          const value = e.currentTarget.value;
+          setQ(value);
+          // Clearing the field is a reset, not typing: follow it at once instead of debouncing.
+          if (value === '') flush();
+          else settle();
         }}
       />
 
       <Show when={page() ?? lastPage()}>
+        <Show when={tagsFirst()}>{tagSection()}</Show>
         <ul class="notes">
           <For each={placeList()}>
             {(place, index) => (
-              <li class={index() === cursor() ? 'on' : ''}>
+              <li class={rowIndex('places', index()) === cursor() ? 'on' : ''}>
                 <a
                   href={`${import.meta.env.BASE_URL}~${encodeURIComponent(place.name)}`}
                   onClick={(e) => {
@@ -318,48 +403,7 @@ export default function NoteList(props: {
           </p>
         </Show>
 
-        <Show when={tagNames().length}>
-          <h2 class="row-head">tags</h2>
-          <ul class="notes">
-            <For each={tagNames()}>
-              {(name, index) => (
-                <li
-                  class={
-                    placeList().length + hits().length + index() === cursor()
-                      ? 'on'
-                      : ''
-                  }
-                >
-                  <a
-                    href={`${import.meta.env.BASE_URL}stream?f=${encodeURIComponent('#' + name)}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      props.onTag?.(name);
-                    }}
-                  >
-                    <span class="dot" aria-hidden="true" />
-                    <span class="title-text">#{name}</span>
-                  </a>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-        <Show when={queryTags().length && !tagNames().length}>
-          <p class="muted small">no tag matches</p>
-        </Show>
-        <Show when={tagsLeft() > 0}>
-          <p class="muted small">
-            <button
-              type="button"
-              class="more"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setAllTags(true)}
-            >
-              {tagsLeft()} more
-            </button>
-          </p>
-        </Show>
+        <Show when={!tagsFirst()}>{tagSection()}</Show>
       </Show>
     </section>
   );

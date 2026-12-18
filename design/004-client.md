@@ -159,14 +159,21 @@ top-level notes and items — with tags below.
 - **SRCH-008** A row whose title holds the text ranks above one that matches only in
   the body; each group keeps newest-first and the matched text in a title is tinted.
 - **SRCH-009** Items are held back until the query is three characters.
-- **SRCH-010** Tags sit below the list, ten at a time, prefix-matched to the tag being typed
-  (`#wo` suggests `work`), and one opens its stream.
+- **SRCH-010** Tag rows are a separate group set apart by a gap, with no heading: above the notes
+  when the query names a tag that matches, below them otherwise; ten at a time, prefix-matched to
+  the tag being typed (`#wo` suggests `work`), and one opens its stream. The group and the notes
+  come from one read, so the group never moves ahead of its own contents. It is not drawn at all
+  when no tag matches.
 - **SRCH-016** A `#tag` in the query is an operator, not text: it narrows the list to the notes
   carrying that tag (own or inherited, prefix-matched), and every tag and every remaining word must
   match. `bla #work blu #projects` is `bla` + `blu` in the body and both tags. The operators are the
   grammar the stream's filter shares (`design/004` Stream view).
   - The prefix is literal: `_` and `%` in a tag are not wildcards, and a repeated operator counts
     once.
+  - A punctuation-only token — a bare `#` while a tag is being started — is text by the grammar but
+    matches nothing: it neither filters the notes nor drives the title boost, and the tag
+    suggestions stay open (their prefix is empty, `SRCH-010`).
+  - Clearing the field is a reset, not typing: the list follows at once, without the typing debounce.
 - **SRCH-017** Named places sit inline as the first rows of the ordinary note list (no separate
   heading or section) once the plain query is at least two characters, matched as a
   case-insensitive prefix on the alias, one row per alias with its note count in the date slot.
