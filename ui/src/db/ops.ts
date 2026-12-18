@@ -30,6 +30,57 @@ export function isDueDate(name: string): boolean {
   return at.getUTCMonth() === month - 1 && at.getUTCDate() === day;
 }
 
+/** A relative due date shorthand: one or two digits and `d`/`w`/`m`, lowercase, lower bound zero. */
+const SHORTHAND = /^#(\d{1,2})([dwm])$/;
+
+/** `today` plus `n` days/weeks/months as `YYYY-MM-DD`. Months clamp to a real day; no epoch, no DST. */
+function addRelative(today: string, n: number, unit: 'd' | 'w' | 'm'): string {
+  const [year, month, day] = today.split('-').map(Number);
+  const at = new Date(Date.UTC(2000, month - 1, day));
+  at.setUTCFullYear(year);
+  if (unit === 'm') {
+    const into = at.getUTCDate();
+    at.setUTCDate(1);
+    at.setUTCMonth(at.getUTCMonth() + n);
+    // Last day of the target month: day 0 of the next one, in the target year, so leap years and
+    // 31st/30th clamps both fall out of the calendar itself.
+    const last = new Date(at.getTime());
+    last.setUTCMonth(last.getUTCMonth() + 1);
+    last.setUTCDate(0);
+    at.setUTCDate(Math.min(into, last.getUTCDate()));
+  } else {
+    at.setUTCDate(at.getUTCDate() + n * (unit === 'w' ? 7 : 1));
+  }
+  const pad = (x: number) => `${x}`.padStart(2, '0');
+  return `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}`;
+}
+
+/**
+ * Rewrites `#2d`/`#3w`/`#6m` on the metadata line to the absolute `#YYYY-MM-DD` they mean, relative
+ * to `today`. It only touches a valid metadata line (`DATA-029`), and only tokens that are exactly a
+ * shorthand: `#2d` mid-body, `#2D`, `#12dd` or a body that is only `#2d` are left alone. Idempotent,
+ * because the result is a strict date and no longer matches. The caller freezes it into the op, so a
+ * pulled body is never rewritten against a different clock (`DATA-057`).
+ */
+export function resolveShorthands(body: string, today: string): string {
+  const { tags, aliases } = metadataOfLastLine(body);
+  if (!tags.length && !aliases.length) return body;
+  const lines = body.split('\n');
+  let at = lines.length - 1;
+  while (at >= 0 && !lines[at].trim()) at--;
+  if (at < 0) return body;
+  let changed = false;
+  const tokens = lines[at].trim().split(/\s+/).map((token) => {
+    const m = SHORTHAND.exec(token);
+    if (!m) return token;
+    changed = true;
+    return `#${addRelative(today, Number(m[1]), m[2] as 'd' | 'w' | 'm')}`;
+  });
+  if (!changed) return body;
+  lines[at] = tokens.join(' ');
+  return lines.join('\n');
+}
+
 export type TagMetadata = { tags: string[]; aliases: string[] };
 
 /** Whether a whitespace-separated token belongs on the metadata line. */

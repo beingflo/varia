@@ -3,11 +3,11 @@ import History from '../components/History';
 import Editor, { type EditorApi } from '../editor/Editor';
 import { useRepo } from '../db/context';
 import { onCommand, onEditorFocus, runCommand } from '../lib/commands';
-import { addTag, metadataOfLastLine, tagLine, titleFromBody, withoutTagLine } from '../db/ops';
+import { addTag, metadataOfLastLine, resolveShorthands, titleFromBody, withoutTagLine } from '../db/ops';
 import { registerFlush } from '../lib/flush';
 import { touchScreen } from '../lib/pointer';
 import { autotag, noteDates, vimMode } from '../lib/settings';
-import { stamp } from '../lib/time';
+import { localDay, stamp } from '../lib/time';
 import { signalViewReady } from '../lib/ready';
 import type { Item } from '../db/types';
 
@@ -254,34 +254,44 @@ export default function NoteView(props: {
     // A stream entry is the one draft that hides its tag line from the document.
     const streamDraft = props.tags !== undefined;
 
-    let next = text;
+    // A relative date is frozen on the metadata line before the op: `bla\n#7d` becomes the date in
+    // the document itself, so the editor shows it at once and the op carries the absolute tag.
+    const shown = resolveShorthands(text, localDay());
+    let next = shown;
     if (streamDraft) {
-      // The stream draft keeps its tag line out of the document: the note on disk is `text` plus
-      // that line, so the caret can never end up after it and the entry cannot lose its tag by
-      // typing. It is rebuilt on every save of the draft, so the context tag stays put. An ending
-      // newline is dropped first, so the tag line is always one blank line below the text.
+      // The stream draft keeps its tag line out of the document: the note on disk is `text` with the
+      // draft's tags merged into its own metadata line (or that line added), so the caret can never
+      // end up after it and the entry cannot lose a tag by typing. Rebuilt on every save of the
+      // draft, so the context tag stays put.
       const tags = [...props.tags!];
       if (context && !tags.includes(context)) tags.push(context);
-      if (tags.length && (created || draftNote?.gen === gen)) next = text.replace(/\n+$/, '') + tagLine(tags);
+      if (tags.length && (created || draftNote?.gen === gen)) next = tags.reduce(addTag, shown);
     } else if (context) {
       // A new plain note: the context tag is appended like a manual one, visible in the editor.
       // Only once — a save whose baseline already carried the tag must not re-add it after the user
       // deletes it, but a still-queued flush whose snapshot predates the append (no tag in its
       // baseline) re-appends the frozen tag rather than overwriting the note without it.
-      next = metadataOfLastLine(baseline).tags.includes(context) ? text : addTag(text, context);
+      next = metadataOfLastLine(baseline).tags.includes(context) ? shown : addTag(shown, context);
     }
 
     await repo.saveBody(id, next);
     // A stream draft's document is its typed text, so the baseline is that; a plain note's is what
     // was saved, tag line and all, so the appended tag does not read as an unsaved change.
-    if (mine()) setSaved(streamDraft ? text : next);
+    if (mine()) setSaved(streamDraft ? shown : next);
+    if (mine()) {
+      // Show the resolved date (and, for a plain note, the appended context tag) in place; a stream
+      // draft keeps its own tag footer out of the document.
+      const display = streamDraft ? shown : next;
+      if (display !== text) {
+        editor?.applyBody(display);
+        setBody(display);
+      }
+    }
     if (created && mine()) {
       // The read that would carry the timestamps is skipped for the note this editor just made.
       batch(() => {
         setNoteId(id);
         setCreated(Date.now());
-        // Show the appended tag in place; the editor keeps the caret where it was.
-        if (!streamDraft && next !== text) setBody(next);
       });
       ownNote = id;
       props.onCreated?.(id);

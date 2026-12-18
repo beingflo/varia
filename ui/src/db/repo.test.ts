@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 import { nodeDb } from './nodeSqlite';
 import * as repo from './repo';
 import { withoutTagLine } from './ops';
@@ -1326,5 +1329,51 @@ describe('randomNote', () => {
     expect(repo.randomNote(db, ['work'])).toBe(work);
     expect(repo.randomNote(db, ['nope'])).toBeUndefined();
     expect(repo.randomNote(db)).toBeTruthy();
+  });
+});
+
+describe('date shorthands', () => {
+  const freeze = () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 18, 12));
+  };
+
+  it('[DATA-057] freezes a local write to the absolute date, on notes and items alike', () => {
+    freeze();
+    const db = fresh();
+    const id = repo.createNote(db, 'bla\n\n#2d');
+    expect(repo.getNote(db, id)!.body).toBe('bla\n\n#2026-12-20');
+    const item = repo.addItem(db, id, 'task\n\n#1w');
+    expect(repo.getNote(db, item)!.body).toBe('task\n\n#2026-12-25');
+    repo.saveBody(db, id, 'bla edited\n\n#0d');
+    expect(repo.getNote(db, id)!.body).toBe('bla edited\n\n#2026-12-18');
+  });
+
+  it('[DATA-057] a pulled snapshot keeps the literal shorthand: it is never resolved against this clock', () => {
+    freeze();
+    const db = fresh();
+    snapshot(db, 'remote', 'theirs\n\n#2d', 2);
+    expect(repo.getNote(db, 'remote')!.body).toBe('theirs\n\n#2d');
+    // but editing it here does resolve it
+    repo.saveBody(db, 'remote', 'theirs edited\n\n#2d');
+    expect(repo.getNote(db, 'remote')!.body).toBe('theirs edited\n\n#2026-12-20');
+  });
+
+  it('[DATA-057] an imported note keeps its literal shorthand', () => {
+    freeze();
+    const db = fresh();
+    repo.importNotes(db, [{ body: 'old\n\n#2d', createdAt: 1, modifiedAt: 1 }]);
+    expect(repo.listNotes(db)[0].body).toBe('old\n\n#2d');
+  });
+
+  it('[DATA-057 DATA-056] a resolved shorthand feeds the due list', () => {
+    freeze();
+    const db = fresh();
+    const id = repo.createNote(db, 'now\n\n#0d');
+    expect(repo.dueNotes(db, '2026-12-18').map((row) => row.id)).toEqual([id]);
+    // a future shorthand is not due yet, and a non-strict one is not a due date at all
+    repo.createNote(db, 'later\n\n#2d');
+    repo.createNote(db, 'never\n\n#2D');
+    expect(repo.dueNotes(db, '2026-12-18').map((row) => row.id)).toEqual([id]);
   });
 });

@@ -68,6 +68,8 @@ Each phase is shippable on its own. Later phases must not force a change to the 
 - [x] context tag: one global tag per device filters search/stream/random and is stamped on new
       notes at creation, shown as a top-left chip with a picker (`design/004` CLNT-024, SRCH-018,
       TAG-025, EDIT-021)
+- [x] date shorthands: `#2d`/`#3w`/`#6m` on the metadata line freeze to `#YYYY-MM-DD` on a local
+      write, so the due list sees an absolute date (`design/002` DATA-057, `design/004` EDIT-022)
 - [x] `note_delta` bodies: a line diff against the stored parent carried as copy/insert ops (`design/002`)
 
 ## Not planned

@@ -10,7 +10,10 @@ import NoteView from './NoteView';
 vi.mock('../editor/Editor', async () => ({ default: (await import('../editor/TextareaDouble')).default }));
 
 // The context tag is module state, so one test cannot leak it into the next.
-afterEach(() => setAutotag(''));
+afterEach(() => {
+  setAutotag('');
+  vi.useRealTimers();
+});
 
 describe('Note view', () => {
   it('[EDIT-007] does not create a note for an empty draft', async () => {
@@ -748,5 +751,58 @@ describe('item section', () => {
     fireEvent.input(screen.getByLabelText('note body'), { target: { value: 'Buy milk and eggs\n\n#work' } });
     runCommand('save');
     await waitFor(async () => expect((await repo.getNote(note.id))!.body).toBe('Buy milk and eggs\n\n#work'));
+  });
+
+  it('[EDIT-022] rewrites a typed shorthand to the date in the editor on save', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 18, 12));
+    const repo = testRepo();
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'bla\n\n#7d' } });
+    runCommand('save');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    expect((await repo.listNotes())[0].body).toBe('bla\n\n#2026-12-25');
+    // visible at once, not only on reopen
+    expect(screen.getByLabelText('note body')).toHaveProperty('value', 'bla\n\n#2026-12-25');
+  });
+
+  it('[EDIT-022 EDIT-021] a shorthand and the context tag both land on the metadata line', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 18, 12));
+    const repo = testRepo();
+    setAutotag('work');
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'bla\n\n#7d #urgent' } });
+    runCommand('save');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    expect((await repo.listNotes())[0].body).toBe('bla\n\n#2026-12-25 #urgent #work');
+  });
+
+  it('[EDIT-022] leaves a tag that is not exactly a lowercase shorthand alone', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 18, 12));
+    const repo = testRepo();
+    renderWithRepo(() => <NoteView />, repo);
+
+    fireEvent.input(await screen.findByLabelText('note body'), { target: { value: 'bla\n\n#2D #123d #v2' } });
+    runCommand('save');
+    await waitFor(async () => expect(await repo.listNotes()).toHaveLength(1));
+    expect((await repo.listNotes())[0].body).toBe('bla\n\n#2D #123d #v2');
+  });
+
+  it('[EDIT-022] editing a note that still carries a shorthand resolves it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 18, 12));
+    const repo = testRepo();
+    await repo.importNotes([{ body: 'old\n\n#2d', createdAt: 1, modifiedAt: 1 }]);
+    const id = (await repo.listNotes())[0].id;
+    renderWithRepo(() => <NoteView id={id} />, repo);
+    await waitFor(() => expect(screen.getByLabelText('note body')).toHaveProperty('value', 'old\n\n#2d'));
+
+    fireEvent.input(screen.getByLabelText('note body'), { target: { value: 'old edited\n\n#2d' } });
+    runCommand('save');
+    await waitFor(async () => expect((await repo.getNote(id))!.body).toBe('old edited\n\n#2026-12-20'));
   });
 });

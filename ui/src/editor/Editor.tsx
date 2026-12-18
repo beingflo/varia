@@ -7,7 +7,7 @@ import { defaultHighlightStyle, HighlightStyle, syntaxTree, syntaxHighlighting }
 import { tags } from '@lezer/highlight';
 import { languages } from '@codemirror/language-data';
 import { vim, Vim } from '@replit/codemirror-vim';
-import { autocompletion, completionStatus, moveCompletionSelection } from '@codemirror/autocomplete';
+import { autocompletion, closeCompletion, completionStatus, moveCompletionSelection } from '@codemirror/autocomplete';
 import { closeSearchPanel, findNext, findPrevious, search } from '@codemirror/search';
 import { Compartment, EditorState, Prec, type Extension, type Range } from '@codemirror/state';
 import type { SyntaxNode } from '@lezer/common';
@@ -28,7 +28,11 @@ import { linkAt, linksIn } from './links';
 import { tagCompletions } from './tags';
 import { minimalSearchPanel, toggleSearch } from './searchPanel';
 
-export type EditorApi = { focusEnd(): void };
+export type EditorApi = {
+  focusEnd(): void;
+  /** Replace the document with an in-place edit from outside, keeping the caret (a resolved date). */
+  applyBody(text: string): void;
+};
 
 // Vim users expect `jj` to leave insert mode; the package has no option for it, so map it once.
 Vim.map('jj', '<Esc>', 'insert');
@@ -339,6 +343,9 @@ function extensions(props: EditorProps): Extension[] {
     Prec.highest(keymap.of([
       { key: 'Ctrl-j', run: moveCompletion(true), stopPropagation: true },
       { key: 'Ctrl-k', run: moveCompletion(false), stopPropagation: true },
+      // ⌘S saves the note: drop the tag completion over it. Return false so the key still reaches
+      // the global save handler (we only preventDefault, never stop the bubble).
+      { key: 'Mod-s', run: (view) => { closeCompletion(view); return false; } },
       { key: 'Enter', run: slashTodo },
       { key: 'Enter', run: emptyItemEnter },
       { key: 'ArrowDown', run: downFromEnd },
@@ -463,9 +470,28 @@ export default function Editor(props: EditorProps) {
     window.scrollTo({ top: 0 });
   };
 
+  // An outside edit to the same note (a `#2d` resolved to its date): apply only the difference so
+  // the caret stays put. A note switch is the value effect's job, not this one.
+  const applyBody = (next: string) => {
+    if (!view) return;
+    const doc = view.state.doc.toString();
+    if (doc === next) return;
+    let from = 0;
+    const max = Math.min(doc.length, next.length);
+    while (from < max && doc[from] === next[from]) from++;
+    let back = 0;
+    while (back < doc.length - from && back < next.length - from && doc[doc.length - 1 - back] === next[next.length - 1 - back]) back++;
+    const to = doc.length - back;
+    const insert = next.slice(from, next.length - back);
+    const head = view.state.selection.main.head;
+    const delta = insert.length - (to - from);
+    const anchor = head <= from ? head : head >= to ? head + delta : from;
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor }, scrollIntoView: false });
+  };
+
   onMount(() => {
     view = new EditorView({ state: makeState(props.value), parent: host! });
-    props.onReady?.({ focusEnd });
+    props.onReady?.({ focusEnd, applyBody });
     if (props.autoFocus !== false) focusEnd();
   });
 

@@ -151,6 +151,13 @@ note_alias(note_id, name)
   every live note, item or top-level, whose due tag is on or before the device's local calendar day,
   earliest first, one row per `(note, date)`. `isDueDate` is the one date test, using pure calendar
   arithmetic with no epoch, so a DST boundary cannot move it.
+- **DATA-057** On the metadata line, a tag that is exactly `#<1-2 digits>[dwm]` (lowercase) is
+  rewritten in place to the absolute `#YYYY-MM-DD` it means, before the op is built, on every local
+  body write (`saveBody`, `createNote`, `addItem`); pulled and imported bodies are stored verbatim,
+  so a literal shorthand from an older client is never resolved against another device's clock
+  until that note is next edited here. `d` is days, `w` weeks, `m` months clamped to a real day;
+  `#0d` is today. Anything else — `#2D`, `#123d`, `#2d` mid-body, a body that is only `#2d` — is an
+  ordinary tag. The result is a strict date, so `DATA-056`'s due list picks it up.
 
 ### Reserved tags and inheritance
 

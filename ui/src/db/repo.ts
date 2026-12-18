@@ -2,7 +2,8 @@
 // so local edits and pulled ops share one code path (design/002).
 import { initSchema } from './schema';
 import { applyOps, deltaHash, writeDelta } from './delta';
-import { addTag, beats, isDueDate, metadataOfLastLine, removeTag, tagsOfLastLine, titleFromBody, withoutTagLine, type Stamp } from './ops';
+import { addTag, beats, isDueDate, metadataOfLastLine, removeTag, resolveShorthands, tagsOfLastLine, titleFromBody, withoutTagLine, type Stamp } from './ops';
+import { localDay } from '../lib/time';
 import type { DebugSearch, NoteFilter } from './api';
 import type {
   ActivityDay, Db, DueNote, ExportNote, ImportedNote, Note, NoteSummary, Op, OpKind, PlaceHit, SearchHit, SearchPage, Version, VersionHead, VersionMeta, VersionPair, WireOp,
@@ -306,6 +307,7 @@ function rankNote(db: Db, id: string): void {
 
 /** A new note: existence is a version, and this is its first. No container unless one is given. */
 export function createNote(db: Db, body = '', container?: string): string {
+  body = resolveShorthands(body, localDay());
   const id = crypto.randomUUID();
   return tx(db, () => {
     appendOp(db, 'note_snapshot', id, { note_id: id, version_id: crypto.randomUUID(), parent_version_id: null, ...(container ? { in: container } : {}), body });
@@ -337,6 +339,9 @@ export function importNotes(db: Db, notes: ImportedNote[]): number {
 /** Writes a body version. Creates the note (top-level) when it does not exist. */
 export function saveBody(db: Db, noteId: string, body: string): boolean {
   return tx(db, () => {
+    // Relative dates are frozen into the body before the op is built, so every device stores the
+    // same absolute tag and a pulled body (which never reaches here) is never re-resolved.
+    body = resolveShorthands(body, localDay());
     const note = db.get<Note>('SELECT * FROM note WHERE id = ?', [noteId]);
     if (!note) {
       appendOp(db, 'note_snapshot', noteId, { note_id: noteId, version_id: crypto.randomUUID(), parent_version_id: null, body });
@@ -363,6 +368,7 @@ export function saveBody(db: Db, noteId: string, body: string): boolean {
 
 /** A new item: a note whose first version names its container. The container must exist. */
 export function addItem(db: Db, containerId: string, text: string, itemId: string = crypto.randomUUID()): string {
+  text = resolveShorthands(text, localDay());
   tx(db, () => {
     const container = db.get('SELECT 1 FROM note WHERE id = ?', [containerId]);
     if (!container) throw new Error(`container ${containerId} has no version`);

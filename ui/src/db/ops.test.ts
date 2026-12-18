@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTag, aliasesOfLastLine, beats, isDueDate, metadataOfLastLine, removeTag, tagLine, tagsOfLastLine, titleFromBody, withoutTagLine } from './ops';
+import { addTag, aliasesOfLastLine, beats, isDueDate, metadataOfLastLine, removeTag, resolveShorthands, tagLine, tagsOfLastLine, titleFromBody, withoutTagLine } from './ops';
 
 describe('stamps', () => {
   it('[DATA-015] orders by lamport, then device', () => {
@@ -115,5 +115,43 @@ describe('alias metadata', () => {
     expect(isDueDate('2026-00-10')).toBe(false);
     expect(isDueDate('2026-12-00')).toBe(false);
     expect(isDueDate('work')).toBe(false);
+  });
+});
+
+describe('date shorthands', () => {
+  const today = '2026-12-18';
+
+  it('[DATA-057] rewrites #Nd/#Nw/#Nm on the metadata line to the absolute date', () => {
+    expect(resolveShorthands('bla\n\n#2d', today)).toBe('bla\n\n#2026-12-20');
+    expect(resolveShorthands('bla\n\n#1d', today)).toBe('bla\n\n#2026-12-19');
+    expect(resolveShorthands('bla\n\n#0d', today)).toBe('bla\n\n#2026-12-18');
+    expect(resolveShorthands('bla\n\n#3w', today)).toBe('bla\n\n#2027-01-08');
+    expect(resolveShorthands('bla\n\n#6m', today)).toBe('bla\n\n#2027-06-18');
+    expect(resolveShorthands('bla\n\n#12m', today)).toBe('bla\n\n#2027-12-18');
+  });
+
+  it('[DATA-057] keeps other tags and aliases, and rewrites each shorthand in place', () => {
+    expect(resolveShorthands('bla\n\n#2d #urgent', today)).toBe('bla\n\n#2026-12-20 #urgent');
+    expect(resolveShorthands('bla\n\n#3w @as[wk]', today)).toBe('bla\n\n#2027-01-08 @as[wk]');
+    expect(resolveShorthands('bla\n\n#2d #3w', today)).toBe('bla\n\n#2026-12-20 #2027-01-08');
+  });
+
+  it('[DATA-057] leaves anything that is not exactly a lowercase shorthand alone', () => {
+    expect(resolveShorthands('text #2d more\nnext', today)).toBe('text #2d more\nnext'); // not the tag line
+    expect(resolveShorthands('#2d', today)).toBe('#2d'); // the first line is never metadata
+    expect(resolveShorthands('bla\n\n#2D', today)).toBe('bla\n\n#2D');
+    expect(resolveShorthands('bla\n\n#123d', today)).toBe('bla\n\n#123d');
+    expect(resolveShorthands('bla\n\n#d', today)).toBe('bla\n\n#d');
+    expect(resolveShorthands('bla\n\n#2dd', today)).toBe('bla\n\n#2dd');
+    expect(resolveShorthands('just text', today)).toBe('just text');
+  });
+
+  it('[DATA-057] clamps month arithmetic to a real day and is idempotent', () => {
+    expect(resolveShorthands('x\n\n#1m', '2026-01-31')).toBe('x\n\n#2026-02-28');
+    expect(resolveShorthands('x\n\n#1m', '2024-01-31')).toBe('x\n\n#2024-02-29'); // leap
+    expect(resolveShorthands('x\n\n#1m', '2026-03-31')).toBe('x\n\n#2026-04-30');
+    const once = resolveShorthands('bla\n\n#7d', today);
+    expect(resolveShorthands(once, today)).toBe(once);
+    expect(isDueDate(once.split('#')[1])).toBe(true); // the result is a strict due date
   });
 });

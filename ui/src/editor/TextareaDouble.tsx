@@ -15,6 +15,8 @@ export default function TextareaDouble(props: EditorProps) {
               el.focus();
               el.setSelectionRange(el.value.length, el.value.length);
             },
+            // The parent sets the value prop, so there is nothing to dispatch here.
+            applyBody: () => {},
           });
           // An embedded view must not take the caret, exactly like the real editor.
           if (props.autoFocus === false) return;

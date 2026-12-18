@@ -110,8 +110,9 @@ is stored for the view.
   a place dashboard stacks columns (`CLNT-020`).
 - **TAG-016** `⌘J` (on a phone, the bar's `new entry` then `save`) opens one editable draft
   at the top of the stream, filed under the filter's tag or no tag when it names none.
-- **TAG-017** The note on disk is the draft's text plus a tag line with the filter's
-  tag, when the filter names one; the document never holds that line, so the caret cannot land after it.
+- **TAG-017** The note on disk is the draft's text with the draft's tags merged into its own
+  metadata line (or that line added) — the filter's tags and the context tag; the document never
+  holds that line, so the caret cannot land after it.
 - **TAG-018** Only `⌘S` (or `⌘↵`) ends the draft, and only after the flush, so the entry is
   on disk before it turns read-only.
 - **TAG-019** A background flush (sync, tab hidden) saves silently and leaves the draft
@@ -223,7 +224,11 @@ top-level notes and items — with tags below.
   tokens are valid metadata, typing `#` opens a caret-anchored inline completion list of tags
   from the current `tag` table, prefix-matched case-insensitively; arrows and Ctrl+J/K move the
   selection, Enter accepts, Escape closes, and a complete tag needs no picker. Aliases are not
-  suggested.
+  suggested. `⌘S` closes the list too: a saved tag needs no suggestion (the key still saves).
+- **EDIT-022** A `#Nd`/`#Nw`/`#Nm` shorthand (`DATA-057`) typed on the metadata line is rewritten to
+  its date in the document the moment the note is saved, so the editor shows the date at once and
+  the op carries it; the caret stays where it was. A save whose text already held the resolved date
+  is not rewritten again, and the shorthand must be a whole metadata token to apply.
 - **EDIT-021** A new top-level note created while a context tag is set (`CLNT-024`) is stamped with
   its tag once, at creation: appended to the body like a manually typed tag (merged into an
   existing metadata line, never duplicated), visible in the editor at once, with the caret left

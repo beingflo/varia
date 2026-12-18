@@ -27,6 +27,7 @@ async function seed() {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
   setAutotag('');
 });
 
@@ -613,5 +614,27 @@ describe('tag stream', () => {
       const entries = await repo.listNotes({ tags: ['home', 'work'], sort: 'created' });
       expect(entries.map((note) => note.body)).toContain('a task\n\n#home #work');
     });
+  });
+
+  it('[EDIT-022 TAG-025] a filtered stream entry resolves a shorthand and still carries the filter tag', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 18, 12));
+    const repo = testRepo();
+    await repo.createNote('seed\n\n#work');
+    renderWithRepo(() => <StreamView filter="#work" onFilter={() => {}} onOpen={() => {}} />, repo);
+    await screen.findByText('seed');
+
+    runCommand('new-entry');
+    const editor = (await screen.findByLabelText('note body')) as HTMLTextAreaElement;
+    fireEvent.input(editor, { target: { value: 'entry\n\n#2d #urgent' } });
+    runCommand('save');
+
+    // The date and the tags share one metadata line: `#2d` resolved, `#urgent` kept, `#work` merged.
+    await waitFor(async () => {
+      const notes = await repo.listNotes({ tags: ['work', 'urgent', '2026-12-20'], sort: 'created' });
+      expect(notes.map((note) => note.body)).toEqual(['entry\n\n#2026-12-20 #urgent #work']);
+    });
+    // The resolved date is an ordinary tag: the tag stream finds the entry.
+    expect((await repo.listNotes({ tag: '2026-12-20', sort: 'created' })).map((note) => note.title)).toContain('entry');
   });
 });
